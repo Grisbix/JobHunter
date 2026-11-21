@@ -11,6 +11,10 @@ region (lever.co or eu.lever.co) is resolved at collection time (sources.ats).
 Plus the companies career-ops tracks (MIT licence, `directories/LICENSE-career-ops.txt`),
 `career-ops.json`, which may name other tools (Recruitee, Workable…): `SUIVABLES`.
 
+Plus ats-scrapers (MIT licence, `directories/LICENSE-ats-scrapers.txt`), about 50,000
+companies whose rows were each checked by a live offer when listed:
+`ats-scrapers-<tool>.json` for each of `SUIVABLES` and Workday (`tenant.wd3/site`).
+
 Workday has no such list to borrow: each installation builds its own from Common
 Crawl (`sources.discovery`, `workday_directory.json` next to the queue), searched here
 too when present. Its identifier is `tenant.wd3/site`.
@@ -41,7 +45,7 @@ class Entree:
     """A company of the directory."""
 
     nom: str
-    outil: str  # "lever", "ashby" or "greenhouse"
+    outil: str  # one of SUIVABLES, or "workday"
     jeton: str  # the identifier of the job board
 
 
@@ -62,17 +66,22 @@ def entrees() -> tuple[Entree, ...]:
             .read_text(encoding="utf-8")
         )
         sortie.extend(Entree(nom, outil, jeton) for nom, jeton in json.loads(brut))
-    brut = (
-        resources.files(__package__)
-        .joinpath("directories", "career-ops.json")
-        .read_text(encoding="utf-8")
-    )
+    dossier = resources.files(__package__).joinpath("directories")
+    brut = dossier.joinpath("career-ops.json").read_text(encoding="utf-8")
     deja = {(e.outil, e.jeton.lower()) for e in sortie}
     sortie.extend(
         Entree(nom, outil, jeton)
         for nom, outil, jeton in json.loads(brut)
         if outil in SUIVABLES and (outil, jeton.lower()) not in deja
     )
+    deja = {(e.outil, e.jeton.lower()) for e in sortie}
+    for outil in (*SUIVABLES, "workday"):
+        brut = dossier.joinpath(f"ats-scrapers-{outil}.json").read_text(encoding="utf-8")
+        sortie.extend(
+            Entree(nom, outil, jeton)
+            for nom, jeton in json.loads(brut)
+            if (outil, jeton.lower()) not in deja
+        )
     return tuple(sortie)
 
 
@@ -107,6 +116,16 @@ def workday_de_jeton(jeton: str) -> tuple[str, str, str] | None:
     return (m.group(1), m.group(2), m.group(3)) if m else None
 
 
+@functools.lru_cache(maxsize=4)
+def _index(
+    liste: tuple[Entree, ...],
+) -> tuple[tuple[Entree, str, str, tuple[str, ...]], ...]:
+    # 50,000 entries: flattening them at every keystroke took 150 ms.
+    return tuple(
+        (e, _plat(e.nom), _plat(e.jeton), tuple(_plat(m) for m in e.nom.split())) for e in liste
+    )
+
+
 def chercher(texte: str, limite: int = 30) -> list[Entree]:
     """The companies whose name (or identifier) matches `texte`.
 
@@ -121,9 +140,7 @@ def chercher(texte: str, limite: int = 30) -> list[Entree]:
     if len(q) < 2:
         return []
     classees = []
-    for e in (*entrees(), *entrees_workday()):
-        nom, jeton = _plat(e.nom), _plat(e.jeton)
-        mots = [_plat(m) for m in e.nom.split()]
+    for e, nom, jeton, mots in (*_index(entrees()), *_index(entrees_workday())):
         if q in (nom, jeton):
             rang = 0
         elif nom.startswith(q) or jeton.startswith(q):

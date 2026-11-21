@@ -9,6 +9,10 @@ licence, `templates/portals.example.yml`), also at a pinned commit, kept when th
 careers or API link gives a feed JobHunter reads (inventory.flux_depuis_url):
 `career-ops.json`, [name, tool, identifier].
 
+Third source: ats-scrapers (github.com/kalil0321/ats-scrapers, MIT licence,
+`ats-companies/<tool>.csv`), at a pinned commit, for the tools JobHunter follows, Workday
+included (identifier `tenant.wd3/site`): `ats-scrapers-<tool>.json`, [name, identifier].
+
     uv run python tools/directories.py            # regenerates src/jobhunter/sources/directories/
     uv run python tools/directories.py --verifier # fails if the files differ
 """
@@ -25,6 +29,22 @@ OUTILS = ("lever", "ashby", "greenhouse")
 SOURCE = "https://raw.githubusercontent.com/Gsync/jobsync/{commit}/src/lib/scraper/{outil}/companies.json"
 COMMIT_CO = "b5e4c26f21efee31559296495d794c9a9564a714"
 SOURCE_CO = "https://raw.githubusercontent.com/career-ops-hq/career-ops/{commit}/templates/portals.example.yml"
+COMMIT_AS = "ccbd695fe7f40a10862f74039bc53c7f72d50bd1"
+OUTILS_AS = (
+    "greenhouse",
+    "lever",
+    "ashby",
+    "recruitee",
+    "smartrecruiters",
+    "teamtailor",
+    "workable",
+    "personio",
+    "breezy",
+    "workday",
+)
+SOURCE_AS = (
+    "https://raw.githubusercontent.com/kalil0321/ats-scrapers/{commit}/ats-companies/{outil}.csv"
+)
 DEST = Path(__file__).resolve().parent.parent / "src" / "jobhunter" / "sources" / "directories"
 _RX_JETON = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 
@@ -84,6 +104,45 @@ def depuis_career_ops(portails: object) -> list[list[str]]:
     return sorted(sortie, key=lambda x: (x[0].casefold(), x[1], x[2]))
 
 
+def depuis_ats_scrapers(outil: str, csv_texte: str) -> list[list[str]]:
+    """The rows of one ats-scrapers CSV whose URL gives a feed of `outil`.
+
+    Args:
+        outil: the tool the CSV is for ("greenhouse", "workday"…).
+        csv_texte: the CSV, columns name, slug, url.
+
+    Returns:
+        [[name, tool, identifier], ...]; a Workday identifier is `tenant.wd3/site`.
+    """
+    import csv
+    import io
+
+    sys.path.insert(0, str(DEST.parents[2]))
+    from jobhunter import inventory
+
+    vus: set[str] = set()
+    sortie = []
+    for e in csv.DictReader(io.StringIO(csv_texte)):
+        nom = " ".join(str(e.get("name") or "").split())
+        trouve = inventory.flux_depuis_url(str(e.get("url") or ""))
+        if not nom or len(nom) > 120 or not trouve or trouve[0] != outil:
+            continue
+        if outil == "workday":
+            tenant, wd, site = trouve[1]
+            jeton = f"{tenant}.{wd}/{site}"
+            if not re.fullmatch(r"[a-z0-9-]+\.wd\d+/[A-Za-z0-9_-]+", jeton):
+                continue
+        else:
+            jeton = str(trouve[1])
+            if not _RX_JETON.match(jeton):
+                continue
+        if jeton.lower() in vus:
+            continue
+        vus.add(jeton.lower())
+        sortie.append([nom, outil, jeton])
+    return sortie
+
+
 def texte(entrees: list[list[str]]) -> str:
     """One entry per line: readable in a diff, compact."""
     lignes = ",\n".join(json.dumps(e, ensure_ascii=False) for e in entrees)
@@ -123,6 +182,21 @@ def main() -> int:
     else:
         cible.write_bytes(neuf.encode("utf-8"))
         print(f"✓ career-ops  {len(entrees):>5} entreprises → {cible.name}")
+    for outil in OUTILS_AS:
+        with urllib.request.urlopen(  # nosec B310  (https fixe)
+            SOURCE_AS.format(commit=COMMIT_AS, outil=outil), timeout=60
+        ) as r:
+            lignes = depuis_ats_scrapers(outil, r.read().decode("utf-8"))
+        # One file per tool, [name, identifier]: each stays under the 1 MB hook limit.
+        entrees = sorted(([n, j] for n, _, j in lignes), key=lambda x: (x[0].casefold(), x[1]))
+        cible, neuf = DEST / f"ats-scrapers-{outil}.json", texte(entrees)
+        if a.verifier:
+            if not cible.exists() or cible.read_text(encoding="utf-8") != neuf:
+                print(f"✗ {cible.name} diffère de ats-scrapers@{COMMIT_AS[:7]}")
+                ecarts += 1
+            continue
+        cible.write_bytes(neuf.encode("utf-8"))
+        print(f"✓ ats-scrapers {outil:<15} {len(entrees):>5} entreprises → {cible.name}")
     return 1 if ecarts else 0
 
 
