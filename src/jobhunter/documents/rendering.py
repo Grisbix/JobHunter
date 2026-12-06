@@ -49,6 +49,48 @@ def pages_png(pdf: Path, largeur: int = 1100, maximum: int = 4) -> list[bytes]:
         return []
 
 
+# LibreOffice converts in BATCH. One conversion at a time costs 1.2 s, most of
+# which is the program start-up: 3336 letters would take more than an hour. A
+# single start-up for 150 files brings that down to a few minutes.
+LOT_PDF = 150
+
+
+def to_pdf_lot(fichiers: list[Path], dossier: Path | None = None, lot: int = LOT_PDF) -> int:
+    """Converts .docx files to PDF in batches, one LibreOffice start per `lot`.
+
+    Args:
+        fichiers: the Word documents.
+        dossier: where the PDFs go; None = next to each file (grouped by folder).
+        lot: files per LibreOffice start.
+
+    Returns:
+        The number of PDFs that exist afterwards for these files.
+    """
+    exe = soffice()
+    if not exe or not fichiers:
+        return 0
+    groupes: dict[Path, list[Path]] = {}
+    for f in fichiers:
+        groupes.setdefault(dossier or f.parent, []).append(f)
+    faits = 0
+    for sortie, liste in groupes.items():
+        for i in range(0, len(liste), lot):
+            paquet = liste[i : i + lot]
+            try:
+                subprocess.run(
+                    [exe, "--headless", "--convert-to", "pdf", "--outdir", str(sortie)]
+                    + [str(f) for f in paquet],
+                    check=True,
+                    capture_output=True,
+                    timeout=60 + 8 * len(paquet),
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            except Exception as e:  # noqa: BLE001
+                _log.warning(f"  ! lot PDF {i // lot + 1} : {type(e).__name__}")
+            faits += sum(1 for f in paquet if (sortie / f.with_suffix(".pdf").name).exists())
+    return faits
+
+
 def to_pdf(docx_path: Path) -> Path | None:
     """Converts a .docx to PDF through LibreOffice, next to the file.
 

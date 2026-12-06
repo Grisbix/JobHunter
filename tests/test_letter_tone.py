@@ -39,7 +39,8 @@ def texte_de_la_lettre(monkeypatch, tmp_path):
 def test_jeune_diplome_par_defaut(texte_de_la_lettre):
     t = texte_de_la_lettre("fr")
     assert "depuis mes études" in t
-    assert "J'apporterai ce savoir-faire" not in t
+    # Both tones now close the skills on what the candidate brings (06/12/2026).
+    assert "approfondir" not in t
 
 
 @pytest.mark.parametrize(

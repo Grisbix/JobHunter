@@ -28,7 +28,7 @@ choice has its own ADR in [`docs/adr/`](adr/); the plan that led here is
   ┌── documents ──────────┐   ┌── application ─────────┐   ┌── navigation ──────────┐
   │ jobhunter.documents   │   │ jobhunter.web          │   │ jobhunter.navigation   │
   │  cv · lettre · message│   │  api = mixins · static │   │  page · carrieres      │
-  │  cv_auto · llm · rendu│   │  onboarding · guided · │   │  formulaires · segment │
+  │  cv_auto · rendu      │   │  onboarding · guided · │   │  formulaires · segment │
   │  (.docx then .pdf)    │   │  background · panels…  │   │  compte · linkedin…    │
   └───────────────────────┘   └────────────────────────┘   └────────────────────────┘
                                                               fills in, HIGHLIGHTS submit:

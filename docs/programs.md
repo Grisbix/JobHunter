@@ -78,8 +78,8 @@ found again by the scan tomorrow; a lost application never comes back.
 | `generate_docs.py` | Batches from the queue. Selectors: `--top`, `--all`, `--sans-source`, `--objet`, `--collisions`, `--cv-generique`. |
 | `rename_docs.py` | Names in the format `Camille_Exemple_CV/Lettre_<Poste>_<Entreprise>`. |
 | `sync_docs.py` | Consistency enforcer: the `.docx` is the source, the PDF derives from it. |
-| `refresh_letters.py` | Refreshes all the letters — date, order, subject. Idempotent. |
-| `fix_letters.py` | Rehabilitates existing letters. |
+| `refresh_letters.py` | Refreshes all the letters — date (French and English), order, subject; PDFs in batches. `dater()` dates the one letter the assisted application shows. Idempotent. |
+| `fix_letters.py` | Justifies the body and turns on hyphenation in existing letters; PDFs in batches. |
 
 ## Application and tracking
 
