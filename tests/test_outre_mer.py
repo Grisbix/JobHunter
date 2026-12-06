@@ -153,3 +153,26 @@ def test_linkedin_cherche_la_reunion_en_premier(secteurs, monkeypatch, tmp_path)
     )
     L.scan_linkedin()
     assert lieux[0] == "Réunion" and "France" in lieux
+
+
+@pytest.mark.parametrize(
+    "lieu",
+    [
+        "Quintana Roo, Benito Juárez, 77500",  # Workday: state first; 77 is not Seine-et-Marne
+        "Yucatán, Mérida, 97115",  # nor 971 Guadeloupe
+        "Puebla",
+        "CDMX",
+        "Monterrey, Nuevo León, Mexico",
+    ],
+)
+def test_un_etat_mexicain_est_au_mexique(secteurs, lieu):
+    secteurs(prio=["idf", "guadeloupe"])
+    assert zones.zone_lieu(lieu) == zones.INTERNATIONAL
+    assert zones.pays_lieu(lieu) == "Mexique"
+
+
+def test_les_lieux_francais_ne_sont_pas_des_etats_mexicains(secteurs):
+    secteurs(prio=["idf"])
+    for lieu in ("Paris", "77500 Chelles", "Pointe-à-Pitre, Guadeloupe", "Mérida"):
+        assert zones._etat_segment(lieu) == ""
+    assert zones.zone_lieu("77500 Chelles") == zones.PRIORITAIRE

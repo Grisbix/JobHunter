@@ -1418,6 +1418,8 @@ def zone_france(lieu: str | None) -> str:
         _n((lieu or "").split(",")[-1]) in etats for etats in _ETATS.values()
     ):
         return INTERNATIONAL
+    if _etat_segment(lieu):
+        return INTERNATIONAL
     wtj = _RX_REGION_WTJ.search(t)
     reg, pays = (wtj.group(1), wtj.group(2)) if wtj else ("", "")
     # The profile's sectors first: they are the declared targets. Overseas
@@ -1541,6 +1543,29 @@ _ETATS = {
         "nova scotia", "ontario", "prince edward island", "quebec", "saskatchewan",
     ),
 }  # fmt: skip
+
+# States recognised in ANY segment of a place, not only the last: Workday writes the
+# state first, « Quintana Roo, Benito Juárez, 77500 » — whose postcode was read as
+# Seine-et-Marne, and « Yucatán, Mérida, 97115 » as Guadeloupe (06/12/2026: 37
+# offers of the user's queue). Alone, « Puebla » or « CDMX » is Mexico too. Only names that are no French
+# place nor a common word in an offer.
+_ETATS_SEGMENT = {
+    "Mexique": (
+        "aguascalientes", "baja california", "baja california sur", "campeche",
+        "chiapas", "chihuahua", "ciudad de mexico", "cdmx", "coahuila", "colima",
+        "durango", "estado de mexico", "guanajuato", "guerrero", "hidalgo", "jalisco",
+        "michoacan", "morelos", "nayarit", "nuevo leon", "oaxaca", "puebla", "queretaro",
+        "quintana roo", "san luis potosi", "sinaloa", "sonora", "tabasco", "tamaulipas",
+        "tlaxcala", "veracruz", "yucatan", "zacatecas",
+    ),
+}  # fmt: skip
+
+
+def _etat_segment(lieu: str | None) -> str:
+    """The country of a state written as a whole segment of `lieu`, or ""."""
+    segments = {_n(s) for s in (lieu or "").split(",")}
+    return next((p for p, etats in _ETATS_SEGMENT.items() if segments & set(etats)), "")
+
 
 # The two-letter codes of the American states, for the places typed « Columbus, OH ».
 ETATS_US_CODES = {
@@ -2008,6 +2033,8 @@ def pays_lieu(lieu: str | None) -> str:
     for canon, etats in _ETATS.items():
         if dernier in etats:
             return canon
+    if etat := _etat_segment(lieu):
+        return etat
     # Outside France, the user's own sectors (« Columbus ») are at home, not in France.
     maison = _ici.PAYS_MAISON
     if maison != "fr" and z in (PRIORITAIRE, SECONDAIRE):
