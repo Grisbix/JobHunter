@@ -230,6 +230,31 @@ async function cartesParametres() {
             const r = await ecrire("planifier", heure.value);
             if (r) { toast(r.message || "Collecte planifiée."); relire(); }
           }, "plein"));
+  const s = p.sauvegarde || {};
+  const copier = async (mode) => {
+    const r = await ecrire("regler_sauvegarde", mode);
+    if (r) { toast(`Copié dans ${r.dossier}`); relire(); }
+  };
+  const sauvegarde = s.dossier
+    ? h("div", {},
+        h("div", { class: "ligne-actions" }, h("span", { class: "etat ok" }, "Active"),
+          h("span", { class: "sous", translate: "no" }, s.dossier)),
+        s.derniere ? h("div", { class: "sous", style: "margin:6px 0 10px" }, `Dernière copie : ${s.derniere}`) : null,
+        h("div", { class: "ligne-actions" },
+          bouton("Copier maintenant", "", () => copier("maintenant")),
+          bouton("Arrêter la copie", "", async () => {
+            const ok = await dialogue("Arrêter la copie hors disque ?", "Les copies déjà faites restent dans le dossier.", null, [["Arrêter", "chaud", () => true]]);
+            if (ok && await ecrire("regler_sauvegarde", "")) { toast("Copie hors disque arrêtée."); relire(); }
+          })))
+    : h("div", { class: "ligne-actions" }, h("span", { class: "etat" }, "Pas de copie"),
+        s.conseille ? bouton("Copier dans OneDrive", "", () => copier("onedrive"), "plein") : null,
+        bouton("Choisir un dossier…", "", () => copier("dossier"), s.conseille ? "" : "plein"));
+  const delais = [0, 60, 90, 180, 365];
+  if (p.retention && !delais.includes(p.retention)) delais.push(p.retention);
+  const retention = h("select", { class: "choix", onchange: async (e) => {
+    if (await ecrire("regler_retention", Number(e.target.value))) toast("Réglage enregistré.");
+    else relire();
+  } }, delais.map((n) => h("option", { value: n, selected: n === (p.retention || 0) }, n ? `Après ${n} jours` : "Jamais")));
   return [
     h("div", { class: "pile" },
       carte("Langue",
@@ -237,6 +262,12 @@ async function cartesParametres() {
     carte("Collecte automatique",
       h("div", { class: "sous", style: "margin-bottom:10px" }, "Chaque jour à l'heure choisie, l'ordinateur collecte les offres de tous tes profils, même si JobHunter est fermé."),
       planif),
+    carte("Sauvegarde hors disque",
+      h("div", { class: "sous", style: "margin-bottom:10px" }, "Chaque collecte copie tes candidatures, ton profil et tes faits hors de ce disque (OneDrive, clé USB, NAS). Trente jours gardés. Une candidature perdue ne se retrouve pas."),
+      sauvegarde),
+    carte("Vieilles offres",
+      h("div", { class: "sous", style: "margin-bottom:10px" }, "Les offres qu'aucun site ne propose plus depuis ce délai, et auxquelles tu n'as rien fait, partent dans une archive compressée (data/_archives). Jamais une offre à laquelle tu as postulé."),
+      retention),
   ];
 }
 

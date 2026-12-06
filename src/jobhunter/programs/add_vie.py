@@ -41,6 +41,39 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union
 API = "https://civiweb-api-prd.azurewebsites.net/api/Offers/details/{}"
 SITE = "https://mon-vie-via.businessfrance.fr/offres/{}"
 
+# A REFUSAL IS NOT RETRIED EVERY DAY (3.90). From 01/12/2026 the detail API answered
+# HTTP 403 to every posting while the search API kept working: each morning the step
+# asked again for all the incomplete V.I.E, one 403 after the other, and the pipeline
+# raised « clé ou réseau ». A 403 is a refusal (AGENTS.md): the step stops at the first
+# one, notes the day, and does not ask again for 30 days. Nothing is worked around.
+REFUS = "_vie_details_refus.json"
+ATTENTE_REFUS_JOURS = 30
+REFUSE = 5  # exit code: refused today
+
+
+def _refus_recent(aujourd_hui=None):
+    """The day of a refusal less than 30 days old, else None."""
+    import datetime
+
+    try:
+        jour = json.loads((HERE / REFUS).read_text(encoding="utf-8")).get("jour")
+        depuis = datetime.date.fromisoformat(str(jour))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+    today = aujourd_hui or datetime.date.today()
+    return str(jour) if 0 <= (today - depuis).days < ATTENTE_REFUS_JOURS else None
+
+
+def _noter_refus(code):
+    import datetime
+
+    from jobhunter.storage.atomic import ecrire_json
+
+    try:
+        ecrire_json(HERE / REFUS, {"jour": datetime.date.today().isoformat(), "http": code})
+    except OSError as e:
+        print(f"  ! refus non enregistré : {e}")
+
 
 def fiche(id_):
     from jobhunter import sources as J
@@ -128,6 +161,12 @@ def completer(a):
 
     from jobhunter.storage import queue as queue_io
 
+    if jour := _refus_recent():
+        print(
+            f"API des fiches V.I.E refusée le {jour} : pas de nouvel essai avant "
+            f"{ATTENTE_REFUS_JOURS} jours (supprimer data/{REFUS} pour réessayer)."
+        )
+        return 0
     q = queue_io.charger()
     lot = _incompletes(q)
     if a.limite:
@@ -136,7 +175,7 @@ def completer(a):
     if not lot:
         return 0
 
-    recolte, morts, erreurs = {}, [], 0
+    recolte, morts, erreurs, refuse = {}, [], 0, False
     for i, (id_, o, manque) in enumerate(lot, 1):
         try:
             d = fiche(id_)
@@ -151,6 +190,12 @@ def completer(a):
             # not a failure.
             if e.code in (404, 500):
                 morts.append(id_)
+            elif e.code == 403:  # a 401 is the key (read live from the site): code 4
+                print(f"  ✗ {id_} : HTTP 403 — l'API refuse l'accès, arrêt sans insister")
+                if not a.dry:
+                    _noter_refus(e.code)
+                refuse = True
+                break
             else:
                 erreurs += 1
                 print(f"  ! {id_} : HTTP {e.code}")
@@ -170,6 +215,9 @@ def completer(a):
     # comes back, the likely cause is the key, the network or the API — not an entirely
     # stale queue. We say so, and write NOTHING: marking 258 offers
     # "expirées" on an API failure would be a dead loss.
+    if refuse and not recolte:
+        print(f"API des fiches V.I.E refusée : nouvel essai dans {ATTENTE_REFUS_JOURS} jours.")
+        return REFUSE
     if not recolte and (morts or erreurs):
         print("! AUCUNE fiche recuperee sur l'ensemble du lot.")
         print("  Cle d'API, reseau ou service indisponible — rien n'est ecrit.")

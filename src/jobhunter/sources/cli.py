@@ -198,7 +198,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="durée de la passe LinkedIn (défaut 45) ; la suivante reprend où elle s'arrête",
     )
     ap.add_argument(
-        "--days", type=int, default=7, help="fraicheur LinkedIn en jours (31 = rattraper un mois)"
+        "--days",
+        type=int,
+        default=None,
+        help="fraicheur LinkedIn en jours pour toutes les recherches (31 = rattraper un mois) ;"
+        " sans : depuis la derniere recherche de chaque mot-cle, 7 jours au plus",
     )
     ap.add_argument("--dry", action="store_true")
     ap.add_argument(

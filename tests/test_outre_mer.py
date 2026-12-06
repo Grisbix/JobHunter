@@ -149,7 +149,85 @@ def test_linkedin_cherche_la_reunion_en_premier(secteurs, monkeypatch, tmp_path)
     monkeypatch.setattr(L, "_fichier", lambda: tmp_path / L.CURSEUR)
     lieux = []
     monkeypatch.setattr(
-        L, "linkedin_guest_search", lambda kw, pages, days, lieu: lieux.append(lieu) or []
+        L, "linkedin_guest_search", lambda kw, pages, lieu, **k: lieux.append(lieu) or []
     )
     L.scan_linkedin()
     assert lieux[0] == "Réunion" and "France" in lieux
+
+
+@pytest.mark.parametrize(
+    "lieu",
+    [
+        "Quintana Roo, Benito Juárez, 77500",  # Workday: state first; 77 is not Seine-et-Marne
+        "Yucatán, Mérida, 97115",  # nor 971 Guadeloupe
+        "Puebla",
+        "CDMX",
+        "Monterrey, Nuevo León, Mexico",
+    ],
+)
+def test_un_etat_mexicain_est_au_mexique(secteurs, lieu):
+    secteurs(prio=["idf", "guadeloupe"])
+    assert zones.zone_lieu(lieu) == zones.INTERNATIONAL
+    assert zones.pays_lieu(lieu) == "Mexique"
+
+
+def test_les_lieux_francais_ne_sont_pas_des_etats_mexicains(secteurs):
+    secteurs(prio=["idf"])
+    for lieu in ("Paris", "77500 Chelles", "Pointe-à-Pitre, Guadeloupe", "Mérida"):
+        assert zones._etat_segment(lieu) == ""
+    assert zones.zone_lieu("77500 Chelles") == zones.PRIORITAIRE
+
+
+# --- 3.90: a French place needs a French clue ---
+
+
+@pytest.mark.parametrize(
+    "lieu",
+    [
+        "Danmark",
+        "Auckland",
+        "Lombardia",
+        "Selangor",
+        "Mogadiscio, Somalia",
+        "Tel Aviv-Yafo, Tel Aviv District",
+        "Braunschweig, Niedersachsen",
+        "Home Based",
+    ],
+)
+def test_un_lieu_sans_indice_francais_n_est_plus_en_france(lieu):
+    assert zones.zone_france(lieu) in (zones.INCONNU, zones.INTERNATIONAL)
+    assert zones.pays_lieu(lieu) != "France"
+
+
+@pytest.mark.parametrize(
+    "lieu",
+    [
+        "Puteaux",
+        "Saint-Herblain",
+        "St-Herblain",
+        "LA CHAPELLE ST LUC",
+        "Lamballe",  # merged into Lamballe-Armor in 2019
+        "Annecy Le Vieux",
+        "Niort, Nouvelle-Aquitaine",
+        "Le Relecq-Kerhuon, Brittany",
+        "Néosoft Orléans",
+        "Rhône (69)",
+        "Nanterre - Respiratory therapy - VA",
+        "La Défense",
+    ],
+)
+def test_une_commune_francaise_reste_en_france(lieu):
+    assert zones.zone_france(lieu) not in (zones.INCONNU, zones.INTERNATIONAL)
+    assert zones.pays_lieu(lieu) == "France"
+
+
+def test_la_liste_des_lieux_francais_est_dans_le_paquet():
+    noms = zones._charger_lieux_fr()
+    assert len(noms) > 30_000
+    assert {"paris", "courbevoie", "saint herblain", "nouvelle aquitaine"} <= noms
+    assert not {"auckland", "danmark", "arlington", "us"} & noms
+
+
+def test_liste_absente_garde_l_ancien_defaut(monkeypatch):
+    monkeypatch.setattr(zones, "_LIEUX_FR", frozenset(), raising=False)
+    assert zones.lieu_francais("Danmark") is None

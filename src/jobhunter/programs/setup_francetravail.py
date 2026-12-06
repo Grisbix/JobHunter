@@ -18,7 +18,6 @@ Run:
 
 import argparse
 import getpass
-import json
 import sys
 
 from jobhunter import root as _racine
@@ -69,18 +68,21 @@ def main(argv=None):
     # getpass: typing does not appear on screen and does not go into the shell history
     secret = getpass.getpass("  client_secret : (saisie masquee) ").strip()
 
-    if not cid or not secret:
-        if CFG.exists():
-            print("Saisie vide — fichier existant conserve.")
-            return test()
-        print("✗ les deux champs sont requis.")
-        return 1
+    if not cid and not secret and CFG.exists():
+        print("Saisie vide — fichier existant conserve.")
+        return test()
+    # Through api_keys: an empty field keeps the stored one, the secret is encrypted
+    # (Windows), and the file is written under its lock.
+    from jobhunter import api_keys
 
-    CFG.write_text(
-        json.dumps({"client_id": cid, "client_secret": secret}, ensure_ascii=False, indent=1),
-        encoding="utf-8",
-    )
-    print(f"✓ ecrit dans {CFG.name} (ignore par git)\n")
+    try:
+        api_keys.enregistrer(
+            CFG.parent, "francetravail", {"client_id": cid, "client_secret": secret}
+        )
+    except ValueError as e:
+        print(f"✗ {e}")
+        return 1
+    print(f"✓ ecrit dans {CFG.name} (ignore par git, secret chiffre sous Windows)\n")
     return test()
 
 

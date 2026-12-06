@@ -192,6 +192,49 @@ def test_relais_ferme_quand_la_nouvelle_est_prete(monkeypatch, tmp_path):
     assert ferme.wait(3)
 
 
+def test_relais_ferme_meme_si_le_fichier_est_encore_ouvert(monkeypatch, tmp_path):
+    """Windows: unlinking a file the new window still holds raised PermissionError in
+    the closing thread, which died — the old window stayed (flaky since 3.74)."""
+    import threading
+
+    lances = []
+    monkeypatch.setattr(api.subprocess, "Popen", lambda cmd, **k: lances.append(k["env"]))
+    monkeypatch.setattr("jobhunter.profiles.principale", lambda: tmp_path)
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    ferme = threading.Event()
+
+    class Fenetre:
+        def evaluate_js(self, js):
+            pass
+
+        def destroy(self):
+            ferme.set()
+
+    vrai_unlink = Path.unlink
+
+    def tenu(self, missing_ok=False):
+        if self.name.startswith("jobhunter_relais_"):
+            raise PermissionError(32, "utilisé par un autre processus")
+        vrai_unlink(self, missing_ok=missing_ok)
+
+    a = api.Api()
+    a._fenetre = Fenetre()
+    a._plein = lambda: False
+    a._relancer()
+    monkeypatch.setattr(Path, "unlink", tenu)
+    Path(lances[0]["JH_RELAIS"]).write_text("pret")
+    assert ferme.wait(3)
+
+
+def test_affiche_ecrit_le_relais_d_un_coup(tmp_path):
+    a = api.Api()
+    a._relais = str(tmp_path / "jobhunter_relais_1")
+    assert a.affiche()
+    assert (tmp_path / "jobhunter_relais_1").read_text(encoding="utf-8") == "pret"
+    assert not (tmp_path / "jobhunter_relais_1.tmp").exists()
+    assert not a.affiche()  # once
+
+
 def test_bascule_sous_l_ancienne_a_sa_place(monkeypatch, tmp_path):
     """The user, 2026-11-05: « plus rapide et plus smooth ». The new window opens under the
     old one, at its place, painted though covered; the page's first screen closes the old."""
