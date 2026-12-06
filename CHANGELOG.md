@@ -4,6 +4,22 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.90.0 — 2026-12-06
+
+Your applications copied off the disk, places abroad no longer read as French, and a faster morning collection.
+
+- **A copy of your applications outside this disk.** Each collection copies your applications, your profile and your CV's facts into a folder of your choice, OneDrive by default, thirty days kept. Set it in Paramètres → « Sauvegarde hors disque ». If the folder cannot be reached, you get an alert and the collection carries on.
+- **Old offers can leave the list.** In Paramètres → « Vieilles offres », offers no site has listed for a chosen time, and that you did nothing with, go to a compressed archive (`data/_archives`). Never an offer you applied to. Off until you choose a delay.
+- **A place is French only when something says so.** « Danmark », « Auckland », « Lombardia » or « NJ-Warren » used to count as France, and as a priority place for a search across the whole country. A place is now French when it names a French commune, department or region (the official INSEE list ships with the app). Otherwise it is « inconnu ». Mexican addresses, whose postcodes looked French, are international.
+- **Overseas departments can be your target.** A search in La Réunion, Guadeloupe or Martinique now ranks offers there first.
+- **API keys are encrypted** for your Windows account (France Travail, Adzuna, Jooble). A key in clear is encrypted the first time it is read. A key from another computer is reported as « à ressaisir ».
+- **LinkedIn asks only for what is new.** Each search asks for the offers published since its last complete run, not the last seven days every morning, so the same offers stop coming back.
+- **The morning collection is faster.** The « Republications » step went from about a minute and a half of computing to a few seconds: texts already seen are not analysed again. The signals are identical.
+- **A refusal is not repeated every day.** The V.I.E details service has refused every request since 1 December. The step now stops at the first refusal and tries again after 30 days, instead of asking for each offer and blaming the key every morning.
+- **Shortcuts.** A desktop or Start menu shortcut that points nowhere is remade, and a shortcut of another installation is left alone. The READMEs explain how to uninstall a source installation.
+- **Switching profile no longer hangs.** The old window could stay open when the new one was slow to answer.
+- The « clé absente » messages for Adzuna and Jooble give the real file and where to get a key.
+
 ## 3.89.0 — 2026-12-06
 
 Letters that say what you bring, once, and carry the day's date.
