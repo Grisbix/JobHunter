@@ -24,8 +24,8 @@ JobHunter never sends them to its author or to any third party.
   your country's large employers. The requests carry a country code and industry
   codes, nothing about you.
 - **GitHub**, to check for and download updates of JobHunter.
-- **A local language model (Ollama), if you install one**, to rewrite documents. It
-  runs on your computer.
+- **A local language model (Ollama), if you install one**, to help the assisted application find a
+  form's buttons. It runs on your computer.
 
 **What JobHunter never does.** It does not send applications on its own: the final
 click is always yours. It does not store or handle website passwords.
@@ -60,8 +60,8 @@ tiers.
   pour lister les grands employeurs de votre pays. Les requêtes portent un code de pays
   et des codes de secteur, rien sur vous.
 - **GitHub**, pour chercher et télécharger les mises à jour de JobHunter.
-- **Un modèle de langue local (Ollama), si vous en installez un**, pour reformuler
-  des documents. Il fonctionne sur votre ordinateur.
+- **Un modèle de langue local (Ollama), si vous en installez un**, pour aider la candidature
+  assistée à trouver les boutons d'un formulaire. Il fonctionne sur votre ordinateur.
 
 **Ce que JobHunter ne fait jamais.** Il n'envoie pas de candidature tout seul : le
 clic final est toujours le vôtre. Il ne garde ni ne manipule de mots de passe de
