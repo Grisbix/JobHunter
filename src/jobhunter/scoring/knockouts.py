@@ -121,11 +121,27 @@ _RX_DROIT = [(re.compile(p), z) for p, z in _DROIT]
 _RX_HABILITATION = [re.compile(p) for p in _HABILITATION]
 
 
+_SANS_DIACRITIQUES: dict[int, None] | None = None
+
+
+def _sans_diacritiques() -> dict[int, None]:
+    """The translation table removing every combining mark (built once, ~0.2 s)."""
+    global _SANS_DIACRITIQUES
+    if _SANS_DIACRITIQUES is None:
+        import sys
+
+        _SANS_DIACRITIQUES = {
+            c: None for c in range(sys.maxunicode + 1) if unicodedata.combining(chr(c))
+        }
+    return _SANS_DIACRITIQUES
+
+
 def _plat(texte: str) -> str:
     """Accents off, lower case, ASCII apostrophes, single spaces."""
     t = (texte or "").replace("’", "'").replace("‘", "'")
     t = unicodedata.normalize("NFKD", t.casefold())
-    t = "".join(c for c in t if not unicodedata.combining(c))
+    # str.translate (3.90): a generator testing each character took 27 s a day.
+    t = t.translate(_sans_diacritiques())
     return re.sub(r"[ \t\r\f\v]+", " ", t)
 
 

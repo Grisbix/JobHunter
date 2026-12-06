@@ -54,6 +54,10 @@ from jobhunter.storage.atomic import ecrire_json
 from jobhunter.types import Offre
 
 HISTORIQUE = "_offres_vues.json"
+# The fingerprints and knock-out conditions of the descriptions already seen, by the
+# text's own hash (3.90): the daily run recomputed all 23,334 of them (about 55 s) for
+# the ~1,000 new ones.
+EMPREINTES = "_empreintes.json"
 FENETRE_JOURS = 90
 GARDE_JOURS = 180
 TEXTE_MIN = 200
@@ -101,18 +105,23 @@ def empreinte(texte: str) -> str:
     mots = re.sub(r"[^\w]+", " ", t).split()
     if len(" ".join(mots)) < TEXTE_MIN or len(mots) < 3:
         return ""
-    poids = [0] * 64
-    for i in range(len(mots) - 2):
-        h = int.from_bytes(
-            hashlib.sha1(" ".join(mots[i : i + 3]).encode(), usedforsecurity=False).digest()[:8],
-            "big",
-        )
-        for b in range(64):
-            poids[b] += 1 if (h >> (63 - b)) & 1 else -1
+    # Each bit's weight = (shingles with the bit set) - (shingles without). Counted
+    # byte by byte (3.90): 64 Python steps per shingle made this 78 s of a 137 s day
+    # on 23,334 offers; eight counters of byte values then 8 x 256 sums give the
+    # same bits.
+    n = len(mots) - 2
+    octets: list[collections.Counter[int]] = [collections.Counter() for _ in range(8)]
+    for i in range(n):
+        d = hashlib.sha1(" ".join(mots[i : i + 3]).encode(), usedforsecurity=False).digest()
+        for j in range(8):
+            octets[j][d[j]] += 1
     v = 0
-    for b in range(64):
-        if poids[b] > 0:
-            v |= 1 << (63 - b)
+    for j, compte in enumerate(octets):
+        for bit in range(8):
+            masque = 0x80 >> bit
+            uns = sum(c for octet, c in compte.items() if octet & masque)
+            if 2 * uns > n:  # weight > 0
+                v |= 1 << (63 - (8 * j + bit))
     return f"{v:016x}"
 
 
@@ -183,35 +192,91 @@ def elaguer(hist: dict[str, Any], jour: str) -> None:
         h["u"] = {a: d for a, d in h["u"].items() if d >= limite}
 
 
-def alertes(o: Offre, profil: Any = None) -> list[str]:
-    """The posting's knock-out conditions (scoring.knockouts) for this profile."""
+def alertes(
+    o: Offre,
+    profil: Any = None,
+    cache: dict[str, list[str]] | None = None,
+    neuf: dict[str, list[str]] | None = None,
+) -> list[str]:
+    """The posting's knock-out conditions (scoring.knockouts) for this profile.
+
+    `cache`: results already found, keyed by text, country and the profile's settings
+    — changing a setting computes everything again. The result is also put in `neuf`
+    (by default `cache` itself).
+    """
     from jobhunter.scoring import knockouts
     from jobhunter.scoring.zones import pays_lieu
 
-    return knockouts.trouver(
-        o.get("description") or "", profil, pays_lieu(o.get("localisation") or "")
-    )
+    texte = o.get("description") or ""
+    pays = pays_lieu(o.get("localisation") or "")
+    if cache is None:
+        return knockouts.trouver(texte, profil, pays)
+    reglages = json.dumps(knockouts._reglages(profil), sort_keys=True, default=str)
+    k = f"{_cle_texte(texte)}|{pays}|{_cle_texte(reglages)}"
+    neuf = cache if neuf is None else neuf
+    v = neuf.get(k, cache.get(k))
+    if not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
+        v = knockouts.trouver(texte, profil, pays)
+    neuf[k] = v
+    return list(v)
+
+
+def _cle_texte(texte: str) -> str:
+    return hashlib.blake2b(texte.encode("utf-8", "replace"), digest_size=10).hexdigest()
+
+
+def empreintes(offres: Sequence[Offre], cache: dict[str, str] | None = None) -> list[str]:
+    """The SimHash of each offer's description, in order.
+
+    `cache` (text hash → fingerprint) is read and then left holding only the texts of
+    `offres`: a description gone from the queue is forgotten.
+    """
+    if cache is None:
+        return [empreinte(o.get("description") or "") for o in offres]
+    vus: dict[str, str] = {}
+    out = []
+    for o in offres:
+        texte = o.get("description") or ""
+        k = _cle_texte(texte)
+        e = vus.get(k)
+        if e is None:
+            e = cache[k] if isinstance(cache.get(k), str) else empreinte(texte)
+            vus[k] = e
+        out.append(e)
+    cache.clear()
+    cache.update(vus)
+    return out
 
 
 def signaux(
-    hist: dict[str, Any], offres: Sequence[Offre], jour: str, profil: Any = None
+    hist: dict[str, Any],
+    offres: Sequence[Offre],
+    jour: str,
+    profil: Any = None,
+    cache: dict[str, str] | None = None,
+    cache_ko: dict[str, list[str]] | None = None,
 ) -> dict[str, str]:
     """oid → the text of the « Signal » column ('' when nothing to say).
 
     Knock-out conditions first, with ⚠: they decide whether to apply at all.
     `profil`: the profile's `eliminatoires` section (None = read the profile).
+    `cache`: the fingerprints already computed (empreintes); `cache_ko`: the knock-out
+    conditions already found (alertes). Both are left holding only today's offers.
     """
     textes = memes_textes(
         [
-            (queue_io.oid(o), o.get("entreprise", ""), empreinte(o.get("description") or ""))
-            for o in offres
+            (queue_io.oid(o), o.get("entreprise", ""), e)
+            for o, e in zip(offres, empreintes(offres, cache), strict=True)
         ]
     )
     out = {}
+    # Today's knock-out results, read from the old cache or found: it replaces the
+    # cache at the end, so a text gone from the queue (or an old setting) is forgotten.
+    ko_neuf: dict[str, list[str]] | None = None if cache_ko is None else {}
     for o in offres:
         oid = queue_io.oid(o)
         morceaux = []
-        ko = alertes(o, profil)
+        ko = alertes(o, profil, cache_ko, ko_neuf)
         if ko:
             morceaux.append("⚠ " + ", ".join(ko))
         n = republications(hist.get(cle(o.get("entreprise", ""), o.get("poste", "")), {}), jour)
@@ -229,6 +294,9 @@ def signaux(
                     f"{etiquette} : " + ", ".join(noms[:2]) + ("…" if len(noms) > 2 else "")
                 )
         out[oid] = " · ".join(morceaux)
+    if cache_ko is not None and ko_neuf is not None:
+        cache_ko.clear()
+        cache_ko.update(ko_neuf)
     return out
 
 
@@ -262,7 +330,16 @@ def main(argv: list[str] | None = None) -> int:
     offres = queue_io.charger()
     mettre_a_jour(hist, offres, jour)
     elaguer(hist, jour)
-    sig = signaux(hist, offres, jour)
+    f_cache = _racine.dans(_racine.scripts(), EMPREINTES)
+    try:
+        lu = json.loads(f_cache.read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # absent or damaged: recomputed, never a failure
+        lu = {}
+    if not isinstance(lu, dict):
+        lu = {}
+    cache = lu.get("empreintes") if isinstance(lu.get("empreintes"), dict) else {}
+    cache_ko = lu.get("knockouts") if isinstance(lu.get("knockouts"), dict) else {}
+    sig = signaux(hist, offres, jour, cache=cache, cache_ko=cache_ko)
     n_rep = sum("republiée" in s for s in sig.values())
     n_txt = sum("même texte" in s or "doublon" in s for s in sig.values())
     n_ko = sum("⚠" in s for s in sig.values())
@@ -291,6 +368,10 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     o.pop(champ, None)  # type: ignore[misc]
     ecrire_json(chemin, hist)
+    try:
+        ecrire_json(f_cache, {"empreintes": cache, "knockouts": cache_ko})
+    except OSError as e:  # only tomorrow's speed depends on it
+        print(f"  ! empreintes non enregistrées : {e}")
     return 0
 
 
