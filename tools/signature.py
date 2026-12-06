@@ -162,7 +162,8 @@ def signer(version: str, publier: bool) -> int:
     if publier:
         _gh("release", "upload", f"v{version}", str(sortie), "--clobber", "-R", maj.DEPOT)
         print(f"Attaché à la release v{version}.")
-        if msix is not None and not _version_de_test(version):
+        test = _version_de_test(version)
+        if msix is not None and not test:
             # The Store's job refuses an unsigned package (store.yml): a release
             # published directly was waiting for this signature. A test release goes
             # to the Store when it is promoted (`released`), not here.
@@ -170,10 +171,14 @@ def signer(version: str, publier: bool) -> int:
             if _gh(*envoi, check=False).returncode == 0:
                 print("Envoi au Microsoft Store lancé (workflow store).")
         # The real-update test waited for this signature (installations that carry the
-        # key refuse an unsigned version): run it now.
-        r = _gh("workflow", "run", "update-transition.yml", "-R", maj.DEPOT, check=False)
-        if r.returncode == 0:
-            print("Test de mise à jour réelle relancé (workflow update-transition).")
+        # key refuse an unsigned version): run it now. Not for a test release: no
+        # regular copy receives it, and its promotion (`released`) runs the test. Run
+        # here, it aimed at the previous release and failed when the promotion came
+        # halfway through (06/12/2026).
+        if not test:
+            r = _gh("workflow", "run", "update-transition.yml", "-R", maj.DEPOT, check=False)
+            if r.returncode == 0:
+                print("Test de mise à jour réelle relancé (workflow update-transition).")
     else:
         print(f"Pour l'attacher : gh release upload v{version} {sortie} --clobber")
     return 0

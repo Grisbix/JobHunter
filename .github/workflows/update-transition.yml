@@ -6,9 +6,15 @@ name: update-transition
 # just published. Passes only if the new version is installed, checks itself, and every
 # piece of user data is byte for byte the same (tools/update_transition.py).
 # No personal data: everything is invented.
+#
+# `released`, not `published`: a test release is published as a pre-release, which no
+# regular copy receives, and promoted later. On `published` the test ran before the
+# promotion, aiming at the previous release, while nothing ran after it; the run that
+# signature.py started could also see the promotion land halfway and fail with « 3.89.0
+# installée, 3.88.0 attendue » (06/12/2026, and 10/11 and 15/11 before it).
 on:
   release:
-    types: [published]
+    types: [released]
   workflow_dispatch:
 
 permissions:
@@ -40,11 +46,15 @@ jobs:
         id: v
         env:
           GH_TOKEN: ${{ github.token }}
+          # The release the event is about; empty when started by hand (workflow_dispatch).
+          EVENEMENT: ${{ github.event.release.tag_name }}
         run: |
-          tags=$(gh release list -R "$GITHUB_REPOSITORY" --limit 6 --exclude-drafts \
+          tags=$(gh release list -R "$GITHUB_REPOSITORY" --limit 7 --exclude-drafts \
                  --exclude-pre-releases --json tagName -q '.[].tagName')
-          cible=$(echo "$tags" | sed -n 1p)
-          depuis=$(echo "$tags" | sed -n "$(( ${{ matrix.ecart }} + 1 ))p")
+          # The listing can lag behind the event: the target comes from the event, and
+          # the starting points are the releases before it.
+          cible=${EVENEMENT:-$(echo "$tags" | sed -n 1p)}
+          depuis=$(echo "$tags" | grep -vx "$cible" | sed -n "${{ matrix.ecart }}p")
           echo "cible=${cible#v}" >> "$GITHUB_OUTPUT"
           echo "depuis=${depuis#v}" >> "$GITHUB_OUTPUT"
           echo "De ${depuis} vers ${cible}"
