@@ -893,6 +893,9 @@ _RX_FR = re.compile(
     r"|le mans|saint.etienne|toulon|villeurbanne|nimes|aix.en.provence"
     r"|ile.de.france|hauts.de.seine|gironde|remote|teletravail|t[ée]l[ée]travail"
     r"|hybrid|anywhere"
+    # Overseas departments are France: « Saint-Denis, Réunion » was refused at the
+    # merge of a profile searching France only (06/12/2026).
+    r"|r[ée]union|guadeloupe|martinique|guyane|mayotte"
     # THE DEPARTMENT NUMBER. APEC writes "Nanterre - 92",
     # "Issy-les-Moulineaux - 92", "Marseille 01 - 13". None of these cities
     # was in the list above, and the fallback rule refused any place

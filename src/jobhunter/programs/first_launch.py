@@ -234,6 +234,42 @@ def lieu_du_cv(lignes):
     return "", "", ""
 
 
+def outre_mer_du_cv(lignes):
+    """(catalogue key, town) of an overseas department named in the CV's header.
+
+    « Saint-Denis, La Réunion », « 97400 Saint-Denis », « Le Tampon (974) ». The town is
+    the CV's own: « Saint-Denis » or « Saint-Pierre » are also mainland towns, so the
+    catalogue does not hold them, and the letter is signed from the town, not the
+    island. ("", "") if none.
+    """
+    from jobhunter.scoring import zones
+
+    entete = " ".join(lignes[:12])
+    e = _sans_accent(entete).lower()
+    for cle in sorted(zones.OUTRE_MER):
+        s = zones.CATALOGUE[cle]
+        dep = min(s["departements"])
+        par_nom = any(re.search(r"(?<![a-z])" + re.escape(l) + r"(?![a-z])", e) for l in s["lieux"])
+        par_numero = re.search(rf"(?<!\d){dep}\d\d(?!\d)|\(\s*{dep}\s*\)|-\s*{dep}(?!\d)", e)
+        if not (par_nom or par_numero):
+            continue
+        ville = ""
+        for rx in (
+            rf"(?<!\d){dep}\d\d\s+([^\d,|·•()]+)",  # 97400 Saint-Denis
+            rf"([^\d,|·•()]+?)\s*(?:\(\s*{dep}\s*\)|-\s*{dep}(?!\d))",  # Le Tampon (974)
+        ):
+            # Line by line: the town ends with its line.
+            m = next((m for l in lignes[:12] if (m := re.search(rx, l))), None)
+            if m and m.group(1).strip():
+                ville = m.group(1).strip()
+                break
+        if not ville:
+            v, _, pays = lieu_du_cv(lignes)
+            ville = v if pays == "fr" else ""
+        return cle, ville or s["libelle"]
+    return "", ""
+
+
 def identite_du_cv(texte):
     lignes = [l.strip() for l in texte.splitlines() if l.strip()]
     email = (_RX_EMAIL.search(texte) or [""])[0]
@@ -281,7 +317,10 @@ def identite_du_cv(texte):
         if ville:
             break
     v_cv, region, pays = lieu_du_cv(lignes)
-    if pays and pays != "fr":
+    om, ville_om = outre_mer_du_cv(lignes)
+    if om:
+        ville, region, pays = ville_om, "", "fr"
+    elif pays and pays != "fr":
         ville = v_cv
     elif ville:
         pays = "fr"
@@ -1330,6 +1369,10 @@ def propositions(txt):
         for cle, s in zones.CATALOGUE.items()
         if v and v in s.get("lieux", ())
     ]
+    # Overseas: the department, whatever the town (« Saint-Denis » is also the 93's).
+    om, _ = outre_mer_du_cv([l.strip() for l in txt.splitlines() if l.strip()])
+    if om:
+        candidats = [(0, om)]
     comps = competences_du_cv(txt)
     comps.update(competences_libres(txt, comps))
     ordre, _ = familles_visees([m.strip() for m in metiers.split(",") if m.strip()], comps)
@@ -1488,6 +1531,10 @@ def main(argv=None):
         for cle, s in zones.CATALOGUE.items()
         if v and v in s.get("lieux", ())
     ]
+    # Overseas: the department, whatever the town (« Saint-Denis » is also the 93's).
+    om, _ = outre_mer_du_cv([l.strip() for l in txt.splitlines() if l.strip()])
+    if om:
+        candidats = [(0, om)]
     secteur_ville = min(candidats)[1] if candidats else ""
     a_l_etranger = ident.get("pays") not in ("", "fr")
     from jobhunter.sources import countries as _pays_src
