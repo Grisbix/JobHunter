@@ -35,11 +35,16 @@ _LI_DATE = re.compile(r'<time[^>]*datetime="(\d{4}-\d{2}-\d{2})"')
 
 
 def linkedin_guest_search(
-    keyword: str, pages: int = 2, days: int = 7, lieu: str = "France"
+    keyword: str,
+    pages: int = 2,
+    days: int = 7,
+    lieu: str = "France",
+    secondes: int | None = None,
 ) -> list[dict[str, Any]]:
     """LinkedIn guest API (HTML fragments, NO login, public reading).
 
-    Pagination by start=0,25,50… f_TPR filters freshness (604800s=7d).
+    Pagination by start=0,25,50… f_TPR filters freshness (604800s=7d); `secondes`
+    gives the window in seconds instead of `days`.
 
     `lieu` was hard-coded to "France". Disabling the geographic filter
     at the queue's entrance was therefore useless for this source: it only
@@ -57,7 +62,7 @@ def linkedin_guest_search(
         url = (
             "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search"
             f"?keywords={quote(keyword)}&location={quote(lieu)}"
-            f"&f_TPR=r{days * 86400}&start={p * 25}"
+            f"&f_TPR=r{secondes or days * 86400}&start={p * 25}"
         )
         try:
             r = _commun._get_borne(httpx, url, timeout=15, headers=UA)
@@ -144,6 +149,16 @@ LI_DUREE_MAX = 2700
 # stopped, and goes round. Several short passes in the day (`--linkedin-minutes`)
 # then cover everything, with the rate limit recovering in between.
 CURSEUR = "_linkedin_cursor.json"
+
+# THE WINDOW PER SEARCH (3.90). Every daily pass asked each (place, keyword) for the
+# last 7 days: an offer came back up to seven times, and the 14/11 measure read 41,009
+# offers brought for 7,388 kept — most of the requests, and of the rate limit, spent on
+# offers already in the queue. Each pair now asks only for what appeared since its last
+# complete search, plus a margin (LinkedIn's dates are by day), never less than a day
+# nor more than the window asked. Fewer results → shorter pages → the round ends.
+VISITES = "_linkedin_visites.json"
+MARGE_VISITE = 12 * 3600
+JOUR = 86400
 
 _LI: dict[str, Any] = {
     "stop": None,
@@ -252,16 +267,60 @@ def _ecrire_curseur(paire: tuple[str, str] | None) -> None:
         _log.warning(f"  ⚠ linkedin : curseur non enregistré ({e})")
 
 
+def _lire_visites() -> dict[str, float]:
+    f = _racine_fichier(VISITES)
+    try:
+        d = json.loads(f.read_text(encoding="utf-8")) if f else {}
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(d, dict):
+        return {}
+    return {k: float(v) for k, v in d.items() if isinstance(v, (int, float))}
+
+
+def _ecrire_visites(visites: dict[str, float]) -> None:
+    from jobhunter.storage import atomic
+
+    f = _racine_fichier(VISITES)
+    if f is None:
+        return
+    try:
+        atomic.ecrire_json(f, visites)
+    except OSError as e:
+        _log.warning(f"  ⚠ linkedin : dates des recherches non enregistrées ({e})")
+
+
+def _racine_fichier(nom: str) -> Path | None:
+    from jobhunter import root as _racine
+
+    try:
+        return _racine.dans(_racine.scripts(), nom)
+    except RuntimeError:
+        return None
+
+
+def _paire(lieu: str, kw: str) -> str:
+    return f"{lieu}|{kw}"
+
+
+def fenetre(visite: float | None, maintenant: float, plafond: int) -> int:
+    """The f_TPR window in seconds for a pair last searched at `visite` (epoch)."""
+    if visite is None or visite > maintenant:
+        return plafond
+    return int(max(JOUR, min(plafond, maintenant - visite + MARGE_VISITE)))
+
+
 def scan_linkedin(
     pages: int = 2,
-    days: int = 7,
+    days: int | None = None,
     lieux: list[str] | dict[str, int] | None = None,
     duree_max: float | None = None,
 ) -> list[dict[str, Any]]:
     """Days = LinkedIn freshness window (f_TPR).
 
-    The default of 7 days is enough for the daily scan, but it makes invisible the older
-    offers never caught: pass --days 31 to catch up a whole month.
+    `days` None (the daily scan): each (place, keyword) asks for what appeared since its
+    last complete search, at most 7 days (VISITES). A number: that window for every
+    pair, as asked — `--days 31` catches up a whole month.
 
     `lieux`: the zones queried. In a worldwide search we cannot just
     remove the entrance filter — the other countries must be ASKED for.
@@ -298,6 +357,9 @@ def scan_linkedin(
         duree_max=LI_DUREE_MAX if duree_max is None else duree_max,
     )
     paires = [(lieu, kw) for lieu in profondeur for kw in _commun.KEYWORDS]
+    adaptatif = days is None
+    plafond = 7 * JOUR if days is None else days * JOUR
+    visites = _lire_visites() if adaptatif else {}
     depart = _lire_curseur()
     i0 = paires.index(depart) if depart in paires else 0
     if i0:
@@ -311,9 +373,19 @@ def scan_linkedin(
         if _LI["stop"]:
             suivante = suivante or (lieu, kw)
             break
-        got = linkedin_guest_search(kw, pages=profondeur[lieu], days=days, lieu=lieu)
+        maintenant = time.time()
+        got = linkedin_guest_search(
+            kw,
+            pages=profondeur[lieu],
+            lieu=lieu,
+            secondes=fenetre(visites.get(_paire(lieu, kw)), maintenant, plafond),
+        )
         if _LI["stop"] and suivante is None:
             suivante = (lieu, kw)  # cut inside its pages: asked again next time
+        elif adaptatif and not _LI["stop"]:
+            # complete: the next search of this pair starts from here. A search cut
+            # by a 429 or the duration keeps its old date, so nothing is skipped.
+            visites[_paire(lieu, kw)] = maintenant
         new = [o for o in got if o["url"] not in seen]
         seen.update(o["url"] for o in new)
         par_lieu[lieu] = par_lieu.get(lieu, 0) + len(new)
@@ -324,6 +396,10 @@ def scan_linkedin(
         for lieu, n in par_lieu.items():
             _log.info(f"  ✓ linkedin {lieu} → {n} offres")
     _ecrire_curseur(suivante)
+    if adaptatif:
+        # Pairs no longer asked (a keyword removed) are forgotten.
+        actuelles = {_paire(lieu, kw) for lieu, kw in paires}
+        _ecrire_visites({k: v for k, v in visites.items() if k in actuelles})
     if _LI["stop"] in ("429", "durée"):
         fait = len(paires) if suivante is None else (paires.index(suivante) - i0) % len(paires)
         _log.warning(

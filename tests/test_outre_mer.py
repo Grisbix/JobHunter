@@ -149,7 +149,7 @@ def test_linkedin_cherche_la_reunion_en_premier(secteurs, monkeypatch, tmp_path)
     monkeypatch.setattr(L, "_fichier", lambda: tmp_path / L.CURSEUR)
     lieux = []
     monkeypatch.setattr(
-        L, "linkedin_guest_search", lambda kw, pages, days, lieu: lieux.append(lieu) or []
+        L, "linkedin_guest_search", lambda kw, pages, lieu, **k: lieux.append(lieu) or []
     )
     L.scan_linkedin()
     assert lieux[0] == "Réunion" and "France" in lieux

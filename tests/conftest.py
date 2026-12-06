@@ -79,6 +79,14 @@ class FauxReseau:
         return Reponse("", 404)
 
 
+@pytest.fixture(autouse=True)
+def _visites_linkedin_isolees(monkeypatch, tmp_path):
+    """LinkedIn's per-search dates (3.90) go to the test's folder, never the checkout's."""
+    from jobhunter.sources import linkedin
+
+    monkeypatch.setattr(linkedin, "_racine_fichier", lambda nom: tmp_path / nom)
+
+
 @pytest.fixture
 def faux_reseau(monkeypatch):
     """No real network call: job_sources goes through the double."""
