@@ -81,14 +81,50 @@ def test_retirer_ne_prend_que_les_siens(poste, monkeypatch, tmp_path):
         poste["bureau"] / "JobHunter.lnk": (poste["exe"], autre),
     }
     monkeypatch.setattr(shortcut, "lire", lambda lien: lus[lien])
-    assert shortcut.retirer() == [poste["menu"] / "JobHunter.lnk"]
+    partis, gardes = shortcut.retirer()
+    assert partis == [poste["menu"] / "JobHunter.lnk"]
+    assert gardes == [poste["bureau"] / "JobHunter.lnk"]
     assert (poste["bureau"] / "JobHunter.lnk").is_file()
     assert not shortcut._temoin().exists()
 
 
 def test_retirer_prend_un_raccourci_mort(poste, monkeypatch, tmp_path):
     monkeypatch.setattr(shortcut, "lire", lambda lien: (tmp_path / "x.exe", tmp_path / "x"))
-    assert len(shortcut.retirer()) == 2
+    assert len(shortcut.retirer()[0]) == 2
+
+
+def test_retirer_garde_un_raccourci_illisible(poste, monkeypatch):
+    monkeypatch.setattr(shortcut, "lire", lambda lien: None)
+    assert shortcut.retirer() == (
+        [],
+        [poste["menu"] / "JobHunter.lnk", poste["bureau"] / "JobHunter.lnk"],
+    )
+    assert (poste["menu"] / "JobHunter.lnk").is_file()
+
+
+def test_retirer_survit_a_un_fichier_verrouille(poste, monkeypatch):
+    monkeypatch.setattr(shortcut, "lire", lambda lien: (poste["exe"], poste["ici"]))
+
+    def verrou(self, *a, **k):
+        raise PermissionError("utilisé")
+
+    monkeypatch.setattr(Path, "unlink", verrou)
+    partis, gardes = shortcut.retirer()
+    assert partis == [] and len(gardes) == 2
+
+
+def test_un_raccourci_sans_dossier_n_appartient_a_personne(poste, monkeypatch):
+    # WorkingDirectory empty: Path("") would be « . », the current folder — never ours
+    assert not shortcut._meme(None, poste["ici"])
+    monkeypatch.setattr(shortcut, "lire", lambda lien: (poste["exe"], None))
+    shortcut.assurer()
+    assert poste["faits"] == []  # another one's, alive
+
+
+def test_lire_un_raccourci_sans_dossier(monkeypatch, tmp_path):
+    sortie = subprocess.CompletedProcess([], 0, stdout="C:\\x\\pythonw.exe\n\n")
+    monkeypatch.setattr(shortcut.subprocess, "run", lambda *a, **k: sortie)
+    assert shortcut.lire(tmp_path / "x.lnk") == (Path("C:\\x\\pythonw.exe"), None)
 
 
 def test_la_commande_retirer(poste, monkeypatch, capsys):

@@ -93,8 +93,9 @@ $s.WorkingDirectory
 """
 
 
-def lire(lien: Path) -> tuple[Path, Path] | None:
-    """The program and the folder `lien` starts, None when it cannot be read."""
+def lire(lien: Path) -> tuple[Path, Path | None] | None:
+    """The program and the folder `lien` starts (None: no folder set), None when it
+    cannot be read."""
     try:
         r = subprocess.run(  # nosec B603 B607 : fixed script, value by environment
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", _PS_LIRE],
@@ -104,28 +105,37 @@ def lire(lien: Path) -> tuple[Path, Path] | None:
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=60,
+            timeout=20,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except (OSError, subprocess.SubprocessError):
         return None
-    lignes = [x.strip() for x in r.stdout.splitlines()]
-    if len(lignes) < 2 or not lignes[0]:
+    lignes = [x.strip() for x in r.stdout.splitlines()] + ["", ""]
+    if not lignes[0]:
         return None
-    return Path(lignes[0]), Path(lignes[1])
+    return Path(lignes[0]), Path(lignes[1]) if lignes[1] else None
 
 
-def _vivant(lu: tuple[Path, Path]) -> bool:
+def _vivant(lu: tuple[Path, Path | None]) -> bool:
     """The program and the folder a shortcut starts are both still there."""
     exe, dossier = lu
-    return exe.is_file() and (not str(dossier) or dossier.is_dir())
+    return exe.is_file() and (dossier is None or dossier.is_dir())
 
 
-def _meme(a: Path, b: Path) -> bool:
+def _meme(a: Path | None, b: Path) -> bool:
+    """`a` and `b` are the same folder; a shortcut without a folder is nobody's."""
+    if a is None:
+        return False
     try:
         return os.path.normcase(a.resolve()) == os.path.normcase(b.resolve())
     except OSError:
         return False
+
+
+def _a_autrui(lu: tuple[Path, Path | None] | None, dossier: Path) -> bool:
+    """The shortcut belongs to someone else: unreadable (kept, to be safe), or still
+    starting another installation."""
+    return lu is None or (_vivant(lu) and not _meme(lu[1], dossier))
 
 
 def _jetable(dossier: Path) -> bool:
@@ -215,11 +225,10 @@ def assurer() -> None:
         return
     if existe():
         lu = lire(dossiers(False)[0] / "JobHunter.lnk")
-        vivant = lu is None or _vivant(lu)
-        if lu is not None and vivant and not _meme(lu[1], dossier):
+        if lu is not None and _vivant(lu) and not _meme(lu[1], dossier):
             return  # another installation's, still working: not ours to take
-        if vivant and _icone_notee():
-            return
+        if (lu is None or _vivant(lu)) and _icone_notee():
+            return  # ours (or unreadable: as before 3.90), with the right icon
     try:
         menu, *autres = dossiers(True)
         for lien in [menu / "JobHunter.lnk"] + [d / "JobHunter.lnk" for d in autres]:
@@ -291,27 +300,33 @@ def creer(
     )
 
 
-def retirer() -> list[Path]:
+def retirer() -> tuple[list[Path], list[Path]]:
     """Removes the Start menu and desktop shortcuts that start this installation, or
-    nothing any more; another living installation's are kept. Returns the removed ones.
+    nothing any more. Returns (removed, kept): a shortcut of another living
+    installation is kept, and so is one that cannot be read or deleted.
 
     A source or pip installation has no uninstaller: deleting its folder left both
     icons behind, blank.
     """
     _exe, _args, dossier = cible()
-    partis = []
+    partis: list[Path] = []
+    gardes: list[Path] = []
     for d in dossiers(True):
         lien = d / "JobHunter.lnk"
         if not lien.is_file():
             continue
-        lu = lire(lien)
-        if lu is not None and _vivant(lu) and not _meme(lu[1], dossier):
+        if _a_autrui(lire(lien), dossier):
+            gardes.append(lien)
             continue
-        lien.unlink()
+        try:
+            lien.unlink()
+        except OSError:
+            gardes.append(lien)
+            continue
         partis.append(lien)
     with contextlib.suppress(OSError):
         _temoin().unlink()
-    return partis
+    return partis, gardes
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -331,11 +346,13 @@ def main(argv: list[str] | None = None) -> int:
         print("L'installateur a déjà fait le raccourci de JobHunter.")
         return 0
     if a.retirer:
-        partis = retirer()
+        partis, gardes = retirer()
         for lien in partis:
             print(f"Raccourci retiré : {lien}")
-        if not partis:
-            print("Aucun raccourci de cette installation.")
+        for lien in gardes:
+            print(f"Raccourci gardé (autre installation, ou illisible) : {lien}")
+        if not partis and not gardes:
+            print("Aucun raccourci de JobHunter.")
         return 0
     exe, args, dossier = cible()
     code = 0
