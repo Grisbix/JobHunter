@@ -57,6 +57,36 @@ def test_signer_une_version(outil, tmp_path, monkeypatch):
     assert set(m["fichiers"]) == set(V13)
 
 
+@pytest.mark.parametrize("test", [True, False])
+def test_le_test_de_mise_a_jour_attend_la_promotion(outil, monkeypatch, test):
+    """A test release is promoted later: its signature must not run the real-update
+    test, which aimed at the previous release and failed when the promotion landed
+    halfway (06/12/2026). A release published directly still runs it."""
+    outil.creer_cle()
+    secret = bytes.fromhex(outil.CLE_PRIVEE.read_text(encoding="ascii").strip())
+    monkeypatch.setattr(sig, "CLE_PUBLIQUE", sig.publique(secret).hex())
+    exe = b"MZ 1.3.0"
+    urls = {
+        maj.TAG_URL.format("1.3.0"): zip_de(V13, "JobHunter-1.3.0"),
+        maj.ASSET_URL.format("1.3.0", maj.SETUP): exe,
+        maj.ASSET_URL.format("1.3.0", maj.SETUP + ".sha256"): hashlib.sha256(exe)
+        .hexdigest()
+        .encode(),
+    }
+    monkeypatch.setattr(outil, "_get", lambda url: urls[url])
+    monkeypatch.setattr(outil, "_version_de_test", lambda version: test)
+    appels = []
+
+    class Fait:
+        returncode = 0
+        stdout = ""
+
+    monkeypatch.setattr(outil, "_gh", lambda *a, **k: appels.append(a) or Fait())
+    assert outil.signer("1.3.0", publier=True) == 0
+    lance = any("update-transition.yml" in a for a in appels)
+    assert lance is (not test)
+
+
 def test_signer_refuse_un_installateur_qui_ne_correspond_pas(outil, monkeypatch):
     outil.creer_cle()
     secret = bytes.fromhex(outil.CLE_PRIVEE.read_text(encoding="ascii").strip())
