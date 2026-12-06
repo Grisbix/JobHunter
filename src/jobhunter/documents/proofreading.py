@@ -59,7 +59,8 @@ _MOTIFS: tuple[tuple[str, str, str], ...] = (
         r"|je ne cherche pas [àa] (?:masquer|cacher)|peu d.exp[ée]rience|manque d.exp[ée]rience"
         r"|m[eê]me si (?:mon|ma|je)|bien que (?:mon|ma|je)"
         r"|although (?:my|i)|limited experience|lack of experience|still (?:junior|new|early)"
-        r"|despite my)",
+        r"|despite my|acquis (?:que je serais \w+ )?d.approfondir"
+        r"|(?:foundations|skills) I would be glad to deepen)",
         "On énonce ce qu'on apporte, jamais ce qui manque : supprimer la concessive, "
         "le paragraphe tient sans.",
     ),
@@ -208,6 +209,17 @@ def defauts(t: str) -> list[str]:
         for mot, n in collections.Counter(fins).items():
             if n >= 2 and len(mot) >= 5 and mot not in banals:
                 trouves.append(f"« {mot} » finit {n} elements : {ph[:78]}…")
+
+    # The polite adjective said twice: "des acquis que je serais heureux
+    # d'approfondir" then "je serais heureux d'échanger" (every generated letter
+    # until 06/12). "heureux" stays out of the three-times count below, where the
+    # closing formula alone would make it noise.
+    polis = collections.Counter(
+        m.casefold() for m in re.findall(r"\b(?:heureu(?:x|se)|ravie?|glad|happy)\b", c, re.I)
+    )
+    for mot, n in polis.items():
+        if n >= 2:
+            trouves.append(f"« {mot} » revient {n} fois : une seule formule polie")
 
     # LOWER-CASE words only. "Master en Finance", "Acme Finance"
     # and "corporate finance" counted as three repetitions of the same word,

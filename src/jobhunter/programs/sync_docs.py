@@ -14,7 +14,6 @@ Run: python JobHunter.pyw sync_docs            # 1+2+3
      python JobHunter.pyw sync_docs --dry      # shows without touching"""
 
 import argparse
-import subprocess
 import sys
 
 from jobhunter import root as _racine
@@ -36,37 +35,35 @@ LT_DIR = chemins.LT_PAR_OFFRE
 SOFFICE = _rendu.soffice()  # Windows, macOS or the PATH (documents.rendering)
 
 
-def to_pdf(docx):
-    if not SOFFICE:
-        return False
-    try:
-        r = subprocess.run(
-            [SOFFICE, "--headless", "--convert-to", "pdf", "--outdir", str(docx.parent), str(docx)],
-            capture_output=True,
-            timeout=90,
-        )
-        return r.returncode == 0
-    except Exception:  # noqa: BLE001
-        return False
-
-
 def pass_pairs_freshness(dry=False):
+    """PDFs missing or older than their .docx, converted in BATCHES.
+
+    One LibreOffice start per file cost 1.2 s each: after a format pass, 1,558
+    letters took about half an hour, the queue lock held all along (06/12/2026).
+    """
     made = regen = orphans = 0
     for d in DIRS:
         if not d.exists():
             continue
+        manquants, perimes = [], []
         for f in sorted(d.glob("*.docx")):
             pdf = f.with_suffix(".pdf")
             if not pdf.exists():
-                if not dry and to_pdf(f):
-                    made += 1
-                elif dry:
-                    made += 1
+                manquants.append(f)
             elif pdf.stat().st_mtime < f.stat().st_mtime:
-                if not dry and to_pdf(f):
-                    regen += 1
-                elif dry:
-                    regen += 1
+                perimes.append(f)
+        if dry:
+            made += len(manquants)
+            regen += len(perimes)
+        elif SOFFICE and (manquants or perimes):
+            _rendu.to_pdf_lot(manquants + perimes, d)
+            made += sum(1 for f in manquants if f.with_suffix(".pdf").exists())
+            regen += sum(
+                1
+                for f in perimes
+                if f.with_suffix(".pdf").exists()
+                and f.with_suffix(".pdf").stat().st_mtime >= f.stat().st_mtime
+            )
         stems = {f.stem for f in d.glob("*.docx")}
         orphans += sum(1 for f in d.glob("*.pdf") if f.stem not in stems)
     return made, regen, orphans
@@ -129,6 +126,8 @@ def _fix_dashes():
 def pass_format(dry=False):
     """Homogeneous format of the letters: justified+hyphenation+formulas (fix_letters),
     dashes (fix_dashes), date/order/recipient (refresh_letters)."""
+    from docx import Document
+
     from jobhunter.programs import fix_letters, refresh_letters
 
     fix_dashes = _fix_dashes()
@@ -138,10 +137,17 @@ def pass_format(dry=False):
     for i, f in enumerate(docs):
         c = False
         try:
-            c |= bool(fix_letters.fix_doc(f, dry=dry))
+            # ONE opening and at most one save for our two passes; they used to
+            # open and save each file on their own. fix_dashes is the user's own
+            # script, called with the path as before.
+            doc = Document(str(f))
+            ours = fix_letters.corriger(doc)
+            ours |= refresh_letters.corriger(doc, ents.get(f.stem, ""))
+            if ours and not dry:
+                ours = refresh_letters.enregistrer(doc, f)
+            c |= ours
             if fix_dashes:
                 c |= bool(fix_dashes.fix_doc(f, dry=dry))
-            c |= bool(refresh_letters.fix_doc(f, ents.get(f.stem, ""), dry=dry))
         except Exception:  # noqa: BLE001
             continue
         n += bool(c)

@@ -651,6 +651,18 @@ def main(argv=None):
                         poste=d["role"],
                         url=d["url"],
                     )
+                    # The letter that leaves carries today's date: it was written
+                    # when the offer came in, weeks ago for most (1,032 letters
+                    # still said September on 06/12/2026). One letter, one PDF.
+                    try:
+                        from jobhunter.links import chemin_de
+                        from jobhunter.programs.refresh_letters import dater
+
+                        _lettre = chemin_de(d["lt"]) if d["lt"] else None
+                        if _lettre is not None and dater(_lettre):
+                            print("  📅 lettre datée du jour")
+                    except Exception as e:  # noqa: BLE001
+                        print(f"  ! date de la lettre non mise à jour ({type(e).__name__})")
                     try:
                         from jobhunter.documents.checks import controler_dossier
 

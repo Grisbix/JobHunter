@@ -127,7 +127,7 @@ To customise or develop JobHunter: the full code, with Python 3.12+.
 | [LibreOffice](https://www.libreoffice.org/download/) | recommended | CVs and letters as PDF (otherwise `.docx`) |
 | [Claude Code](https://claude.com/claude-code) | recommended | sets up your whole profile from your CV |
 | [Git](https://git-scm.com/downloads) | optional | fetch updates (`git pull`) |
-| [Ollama](https://ollama.com/) | optional | letters written by a free local AI |
+| [Ollama](https://ollama.com/) | optional | helps the assisted application find buttons (free local AI) |
 
 1. **Download** the [source code](https://github.com/Grisbix/JobHunter/releases/latest)
    (`Source code (zip)`) or clone the repository, and unzip it.

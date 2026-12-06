@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """refresh_letters.py — Refreshes ALL the letters (Lettres/Par_offre):
-  1. DATE: replaces any existing French date with today's
-     (adds a right-aligned "Le …" if there is none)
+  1. DATE: replaces the date with today's, in French and in English
+     (adds a right-aligned "Le …" to a French letter that has none)
   2. ORDER: "Objet : …" BEFORE "Madame, Monsieur," (French standard)
   3. RECIPIENT: no known recruiter name → removes the company block
      ("<Entreprise>" + "À l'attention du service Recrutement")
+
+`dater()` does step 1 alone for ONE letter, with its PDF: the assisted application
+calls it before showing the letter, so the one that leaves carries the day's date.
 
 Idempotent. Run: python JobHunter.pyw refresh_letters [--dry] [--no-pdf]"""
 
@@ -45,13 +48,43 @@ MOIS = [
     "novembre",
     "décembre",
 ]
-TODAY = f"Le {date.today().day} {MOIS[date.today().month - 1]} {date.today().year}"
-DATE_RX = re.compile(
-    r"^\s*(le\s+)?\d{1,2}(er)?\s+(janvier|f[ée]vrier|mars|avril|mai|juin|juillet"
-    r"|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre)\s+\d{4}\s*[.,]?\s*$",
-    re.I,
+MONTHS = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+]
+_FR = (
+    r"\d{1,2}(?:er)?\s+(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet"
+    r"|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre)\s+\d{4}"
 )
+_EN = "(?:" + "|".join(MONTHS) + ")"
+DATE_RX = re.compile(r"^\s*(le\s+)?" + _FR + r"\s*[.,]?\s*$", re.I)
+_FR_RX = re.compile(_FR, re.I)
+# The English letter writes "6 December 2026", or "December 6, 2026" for North
+# America (tailor_letter). Only the French one was refreshed: the 1,801 English
+# letters kept the date they were generated on (06/12/2026).
+_EN_JOUR_MOIS = re.compile(r"^\s*\d{1,2}\s+" + _EN + r"\s+\d{4}\s*$")
+_EN_MOIS_JOUR = re.compile(r"^\s*" + _EN + r"\s+\d{1,2},\s+\d{4}\s*$")
 ATTN_RX = re.compile(r"^\s*(à\s+l'attention|a\s+l'attention|attn)", re.I)
+
+
+def date_du_jour(langue: str = "fr", mois_d_abord: bool = False, jour: date | None = None) -> str:
+    """Today's date as the letter writes it: "Le 6 décembre 2026", "6 December 2026",
+    "December 6, 2026". Computed at each call: the application stays open for days."""
+    j = jour or date.today()
+    if langue == "en":
+        m = MONTHS[j.month - 1]
+        return f"{m} {j.day}, {j.year}" if mois_d_abord else f"{j.day} {m} {j.year}"
+    return f"Le {j.day} {MOIS[j.month - 1]} {j.year}"
 
 
 def _entreprises_by_letter():
@@ -109,51 +142,48 @@ def _nettoie_titre_dans(txt, ent=""):
     return None
 
 
-def fix_doc(path, ent="", dry=False):
-    try:
-        doc = Document(str(path))
-    except Exception:  # noqa: BLE001
-        return False
+def _dater(doc, jour: date | None = None) -> bool:
+    """Step 1 on an open document. True if it changed."""
     paras = doc.paragraphs
-    changed = False
-
-    # 1) DATE: replaces the 1st date line; otherwise inserts before Objet/Madame
-    has_date = False
     for p in paras[:10]:
+        t = p.text.strip()
+        neuf = None
+        if DATE_RX.match(t):
+            neuf = date_du_jour("fr", jour=jour)
+        elif _EN_JOUR_MOIS.match(t):
+            neuf = date_du_jour("en", False, jour)
+        elif _EN_MOIS_JOUR.match(t):
+            neuf = date_du_jour("en", True, jour)
+        if neuf is not None:
+            if t == neuf:
+                return False
+            _set_text(p, neuf)
+            p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+            return True
         # old format: date buried in the multi-line header → replaces in the text
-        if DATE_RX.match(p.text.strip()):
-            if p.text.strip() != TODAY:
-                _set_text(p, TODAY)
-                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-                changed = True
-            has_date = True
-            break
-        m = re.search(
-            r"\d{1,2}(er)?\s+(janvier|f[ée]vrier|mars|avril|mai|juin|juillet"
-            r"|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre)\s+\d{4}",
-            p.text,
-            re.I,
-        )
+        m = _FR_RX.search(p.text)
         if m and len(p.text) < 200:
-            new = p.text[: m.start()] + TODAY.replace("Le ", "") + p.text[m.end() :]
-            if new != p.text:
-                _set_text(p, new)
-                changed = True
-            has_date = True
-            break
-    if not has_date:
-        anchor = next(
-            (
-                p
-                for p in paras[:14]
-                if p.text.strip().lower().startswith(("objet", "madame, monsieur"))
-            ),
-            None,
-        )
-        if anchor is not None and not dry:
-            np = anchor.insert_paragraph_before(TODAY)
-            np.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-            changed = True
+            new = p.text[: m.start()] + date_du_jour("fr", jour=jour)[3:] + p.text[m.end() :]
+            if new == p.text:
+                return False
+            _set_text(p, new)
+            return True
+    # no date: a French letter receives one before Objet / Madame
+    anchor = next(
+        (p for p in paras[:14] if p.text.strip().lower().startswith(("objet", "madame, monsieur"))),
+        None,
+    )
+    if anchor is None:
+        return False
+    np = anchor.insert_paragraph_before(date_du_jour("fr", jour=jour))
+    np.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    return True
+
+
+def corriger(doc, ent="", jour: date | None = None) -> bool:
+    """Steps 1 to 3 on an open document (nothing saved). True if it changed."""
+    changed = _dater(doc, jour)
+    paras = doc.paragraphs
 
     # 2) RECIPIENT: removes "À l'attention…" + the adjacent company-only line
     kill = []
@@ -191,20 +221,60 @@ def fix_doc(path, ent="", dry=False):
         if si < oi:  # salutation before the subject → moves the subject just before it
             sal._element.addprevious(obj._element)
             changed = True
-
-    if changed and not dry:
-        try:
-            doc.save(str(path))
-            _generes.noter(path)  # our own edit, not a retouch
-        except OSError:  # locked file (OneDrive) → we skip, can be rerun
-            return False
     return changed
 
 
+def enregistrer(doc, path: Path) -> bool:
+    """Saves an in-place edit. False if the file is locked (OneDrive, Word).
+
+    A letter the user retouched by hand stays marked as retouched: `noter()` after our
+    edit used to record the user's text as generated, and the next regeneration then
+    overwrote it (generated.enregistrer protects only what is marked).
+    """
+    retouchee = _generes.retouche(path)
+    try:
+        doc.save(str(path))
+    except OSError:
+        return False
+    if not retouchee:
+        _generes.noter(path)  # our own edit, not a retouch
+    return True
+
+
+def fix_doc(path, ent="", dry=False):
+    try:
+        doc = Document(str(path))
+    except Exception:  # noqa: BLE001
+        return False
+    changed = corriger(doc, ent)
+    if changed and not dry and not enregistrer(doc, path):
+        return False  # locked file → we skip, can be rerun
+    return changed
+
+
+def dater(chemin: Path) -> bool:
+    """Puts today's date on ONE letter and remakes its PDF. True if the date changed.
+
+    `chemin`: the letter, .docx or .pdf (its .docx next to it is the source).
+    """
+    from jobhunter.documents.rendering import to_pdf
+
+    docx = Path(chemin).with_suffix(".docx")
+    if not docx.is_file():
+        return False
+    try:
+        doc = Document(str(docx))
+    except Exception:  # noqa: BLE001
+        return False
+    if not _dater(doc) or not enregistrer(doc, docx):
+        return False
+    to_pdf(docx)
+    return True
+
+
 def main(argv=None):
-    # Inter-process lock: this program rewrites the ENTIRE queue. If
-    # another one does it at the same time (scheduled task vs app), the last one
-    # to write erases the other's work.
+    # Inter-process lock on the queue: this program reads the companies from it and
+    # rewrites the letters it points to, which a regeneration may write at the same time.
     if not jutil.garder(QUEUE):
         return 3
     ap = argparse.ArgumentParser()
@@ -213,53 +283,33 @@ def main(argv=None):
     a = ap.parse_args(argv)
     ents = _entreprises_by_letter()
     docs = sorted(LT_DIR.glob("*.docx"))
-    print(f"{len(docs)} lettres — date du jour : {TODAY}")
-    n = 0
+    print(f"{len(docs)} lettres — date du jour : {date_du_jour()}")
+    touches = []
     for i, f in enumerate(docs):
-        n += bool(fix_doc(f, ents.get(f.stem, ""), dry=a.dry))
+        if fix_doc(f, ents.get(f.stem, ""), dry=a.dry):
+            touches.append(f)
         if (i + 1) % 300 == 0:
             print(f"  … {i + 1}")
-    print(f"{'[DRY] ' if a.dry else ''}{n} lettres mises à jour (date/ordre/destinataire)")
-    if a.dry or a.no_pdf:
-        return
-    # stale PDFs (mtime) regenerated
-    import subprocess
-
-    exe = next(
-        (
-            s
-            for s in (
-                r"C:\Program Files\LibreOffice\program\soffice.exe",
-                r"C:\Program Files (x86)\LibreOffice\program\soffice.exe",
-            )
-            if Path(s).exists()
-        ),
-        None,
+    print(
+        f"{'[DRY] ' if a.dry else ''}{len(touches)} lettres mises à jour (date/ordre/destinataire)"
     )
+    if a.dry or a.no_pdf:
+        return 0
+    from jobhunter.documents.rendering import soffice, to_pdf_lot
+
+    # stale PDFs (mtime) regenerated, ours and any older ones
     todo = [
         f
         for f in docs
         if f.with_suffix(".pdf").exists()
         and f.with_suffix(".pdf").stat().st_mtime < f.stat().st_mtime
     ]
-    if not exe:
+    if not soffice():
         print(f"! LibreOffice absent — {len(todo)} PDF non resynchronisés")
-        return
-    print(f"Resynchronisation de {len(todo)} PDF…")
-    ok = 0
-    for i, f in enumerate(todo):
-        try:
-            r = subprocess.run(
-                [exe, "--headless", "--convert-to", "pdf", "--outdir", str(LT_DIR), str(f)],
-                capture_output=True,
-                timeout=90,
-            )
-            ok += r.returncode == 0
-        except Exception:  # noqa: BLE001
-            pass
-        if (i + 1) % 100 == 0:
-            print(f"  … {i + 1}/{len(todo)}")
-    print(f"PDF resynchronisés : {ok}/{len(todo)}")
+        return 0
+    print(f"Resynchronisation de {len(todo)} PDF (par lots)…")
+    print(f"PDF resynchronisés : {to_pdf_lot(todo)}/{len(todo)}")
+    return 0
 
 
 if __name__ == "__main__":

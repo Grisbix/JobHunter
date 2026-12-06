@@ -21,7 +21,6 @@ from jobhunter.documents import (
 from jobhunter.documents import (
     cv,
     cv_auto,
-    llm,
     message,
 )
 from jobhunter.documents import cv_auto as cv_auto_paquet
@@ -52,7 +51,6 @@ def test_facade_est_le_module_du_paquet(facade, module):
         ("salutation", lettre),
         ("titre_poste", commun),
         ("match_skills", commun),
-        ("llm_rewrite", llm),
         ("to_pdf", rendu),
         ("SOFFICE", rendu),
     ],

@@ -139,7 +139,7 @@ Pour personnaliser JobHunter ou le développer : le code complet, avec Python.
 | [LibreOffice](https://www.libreoffice.org/download/) | conseillé | CV et lettres en PDF (sinon `.docx`) |
 | [Claude Code](https://claude.com/claude-code) | conseillé | paramètre tout ton profil depuis ton CV |
 | [Git](https://git-scm.com/downloads) | facultatif | récupérer les mises à jour (`git pull`) |
-| [Ollama](https://ollama.com/) | facultatif | lettres rédigées par une IA locale et gratuite |
+| [Ollama](https://ollama.com/) | facultatif | aide la candidature assistée à trouver les boutons (IA locale et gratuite) |
 
 **Les 4 étapes**
 
@@ -292,7 +292,7 @@ Le second dit, pour chaque intitulé, s'il est collecté ou écarté, son domain
 - **France Travail, Adzuna, Jooble** : crée toi-même une clé d'API gratuite, puis
   panneau Accès → « Saisir la clé ». Elle va dans `data/francetravail.json`,
   `adzuna.json` ou `jooble.json`, sur ton PC seulement. Sans clé, source ignorée.
-- **Lettres par IA locale** : installe [Ollama](https://ollama.com/), puis `ollama pull llama3.1:8b`.
+- **IA locale pour la candidature assistée** : installe [Ollama](https://ollama.com/), puis `ollama pull llama3.1:8b`.
 
 ## Règles du projet
 

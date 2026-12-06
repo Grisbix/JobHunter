@@ -390,8 +390,28 @@ def _enumere(items: list[str], langue: str = "fr") -> str:
     return ", ".join(items[:-1]) + lien + items[-1]
 
 
-def competences_en_prose(skills: list[str], langue: str = "fr", n: int = 4) -> str:
+_RX_ARTICLE = re.compile(r"^(?:l['’]|la |le |les |the )", re.I)
+
+
+def _deja_dit(item: str, texte: str) -> bool:
+    """Does `texte` (the background paragraph) already say `item`?
+
+    Yes when the item, without its article, is in it as whole words: "la
+    valorisation par DCF" after "des modèles de valorisation par DCF" is the
+    same fact twice. A shared acronym alone is not enough: "l'analyse ESG" after
+    a paragraph on ESG funds still adds something.
+    """
+    nu = _RX_ARTICLE.sub("", (item or "").strip()).casefold()
+    if not nu:
+        return False
+    return re.search(r"\b" + re.escape(nu) + r"\b", (texte or "").casefold()) is not None
+
+
+def competences_en_prose(skills: list[str], langue: str = "fr", n: int = 4, deja: str = "") -> str:
     """The skills kept, written to fit into a sentence.
+
+    `deja`: text already in the letter (the background paragraph); a skill it
+    already states is left out (see _deja_dit).
 
     Two filters against repetition, both observed on a real output:
 
@@ -409,7 +429,7 @@ def competences_en_prose(skills: list[str], langue: str = "fr", n: int = 4) -> s
     sortie: list[str] = []
     for s in skills:
         p = table.get(s)
-        if not p or p in vus:
+        if not p or p in vus or _deja_dit(p, deja):
             continue
         fin = p.rsplit(" ", 1)[-1].lower()
         if fin in fins:
@@ -675,7 +695,7 @@ def tailor_letter(offer: dict[str, Any], nom: str | None = None, langue: str = "
         if skills:
             # Four skills, not six: beyond that, the enumeration stops being
             # a sentence and becomes a list of keywords.
-            prose_en = competences_en_prose(skills, "en", 4)
+            prose_en = competences_en_prose(skills, "en", 4, deja=socle_en)
             if prose_en:
                 techs_en = [
                     m
@@ -685,7 +705,7 @@ def tailor_letter(offer: dict[str, Any], nom: str | None = None, langue: str = "
                         12,
                         "en",
                     )
-                    if m.lower() not in prose_en.lower()
+                    if m.lower() not in prose_en.lower() and not _deja_dit(m, socle_en)
                 ][:4]
                 ph = (
                     f"In my roles so far I have put into practice {prose_en}."
@@ -701,14 +721,9 @@ def tailor_letter(offer: dict[str, Any], nom: str | None = None, langue: str = "
                         + ", ".join(techs_en)
                         + "."
                     )
-                para(
-                    ph
-                    + (
-                        " I would bring these skills to your teams."
-                        if _experimente()
-                        else " These are foundations I would be glad to deepen within your teams."
-                    )
-                )
+                # No "foundations I would be glad to deepen": it told the reader
+                # what is still missing, in every letter (1,798 of 1,801 on 06/12).
+                para(ph + " I would bring these skills to your teams.")
         if _citable(profil, "en") and profil.lower() not in ("non précisé", "à compléter", "nan"):
             # The English semicolon was no better than the French one.
             _pp_en = _P.get("lettre.phrase_profil_en", "") or ""
@@ -822,7 +837,9 @@ def tailor_letter(offer: dict[str, Any], nom: str | None = None, langue: str = "
     if _agri:
         para(_agri)
 
-    # body 2: skills brought with humility (owned junior status, eagerness to learn)
+    # body 2: the skills, stated as what the candidate brings.
+    # Nothing the background paragraph already said (`deja`): "valorisation par
+    # DCF" came back in 21% of the letters, once in each paragraph.
     # The raw labels were copied as they appear on the CV, where they
     # are section TAGS: "Analyse financière, Modélisation
     # financière, Trésorerie / financement, Contrôle de gestion". Four
@@ -830,7 +847,7 @@ def tailor_letter(offer: dict[str, Any], nom: str | None = None, langue: str = "
     # SKILL_PROSE_FR gives the form that is said. FOUR skills, not six:
     # beyond that, the enumeration stops being a sentence.
     if skills:
-        prose = competences_en_prose(skills, "fr", 4)
+        prose = competences_en_prose(skills, "fr", 4, deja=socle_txt)
         if prose:
             # The posting's terms that the CV covers, in APPOSITION after a
             # colon. Without an article, hence without an agreement problem: "forecast,
@@ -846,7 +863,7 @@ def tailor_letter(offer: dict[str, Any], nom: str | None = None, langue: str = "
                     12,
                     "fr",
                 )
-                if m.lower() not in prose.lower()
+                if m.lower() not in prose.lower() and not _deja_dit(m, socle_txt)
             ][:4]
             if _experimente():
                 phrase = f"Dans mes postes, j'ai mis en œuvre {prose}."
@@ -858,15 +875,10 @@ def tailor_letter(offer: dict[str, Any], nom: str | None = None, langue: str = "
                 phrase += (
                     " Je pratique aussi ce que décrit votre annonce : " + ", ".join(techs) + "."
                 )
-            para(
-                phrase
-                + (
-                    " J'apporterai ce savoir-faire à vos équipes."
-                    if _experimente()
-                    else f" Ce sont des acquis que je serais {_P.accord('heureux', 'heureuse')} "
-                    "d'approfondir au sein de vos équipes."
-                )
-            )
+            # No "des acquis que je serais heureux d'approfondir": it said what is
+            # still missing, in every letter (1,566 of 1,570 on 06/12), and put
+            # "heureux" twice in the letter with the closing request.
+            para(phrase + " J'apporterai ce savoir-faire à vos équipes.")
     # The profile is no longer quoted either: same truncated copy-paste, followed
     # by a semicolon that nobody writes in a letter.
     if _citable(profil, "fr") and profil.lower() not in ("non précisé", "à compléter", "nan"):
