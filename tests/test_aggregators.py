@@ -62,12 +62,13 @@ def test_adzuna_sans_cle_aucune_offre(agreg):
 
 
 def test_adzuna_sans_cle_le_dit(agreg):
-    assert "adzuna.json absent" in agreg(js.scan_adzuna, cles=False)[1]
+    sortie = agreg(js.scan_adzuna, cles=False)[1]
+    assert "clé absente" in sortie and "adzuna.json" in sortie
 
 
 def test_jooble_sans_cle(agreg):
     res, sortie, _, _ = agreg(js.scan_jooble, cles=False)
-    assert res == [] and "jooble.json absent" in sortie
+    assert res == [] and "clé absente" in sortie and "jooble.json" in sortie
 
 
 # ── Adzuna: reading and filters ────────────────────────────────────────────────

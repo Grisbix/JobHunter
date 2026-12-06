@@ -543,6 +543,9 @@ def _executer(a, journal):
         bilan.append(("v.i.e", code, n))
         if code == 4:
             alertes.append("l'API V.I.E n'a rendu aucune fiche — cle ou reseau")
+        elif code == 5:  # a 403: refused, not retried for 30 days (add_vie.REFUS)
+            alertes.append("l'API des fiches V.I.E refuse l'acces — nouvel essai dans 30 jours")
+            code = 0
 
     # 3 AND 4 BEFORE 5, AND IT IS NOT A DETAIL. The folders are generated for the
     # top of the queue. Without a description, a LinkedIn offer is scored on eight

@@ -235,7 +235,10 @@ def scan_adzuna() -> list[dict[str, Any]]:
 
     cle = _cle(ADZUNA_CFG, "app_id", "app_key")
     if not cle:
-        _log.info("  · Adzuna ignore (Scripts/adzuna.json absent — voir le commentaire)")
+        # The real path: data/ since the English layout (3.10), Scripts/ before.
+        _log.info(
+            f"  · Adzuna ignore (clé absente : {ADZUNA_CFG.parent.name}/{ADZUNA_CFG.name} ; https://developer.adzuna.com)"
+        )
         return []
     app_id, app_key = cle
     _EX = _commun.contrats_exclus()
@@ -306,7 +309,10 @@ def scan_jooble() -> list[dict[str, Any]]:
 
     cle = _cle(JOOBLE_CFG, "key")
     if not cle:
-        _log.info("  · Jooble ignore (Scripts/jooble.json absent — voir le commentaire)")
+        # The real path: data/ since the English layout (3.10), Scripts/ before.
+        _log.info(
+            f"  · Jooble ignore (clé absente : {JOOBLE_CFG.parent.name}/{JOOBLE_CFG.name} ; https://jooble.org/api/about)"
+        )
         return []
     _EX = _commun.contrats_exclus()
     garde, out, vus = _Garde("jooble"), [], set()
