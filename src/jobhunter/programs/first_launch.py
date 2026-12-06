@@ -78,6 +78,8 @@ _EN = {
     "\n4. A relire dans {}": "\n4. To read over in {}",
     "identite : champs « A COMPLETER »": "identite: fields « A COMPLETER »",
     "domaines[].parcours_fr : le paragraphe de parcours de tes lettres (3-4 phrases factuelles : formation, experiences, ce que tu apportes) — VIDE pour l'instant": "domaines[].parcours_fr: your letters' background paragraph (3-4 factual sentences: education, experience, what you bring) — EMPTY for now",
+    "domaines[].parcours_en : vide — les lettres en anglais (offres en anglais) partiront sans paragraphe de parcours": "domaines[].parcours_en: empty — letters in English (offers in English) will go out without a background paragraph",
+    "domaines[].parcours_fr : vide — les lettres en français partiront sans paragraphe de parcours": "domaines[].parcours_fr: empty — letters in French will go out without a background paragraph",
     "competences : seulement {} reconnue(s) — ajoute les tiennes (libelle + synonymes que les annonces emploient)": "competences: only {} recognised — add yours (label + the synonyms postings use)",
     "message.{} : une phrase chacun (pas trouvé dans le CV)": "message.{}: one sentence each (not found in the CV)",
     "CV en PDF : il partira tel quel. Fournis un .docx pour des CV adaptes a chaque offre": "CV as PDF: it goes out as is. Give a .docx for a CV adapted to each offer",
@@ -1693,6 +1695,22 @@ def main(argv=None):
             _t(
                 "domaines[].parcours_fr : le paragraphe de parcours de tes lettres (3-4 phrases "
                 "factuelles : formation, experiences, ce que tu apportes) — VIDE pour l'instant"
+            )
+        )
+    # One language only: the letters of the other go out without a background, in
+    # silence (a French CV left parcours_en empty, and half the offers are in English).
+    elif not profil["domaines"][0].get("parcours_en"):
+        manque.append(
+            _t(
+                "domaines[].parcours_en : vide — les lettres en anglais (offres en anglais) "
+                "partiront sans paragraphe de parcours"
+            )
+        )
+    elif not profil["domaines"][0]["parcours_fr"]:
+        manque.append(
+            _t(
+                "domaines[].parcours_fr : vide — les lettres en français partiront sans "
+                "paragraphe de parcours"
             )
         )
     if len(comps) < 5:

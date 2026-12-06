@@ -160,6 +160,9 @@ def test_profil_d_un_cv_en_zones_de_texte_sans_clavier(tmp_path):
     profil = json.loads((tmp_path / "profile" / "profile.json").read_text(encoding="utf-8"))
     assert profil["identite"]["prenom"] == "Camille"
     assert profil["identite"]["email"] == "camille.exemple@example.com"
+    # A French CV leaves the English background empty: said, not silent (06/12/2026).
+    if profil["domaines"][0]["parcours_fr"] and not profil["domaines"][0]["parcours_en"]:
+        assert "parcours_en : vide" in r.stdout
 
 
 def test_l_icone_de_l_accueil_existe():

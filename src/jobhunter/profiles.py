@@ -99,14 +99,26 @@ def liste(p: Path | None = None) -> list[Profil]:
 
 
 def trouver(nom: str, p: Path | None = None) -> Profil | None:
-    """A profile by its slug or its displayed name (case ignored)."""
+    """A profile by its slug or its displayed name (case ignored).
+
+    The slug is searched first, in every profile, then the name, then the word
+    "principal" for the main one. Matching the main one first made a profile created
+    as « Principal » (slug `principal`) unreachable from `jobhunter profiles`.
+    """
     nom = nom.strip()
-    for pr in liste(p):
-        if nom in (pr.slug, pr.nom) or nom.casefold() == pr.nom.casefold() or slug(nom) == pr.slug:
+    profils = liste(p)
+    for pr in profils:
+        if pr.slug and nom == pr.slug:
             return pr
-        # The main one is listed "(principal)": that word still finds it once renamed.
-        if not pr.slug and nom.casefold() == "principal":
+    for pr in profils:
+        if nom == pr.nom or nom.casefold() == pr.nom.casefold():
             return pr
+    for pr in profils:
+        if pr.slug and slug(nom) == pr.slug:
+            return pr
+    # The main one is listed "(principal)": that word still finds it once renamed.
+    if nom.casefold() == "principal":
+        return profils[0]
     return None
 
 
@@ -137,7 +149,8 @@ def activer(slug_: str, p: Path | None = None) -> None:
     p = p or principale()
     f = _fichier_actif(p)
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps({"profil": slug_}), encoding="utf-8")
+    # Atomic: a file cut by a crash would open the main profile at the next start.
+    _atomique.ecrire_json(f, {"profil": slug_})
 
 
 def racine_de(slug_: str, p: Path | None = None) -> Path:
@@ -167,9 +180,14 @@ def appliquer() -> Path:
 def creer(nom: str, p: Path | None = None) -> Path:
     """The workspace of a new profile, ready for `first_launch`. Returns its folder.
 
-    The data folders are created in the 3.0 layout. The main profile's collection
-    settings (company lists) and interface language are copied as a starting point;
-    the keys are not copied, they are read from the main profile.
+    The data folders are created in the 3.0 layout. The main profile's company lists
+    are copied as a starting point; the keys and the display settings are not copied,
+    they are read from the main profile (`_interface.json`, web.api and web.i18n).
+
+    A folder left by a creation never finished (the window closed during the welcome:
+    no `profile.json`) is taken again. It used to block that name for good while the
+    profile list did not show it: « Un profil de ce nom existe déjà » for an invisible
+    profile.
 
     Raises:
         FileExistsError: a profile of that name already exists.
@@ -177,12 +195,12 @@ def creer(nom: str, p: Path | None = None) -> Path:
     p = p or principale()
     s = slug(nom)
     r = p / DOSSIER / s
-    if r.exists():
+    if (r / "profile" / "profile.json").exists() or (r.exists() and not r.is_dir()):
         raise FileExistsError(r)
     for d in ("data", "profile", "My_CV", "CV", "Letters"):
-        (r / d).mkdir(parents=True)
+        (r / d).mkdir(parents=True, exist_ok=True)
     donnees = p / _racine.nom("Scripts", p)
-    for f in ("sources_config.json", "_interface.json"):
+    for f in ("sources_config.json",):
         src = _racine.dans(donnees, f)
         if src.is_file():
             shutil.copy2(src, r / "data" / _racine.NOMS.get(f, f))
@@ -237,21 +255,27 @@ def archiver(slug_: str, p: Path | None = None) -> Path:
         raise ValueError(f"profil archivable inconnu : {slug_!r}")
     r = p / DOSSIER / slug_
     file = r / "data" / "apply_queue.json"
-    if (r / "data").is_dir():
-        # Checked, not held: the lock file lives in the folder that moves.
-        if not _verrou.prendre_verrou(file, attente=5, bavard=False):
-            raise RuntimeError("file du profil occupée (collecte en cours)")
-        _verrou.rendre_verrou(file)
+    tenu = (r / "data").is_dir()
+    # HELD during the move: only checked, a collection could start between the check
+    # and the move and write into a folder on its way to the archives.
+    if tenu and not _verrou.prendre_verrou(file, attente=5, bavard=False):
+        raise RuntimeError("file du profil occupée (collecte en cours)")
     etait_actif = actif(p) == slug_
     dest = p / DOSSIER / ARCHIVES / f"{slug_}-{time.strftime('%Y%m%d-%H%M%S')}"
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(r), str(dest))
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(r), str(dest))
+    finally:
+        if tenu:
+            _verrou.rendre_verrou(file)
+    # The lock file moved with the folder: an archive keeps no lock.
+    if tenu:
+        verrou = _verrou._fverrou(file)
+        (dest / verrou.relative_to(r)).unlink(missing_ok=True)
     noms = _noms(p)
     if slug_ in noms:
         noms[f"{ARCHIVES}/{dest.name}"] = noms.pop(slug_)
-        _fichier_noms(p).write_text(
-            json.dumps(noms, ensure_ascii=False, indent=1), encoding="utf-8"
-        )
+        _atomique.ecrire_json(_fichier_noms(p), noms)
     if etait_actif:
         activer("", p)
     return dest
