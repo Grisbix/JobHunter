@@ -163,6 +163,10 @@ Pour personnaliser JobHunter ou le développer : le code complet, avec Python.
   que tu as modifié est gardé, la nouvelle version posée à côté en `.nouveau`. Les anciennes
   versions vont dans `_sauvegarde_maj\` ; `launchers\update.bat --annuler` y revient.
   L'application te prévient elle-même au démarrage quand une nouvelle version sort.
+- **Désinstaller la version code source** : `launchers\schedule.bat supprimer` (la collecte
+  du matin), puis `python JobHunter.pyw shortcut --retirer` (les raccourcis du menu Démarrer
+  et du bureau), puis supprime le dossier — tes données sont dedans : garde `profile\`,
+  `CV\`, `Letters\` et `data\applications.json` si tu veux les reprendre.
 - **Retéléchargé dans un nouveau dossier** (ou sur un autre ordinateur) ? Au premier
   démarrage, l'application propose de reprendre les données de l'ancien dossier JobHunter :
   elles sont copiées, l'ancien dossier ne change pas.

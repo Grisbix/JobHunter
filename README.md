@@ -142,6 +142,10 @@ Then: **`launchers\schedule.bat`** runs the collection every morning at 8:00 (`l
 for another time, `launchers\schedule.bat supprimer` to stop), and **`launchers\update.bat`** fetches
 the latest version, checks that everything loads and rolls back on its own otherwise. Your
 profile, CV, letters and log are **never** touched.
+To uninstall the source version: `launchers\schedule.bat supprimer` (the morning
+collection), then `python JobHunter.pyw shortcut --retirer` (the Start menu and desktop
+shortcuts), then delete the folder: your data is inside it, so keep `profile\`, `CV\`,
+`Letters\` and `data\applications.json` if you want them back.
 Downloaded again into a new folder (or on another computer)? At its first start the app
 offers to take back the previous JobHunter folder's data: they are copied, the old folder
 stays as it is.

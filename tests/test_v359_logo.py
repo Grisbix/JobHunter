@@ -7,10 +7,19 @@ identity, the toasts under JobHunter's name, the installer's own icon, the READM
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from jobhunter import cli
 from jobhunter.programs import notify_matches, shortcut
 
 RACINE = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(autouse=True)
+def _raccourci_lisible(monkeypatch):
+    # tmp_path lives in %TEMP%, which assurer() leaves alone since 3.90 (test_v390_raccourci)
+    monkeypatch.setattr(shortcut, "_jetable", lambda d: False)
+    monkeypatch.setattr(shortcut, "lire", lambda lien: None)
 
 
 def test_la_fenetre_a_son_icone_des_sa_creation():
