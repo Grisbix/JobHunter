@@ -105,7 +105,12 @@ def fetch_france_travail(par_mot: int = 50) -> list[dict[str, Any]]:
     H = {**UA, "Authorization": f"Bearer {tok}", "Accept": "application/json"}
     out, seen = [], set()
     _EX = _commun.contrats_exclus()
-    for kw in _commun.KEYWORDS:
+    # An overseas department the profile targets gets its own request: searched over
+    # all of France, La Réunion's few offers never made the first `par_mot` (06/12/2026).
+    from jobhunter.scoring import zones as _zones
+
+    deps = ["", *_zones.departements_outre_mer()]
+    for kw, dep in [(kw, d) for kw in _commun.KEYWORDS for d in deps]:
         if not _quota.reserver("francetravail"):
             _log.warning("  ⏸ France Travail : quota du jour atteint (tous profils) — arret")
             break
@@ -115,7 +120,11 @@ def fetch_france_travail(par_mot: int = 50) -> list[dict[str, Any]]:
                 FT_SEARCH,
                 timeout=25,
                 headers=H,
-                params={"motsCles": kw, "range": f"0-{par_mot - 1}"},
+                params={
+                    "motsCles": kw,
+                    "range": f"0-{par_mot - 1}",
+                    **({"departement": dep} if dep else {}),
+                },
             )
             # 204 = no result, 206 = partial result (pagination): both OK
             if r.status_code in (401, 403):
@@ -165,7 +174,7 @@ def fetch_france_travail(par_mot: int = 50) -> list[dict[str, Any]]:
             out.append(o)
             got += 1
         if got:
-            _log.info(f"  ✓ france-travail «{kw}» → {got} offres")
+            _log.info(f"  ✓ france-travail «{kw}»{f' ({dep})' if dep else ''} → {got} offres")
         time.sleep(0.3)
     return out
 

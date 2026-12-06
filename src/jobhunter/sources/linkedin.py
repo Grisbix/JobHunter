@@ -196,6 +196,14 @@ def _li_pause_429(r: Any) -> bool:
 # The dictionary gives the DEPTH per place. A plain list is still accepted
 # and then uses the depth passed as an argument.
 LIEUX_MONDE = {"France": 3, "Worldwide": 12}
+# LinkedIn's names for the overseas departments (its places are countries of their own).
+LIEUX_OUTRE_MER = {
+    "971": "Guadeloupe",
+    "972": "Martinique",
+    "973": "French Guiana",
+    "974": "Réunion",
+    "976": "Mayotte",
+}
 
 
 def lieux_par_defaut() -> dict[str, int]:
@@ -265,6 +273,19 @@ def scan_linkedin(
         from jobhunter.sources import countries as _pays
 
         lieux = lieux_par_defaut() if _commun.MONDE else [_pays.nom(), *_commun.LIEUX_EN_PLUS]
+        # An overseas department the profile targets: LinkedIn files it apart from
+        # « France », so it is asked by its own name, as deep as the home country, and
+        # FIRST: the pass stops at its maximum length, the world last.
+        from jobhunter.scoring import zones as _zones
+
+        lieux = {
+            **{
+                LIEUX_OUTRE_MER[d]: LIEUX_MONDE["France"]
+                for d in _zones.departements_outre_mer()
+                if d in LIEUX_OUTRE_MER
+            },
+            **({x: pages for x in lieux} if isinstance(lieux, list) else lieux),
+        }
     # A dict gives the depth per place, a list keeps the argument's.
     profondeur = dict(lieux) if isinstance(lieux, dict) else {x: pages for x in lieux}
     offers: list[dict[str, Any]] = []

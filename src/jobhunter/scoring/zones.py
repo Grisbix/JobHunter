@@ -596,9 +596,11 @@ _METROS_FR = (
 )
 
 # « Bobigny - 93 », « Cluses (74) », « 94710 Maisons-Alfort ». Outre-mer : 97x/98x.
+# France Travail puts the department FIRST: « 974 - ST DENIS », « 69 - BRON ».
 _RX_DEP = re.compile(
     r"(?:\s-\s*|\()(9[78]\d|\d{2}|2[ab])\)?\s*(?:·|$)"
     r"|(?<!\d)(?:(9[78]\d)\d{2}|(\d{2})\d{3})(?!\d)"
+    r"|^(9[78]\d|\d{2}|2[ab])\s-\s"
 )
 # « Muret, Haute-Garonne » names its department without its number. Normalised
 # names (_n). Left out, because they are also a city, a region's piece or a common
@@ -652,6 +654,24 @@ _OUTRE_MER = (
     "saint-pierre-et-miquelon",
     "saint-martin",
 )
+# Their department: a profile that targets La Réunion (974) gets its offers in its zone.
+_OUTRE_MER_DEP = {
+    "reunion": "974",
+    "la reunion": "974",
+    "guadeloupe": "971",
+    "martinique": "972",
+    "guyane": "973",
+    "mayotte": "976",
+    "nouvelle-caledonie": "988",
+    "nouvelle caledonie": "988",
+    "noumea": "988",
+    "polynesie": "987",
+    "tahiti": "987",
+    "saint-pierre-et-miquelon": "975",
+    "saint-martin": "978",
+}
+# The ISO codes job boards give them (WTJ: « Saint-Denis, 974, RE »): France, not abroad.
+_OUTRE_MER_ISO = {"re": "974", "gp": "971", "mq": "972", "gf": "973", "yt": "976"}
 
 # French regions OUTSIDE the target. A homonymous Île-de-France commune does not count there:
 # "Asnières, Normandy" is not Asnières-sur-Seine.
@@ -1076,11 +1096,64 @@ CATALOGUE = {
         ),
     },
 }
+CATALOGUE.update(
+    {
+        "reunion": {
+            "libelle": "La Réunion",
+            "departements": {"974"},
+            "lieux": (
+                "la reunion",
+                "ile de la reunion",
+                "reunion island",
+                "le tampon",
+                "sainte-clotilde",
+                "la possession",
+                "saint-gilles-les-bains",
+                "cilaos",
+                "salazie",
+                "etang-sale",
+                "petite-ile",
+                "bras-panon",
+                "plaine-des-palmistes",
+            ),
+        },
+        "guadeloupe": {
+            "libelle": "Guadeloupe",
+            "departements": {"971"},
+            "lieux": (
+                "guadeloupe",
+                "pointe-a-pitre",
+                "basse-terre",
+                "les abymes",
+                "baie-mahault",
+                "le gosier",
+            ),
+        },
+        "martinique": {
+            "libelle": "Martinique",
+            "departements": {"972"},
+            "lieux": ("martinique", "fort-de-france", "le lamentin", "schoelcher"),
+        },
+        "guyane": {
+            "libelle": "Guyane",
+            "departements": {"973"},
+            "lieux": ("guyane", "cayenne", "kourou", "saint-laurent-du-maroni", "matoury"),
+        },
+        "mayotte": {
+            "libelle": "Mayotte",
+            "departements": {"976"},
+            "lieux": ("mayotte", "mamoudzou", "dzaoudzi", "koungou"),
+        },
+    }
+)
+OUTRE_MER = frozenset({"reunion", "guadeloupe", "martinique", "guyane", "mayotte"})
+
 # The catalogue holds two kinds of sector: a whole region, or a city with the towns
 # around it. Toulouse is in Occitanie, Occitanie is not in Toulouse: the screen says
 # which kind each one is (genre_secteur).
 REGIONS = frozenset(
     {
+        *OUTRE_MER,
         "idf",
         "paca",
         "auvergne-rhone-alpes",
@@ -1290,6 +1363,41 @@ def zone_lieu(lieu: str | None) -> str:
     return PRIORITAIRE if _pays_entier() else AILLEURS
 
 
+def _vise(s: Secteur, t: str, dep: str) -> bool:
+    """Does the sector `s` target the overseas place `t` of department `dep`?
+
+    By its department, or by an overseas name of its own (a place typed by the user,
+    « La Réunion »). Never by a mainland town: « Saint-Denis » is in Île-de-France.
+    """
+    if dep in s["departements"]:
+        return True
+    return any(_OUTRE_MER_DEP.get(x) == dep and _contient(t, (x,)) for x in s["lieux"])
+
+
+def zone_outre_mer(t: str, dep: str) -> str:
+    """Zone of the overseas place `t` (normalised), department `dep`."""
+    if any(_vise(s, t, dep) for s in _ici.SECTEURS_PRIORITAIRES):
+        return PRIORITAIRE
+    if any(_vise(s, t, dep) for s in _ici.SECTEURS_SECONDAIRES):
+        return SECONDAIRE
+    return AILLEURS
+
+
+def departements_outre_mer() -> list[str]:
+    """The overseas departments the profile targets, priority zones first.
+
+    The searches that cover all of France drown them: one more request per department
+    brings their offers in (France Travail).
+    """
+    deps = [
+        d
+        for s in (*_ici.SECTEURS_PRIORITAIRES, *_ici.SECTEURS_SECONDAIRES)
+        for d in sorted(s["departements"])
+        if d[:2] in ("97", "98")
+    ]
+    return list(dict.fromkeys(deps))
+
+
 def zone_france(lieu: str | None) -> str:
     """Zone of a place seen from France: prioritaire / secondaire / ailleurs / international / inconnu.
 
@@ -1313,9 +1421,16 @@ def zone_france(lieu: str | None) -> str:
     wtj = _RX_REGION_WTJ.search(t)
     reg, pays = (wtj.group(1), wtj.group(2)) if wtj else ("", "")
     # The profile's sectors first: they are the declared targets. Overseas
-    # before everything: "Saint-Denis, Reunion" is not the 93.
-    if _contient(t, _OUTRE_MER):
-        return AILLEURS
+    # before everything: "Saint-Denis, Reunion" is not the 93. It stays « ailleurs »
+    # unless a sector targets it: someone searching in La Réunion had all its offers
+    # there, below every mainland offer (06/12/2026).
+    om = next((d for n, d in _OUTRE_MER_DEP.items() if _contient(t, (n,))), "")
+    om = om or _OUTRE_MER_ISO.get(pays, "")
+    # By its number too: « 97400 Saint-Denis » went to Île-de-France on its town name.
+    num = _departement(t) or ""
+    om = om or (num if re.fullmatch(r"97[1-8]|98[678]", num) else "")
+    if om:
+        return zone_outre_mer(t, om)
     if any(_dans_secteur(t, s) for s in _ici.SECTEURS_PRIORITAIRES) or (
         pays == "fr" and reg in _ici._WTJ_PRIORITAIRE
     ):
