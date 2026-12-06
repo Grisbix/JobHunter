@@ -57,6 +57,9 @@ def test_creer_un_espace_complet_sans_les_cles(principale):
     assert not (r / "data" / "adzuna.json").exists()
     # Not a profile until first_launch has written profile.json.
     assert [p.slug for p in P.liste()] == [""]
+    # Unfinished (the window closed during the welcome): the name is taken again.
+    assert P.creer("chargee rse a lyon") == r
+    termine(r)
     with pytest.raises(FileExistsError):
         P.creer("chargee rse a lyon")
 
@@ -213,3 +216,46 @@ def test_commande_new_sans_reponses_ne_laisse_rien(principale, monkeypatch, tmp_
     monkeypatch.setattr("sys.argv", ["jobhunter profiles", "new", str(cv), "--name", "C"])
     assert C.main() == 1
     assert not (principale / "profiles" / "c").exists()
+
+
+def test_un_profil_nomme_principal_reste_trouvable(principale):
+    # It was unreachable from `jobhunter profiles`: the main one matched first.
+    r = P.creer("Principal")
+    termine(r)
+    P.nommer(r)
+    assert P.trouver("principal").slug == "principal"
+    P.renommer("", "Camille")
+    assert P.trouver("Camille").slug == ""
+    assert P.trouver("principal").slug == "principal"
+
+
+def test_le_mot_principal_trouve_toujours_la_principale(principale):
+    P.renommer("", "Camille")
+    assert P.trouver("principal").slug == ""
+
+
+def test_archiver_garde_le_verrou_pendant_le_deplacement(principale, monkeypatch):
+    from jobhunter.storage import lock
+
+    r = P.creer("B")
+    termine(r)
+    tenus = []
+    vrai_move = P.shutil.move
+
+    def move(src, dst):
+        tenus.append(lock.tenu(r / "data" / "apply_queue.json"))
+        return vrai_move(src, dst)
+
+    monkeypatch.setattr(P.shutil, "move", move)
+    dest = P.archiver("b")
+    assert tenus == [True]
+    # No lock left behind, neither in the archive nor in this process.
+    assert not lock._fverrou(dest / "data" / "apply_queue.json").exists()
+    assert not lock.tenu(r / "data" / "apply_queue.json")
+
+
+def test_les_reglages_d_affichage_ne_sont_pas_copies(principale):
+    ecrire(principale / "data" / "_interface.json", {"langue": "en"})
+    r = P.creer("B")
+    assert not (r / "data" / "_settings.json").exists()
+    assert not (r / "data" / "_interface.json").exists()
