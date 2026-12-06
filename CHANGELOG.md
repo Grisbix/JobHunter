@@ -4,6 +4,20 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.89.0 — 2026-12-06
+
+Letters that say what you bring, once, and carry the day's date.
+
+- **No more sentence on what is still missing.** Every generated letter closed its skills with « des acquis que je serais heureux d'approfondir » (« foundations I would be glad to deepen »). It now says « J'apporterai ce savoir-faire à vos équipes », and « heureux » is no longer written twice.
+- **A fact is said once.** A skill the background paragraph already states (« valorisation par DCF ») is no longer repeated in the skills sentence.
+- **The proofreading catches both**: the sentence on what is missing, and a polite word said twice.
+- **The letter you send carries today's date**, in English too: the assisted application dates it, with its PDF, when it shows it. English dates were never refreshed before.
+- **Your retouches stay yours.** « Sync docs + format » used to mark a letter you had edited by hand as generated, so the next regeneration overwrote it.
+- **« Sync docs + format » is faster**: each letter opened once, PDFs made 150 at a time instead of one by one (about half an hour before for 1,500 letters).
+- The optional letter rewriting by a local AI, which nothing called, is gone. Ollama still helps the assisted application find a form's buttons.
+- **Profiles.** A profile named « Principal » can be opened from the command line; a creation left unfinished no longer blocks its name; archiving keeps the lock while the folder moves; the active profile is written in one go. A new profile no longer copies the other's display settings.
+- **A French CV now tells you English letters will lack a background paragraph** (and the other way round), instead of saying nothing.
+
 ## 3.88.0 — 2026-11-15
 
 The Microsoft Store only receives a package the author signed, and Edge does the job when Chrome is missing.
