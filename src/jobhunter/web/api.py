@@ -6,6 +6,7 @@ Pure functions over plain lists and dicts, so the tests need neither a window no
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -2610,7 +2611,11 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
             fin = time.time() + 45  # a new window that never says ready: close anyway
             while time.time() < fin and not relais.exists():
                 time.sleep(0.03)
-            relais.unlink(missing_ok=True)
+            # The new window may still hold the file open (Windows: PermissionError):
+            # the thread died there and this window never closed. Left behind, the
+            # file is harmless: the next switch's path carries another PID.
+            with contextlib.suppress(OSError):
+                relais.unlink(missing_ok=True)
             # Drawn is not yet shown: uncovered at once, the new window showed its bare
             # page for up to 0.15 s, one switch in three (filmed 2026-11-05).
             time.sleep(RELAIS_MARGE)
@@ -2623,8 +2628,13 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
         relais, self._relais = self._relais, ""
         if not relais:
             return False
+        # Written aside then renamed: the old window sees the file whole, and never
+        # while this process still holds it open.
+        cible = Path(relais)
+        brouillon = cible.with_name(cible.name + ".tmp")
         try:
-            Path(relais).write_text("pret", encoding="utf-8")
+            brouillon.write_text("pret", encoding="utf-8")
+            os.replace(brouillon, cible)
         except OSError:
             return False
         return True
