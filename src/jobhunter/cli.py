@@ -103,6 +103,14 @@ COMMANDES = {
         "jobhunter.programs.shortcut",
         "raccourci JobHunter dans le menu Demarrer (--bureau : aussi sur le bureau)",
     ),
+    "offsite": (
+        "jobhunter.programs.offsite",
+        "copie quotidienne hors disque des candidatures et du profil (--onedrive, --dossier)",
+    ),
+    "retention": (
+        "jobhunter.programs.retention",
+        "archive les offres non touchees depuis N jours (--jours, --dry)",
+    ),
     "sandbox": (
         "jobhunter.programs.sandbox",
         "ouvre l'application sur des donnees fictives, coupee du web (--neuf, --reseau)",

@@ -22,6 +22,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from jobhunter import app_settings
 from jobhunter.storage import atomic as _atomique
 from jobhunter.storage.applications import JOURS_RELANCE as _JOURS_RELANCE
 from jobhunter.storage.applications import SuiviIllisible as _SuiviIllisible
@@ -2499,7 +2500,90 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
             "profils": [{"slug": x.slug, "nom": x.nom or "Principal"} for x in liste],
             "actif": actif,
             "titulaire": self._titulaire(),
+            "sauvegarde": self._etat_sauvegarde(),
+            "retention": app_settings.retention_jours(),
         }
+
+    @staticmethod
+    def _etat_sauvegarde() -> dict[str, Any]:
+        """The off-disk copy: its folder, OneDrive's when there is one, the last day copied."""
+        from jobhunter import root
+        from jobhunter.storage import offsite
+
+        dest = app_settings.sauvegarde_externe()
+        conseille = offsite.dossier_conseille()
+        derniere = None
+        if dest is not None:
+            try:
+                base = dest / root.racine().name
+                jours = sorted(p.name for p in base.iterdir() if p.is_dir())
+                derniere = jours[-1] if jours else None
+            except (OSError, RuntimeError):
+                derniere = None
+        return {
+            "dossier": str(dest) if dest else None,
+            "conseille": str(conseille) if conseille else None,
+            "derniere": derniere,
+        }
+
+    def regler_sauvegarde(self, mode: str = "") -> dict[str, Any]:
+        """The off-disk copy: "onedrive", "dossier" (a folder picked), "maintenant" (copy now), or "" to stop it.
+
+        The first copy is made at once: a folder that cannot be written is refused here,
+        not discovered at tomorrow's collection.
+        """
+        import datetime
+
+        from jobhunter import root
+        from jobhunter.storage import offsite
+
+        try:
+            if not mode:
+                app_settings.poser("sauvegarde_externe", None)
+                return {"ok": True}
+            if mode == "maintenant":
+                dest = app_settings.sauvegarde_externe()
+                if dest is None:
+                    return {"ok": False, "erreur": "Aucun dossier de copie réglé."}
+            elif mode == "onedrive":
+                dest = offsite.dossier_conseille()
+                if dest is None:
+                    return {"ok": False, "erreur": "Pas de dossier OneDrive sur ce compte."}
+            elif mode == "dossier":
+                if self._fenetre is None:
+                    return {"ok": False, "erreur": "Il faut l'application pour choisir un dossier"}
+                import webview
+
+                choix = self._fenetre.create_file_dialog(webview.FileDialog.FOLDER)
+                if not choix:
+                    return {"ok": False, "annule": True}
+                dest = Path(choix[0])
+                if root.racine() in (dest, *dest.parents):
+                    return {
+                        "ok": False,
+                        "erreur": "Ce dossier est dans les données : choisis-en un hors de ce disque.",
+                    }
+            else:
+                return {"ok": False, "erreur": f"Mode inconnu : {mode}"}
+            cible = offsite.copier(dest, root.racine(), datetime.date.today().isoformat())
+            app_settings.poser("sauvegarde_externe", str(dest))
+        except OSError as e:
+            return {"ok": False, "erreur": f"Copie impossible : {e}"}
+        return {"ok": True, "dossier": str(dest), "cible": str(cible)}
+
+    def regler_retention(self, jours: int = 0) -> dict[str, Any]:
+        """Archive the untouched offers after `jours` days (30 at least); 0 stops it."""
+        try:
+            n = int(jours or 0)
+        except (TypeError, ValueError):
+            return {"ok": False, "erreur": "Nombre de jours attendu"}
+        if n and n < 30:
+            return {"ok": False, "erreur": "30 jours au moins"}
+        try:
+            app_settings.poser("retention_jours", n or None)
+        except OSError as e:
+            return {"ok": False, "erreur": str(e)}
+        return {"ok": True, "retention": n or None}
 
     def _titulaire(self) -> str:
         """The open profile's "Prénom Nom" (the menu's badge), "" when unknown."""

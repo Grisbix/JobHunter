@@ -194,6 +194,46 @@ def sauvegarder(garder=7):
         return None
 
 
+def copie_hors_disque():
+    """The off-disk copy (storage.offsite), when a folder is set.
+
+    Returns None when nothing is set or the copy is done, else the alert's text: a
+    missing drive or a stopped OneDrive is reported, never a failure of the run."""
+    from jobhunter import app_settings
+    from jobhunter.storage import offsite
+
+    dest = app_settings.sauvegarde_externe()
+    if dest is None:
+        return None
+    try:
+        cible = offsite.copier(dest, ROOT, time.strftime("%Y-%m-%d"))
+    except OSError as e:
+        print(f"! copie hors disque impossible : {type(e).__name__}: {e}")
+        return f"copie hors disque impossible ({dest})"
+    print(f"copie hors disque : {cible}")
+    return None
+
+
+def archiver_vieilles(a):
+    """Archives the untouched offers older than the retention (storage.retention).
+
+    Returns (code, count, alert or None); (0, 0, None) when no retention is set or in
+    quick mode, which must not move anything."""
+    from jobhunter import app_settings
+    from jobhunter.storage import applications, retention
+
+    jours = app_settings.retention_jours()
+    if not jours or a.rapide:
+        return 0, 0, None
+    try:
+        n = retention.archiver(jours)
+    except (OSError, ValueError, applications.SuiviIllisible) as e:
+        print(f"! archivage impossible : {e} — file inchangee")
+        return 1, 0, "archivage des vieilles offres impossible — file inchangee"
+    print(f"archivage : {n} offre(s) non touchee(s) depuis {jours} jours -> data/_archives/")
+    return 0, n, None
+
+
 def etape(nom, args, cle, timeout=5400):
     """Runs a step. Returns (code, counter or None, full output).
 
@@ -401,6 +441,11 @@ def _executer(a, journal):
     else:
         alertes_depart = []
 
+    # The off-disk copy right after the local one: the morning's applications,
+    # before any step touches them (storage.offsite).
+    if sauv and (pb := copie_hors_disque()):
+        alertes_depart.append(pb)
+
     bilan, alertes = [], list(alertes_depart)
 
     # APEC in quick mode: public API, robots.txt without a single Disallow,
@@ -574,6 +619,14 @@ def _executer(a, journal):
             alertes.append("controle de disponibilite incomplet — reprise la semaine prochaine")
             code = 0
         bilan.append(("disponibilite", code, n))
+
+    # 4b2: the offers no source has served for the retention, and nobody touched, go
+    # to the month's archive (storage.retention) — never an offer applied to.
+    code, n, pb = archiver_vieilles(a)
+    if pb:
+        alertes.append(pb)
+    if code or n:
+        bilan.append(("archivage", code, n))
 
     # 4c, BEFORE THE FOLDERS: a LinkedIn offer found again on the
     # employer's site (public ATS, Workday) takes its direct link there, to apply
