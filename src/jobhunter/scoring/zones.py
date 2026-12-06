@@ -1398,6 +1398,64 @@ def departements_outre_mer() -> list[str]:
     return list(dict.fromkeys(deps))
 
 
+# A FRENCH PLACE NEEDS A FRENCH CLUE (3.90). Until then, any place recognised neither
+# as foreign nor as a target was « the rest of France », and « prioritaire » for a
+# profile searching the whole country: on 06/12/2026, 1,325 offers of a real queue
+# were French with nothing French in their place — « Danmark », « Auckland »,
+# « Lombardia », « NJ-Warren », « Mogadiscio, Somalia » among them, 104 with a fit
+# of 8 or more. Adding countries one by one never ends (the Mexican states were the
+# last). The default is now the other way round: a place is French when one of its
+# segments is a French commune, department or region (INSEE, tools/lieux_fr.py), and
+# « inconnu » when nothing tells — never « international » on a guess.
+LIEUX_FR = "lieux_fr.txt.gz"
+# Around the name: parentheses, numbers, « cedex », and LinkedIn's « Greater Saint-Nazaire
+# Area » / « Lyon Metropolitan Area ».
+_RX_CLE_HORS = re.compile(r"\([^)]*\)|\d+|\bcedex\b|^\s*greater\b|\b(?:metropolitan\s+)?area\s*$")
+
+
+def _cle_lieu(nom: str) -> str:
+    """The comparison key of a place name: no accent, case, hyphen nor « St » abbreviation."""
+    t = _n(nom).replace("’", " ").replace("'", " ").replace("-", " ")
+    t = re.sub(r"\s+", " ", t.replace(".", " ")).strip()
+    # « St-Herblain », « La Chapelle St Luc »: the abbreviation anywhere in the name.
+    return re.sub(r"\b(st|ste)\b", lambda m: "saint" if m.group(1) == "st" else "sainte", t)
+
+
+def _charger_lieux_fr() -> frozenset[str]:
+    import gzip
+    from pathlib import Path
+
+    f = Path(__file__).resolve().parents[1] / "assets" / LIEUX_FR
+    try:
+        lignes = gzip.decompress(f.read_bytes()).decode("utf-8").splitlines()
+    except (OSError, EOFError):  # a damaged installation: the old default, never a crash
+        return frozenset()
+    return frozenset(x for x in lignes if x)
+
+
+_PARESSEUX["_LIEUX_FR"] = _charger_lieux_fr
+
+
+def lieu_francais(lieu: str | None) -> bool | None:
+    """Does a segment of `lieu` name a French commune, department or region?
+
+    None when the list could not be read (the caller keeps its old default).
+    Each comma segment is tried whole, without its parentheses, numbers and « cedex »,
+    then each side of a « - » (« Nanterre - Respiratory therapy »). Two-letter
+    segments never count: « US » and « Y » are both… communes or countries.
+    """
+    noms = _ici._LIEUX_FR
+    if not noms:
+        return None
+    for seg in str(lieu or "").split(","):
+        brut = _RX_CLE_HORS.sub(" ", seg.lower())
+        for morceau in (brut, *re.split(r"\s[-–]\s|/", brut)):
+            cle = _cle_lieu(morceau)
+            if len(cle) >= 3 and cle in noms:
+                return True
+    return False
+
+
 def zone_france(lieu: str | None) -> str:
     """Zone of a place seen from France: prioritaire / secondaire / ailleurs / international / inconnu.
 
@@ -1491,7 +1549,22 @@ def zone_france(lieu: str | None) -> str:
         return PRIORITAIRE
     if d in _ici._DEP_SUD_EST:
         return SECONDAIRE
+    # Seen from France, the rest of France needs a French clue (LIEUX_FR): a number,
+    # a French word of job_sources, a commune, department or region.
+    if _ici.PAYS_MAISON == "fr" and not (d or _francais_ecrit(lieu or "")):
+        if lieu_francais(lieu) is False:
+            return INCONNU
     return PRIORITAIRE if _pays_entier() else AILLEURS
+
+
+def _francais_ecrit(lieu: str) -> bool:
+    try:
+        from jobhunter.sources import common as job_sources
+
+        # Accents too: « Néosoft Orléans » is « orleans » for the pattern.
+        return any(job_sources._RX_FR.search(x) for x in (lieu, sans_accent(lieu)))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def sous_zone(lieu: str | None) -> str:
