@@ -126,13 +126,16 @@ AGREG_REPOS_429 = 60  # a rate limit is waited out; twice at most
 
 def _cle(chemin: Path, *champs: str) -> tuple[str, ...] | None:
     """The fields of the key file, or None. Never raises, displays nothing of the key."""
-    import json as _json
+    from jobhunter import api_keys
 
     if not chemin.exists():
         return None
     try:
-        c = _json.loads(chemin.read_text(encoding="utf-8"))
+        c = api_keys.lire(chemin)
         return tuple(str(c[k]) for k in champs)
+    except api_keys.Illisible as e:
+        _log.info(f"  ✗ {chemin.name} : {e} (bouton « Saisir la clé » de la source)")
+        return None
     except Exception as e:  # noqa: BLE001
         _log.info(
             f"  ✗ {chemin.name} illisible ({type(e).__name__}) — attendu : {', '.join(champs)}"

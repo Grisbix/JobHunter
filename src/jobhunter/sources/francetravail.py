@@ -54,14 +54,18 @@ def _cause(r: Any) -> str:
 
 
 def _ft_token() -> str | None:
-    import json as _json
-
     import httpx
+
+    from jobhunter import api_keys
 
     if not FT_CFG.exists():
         return None
     try:
-        c = _json.loads(FT_CFG.read_text(encoding="utf-8"))
+        c = api_keys.lire(FT_CFG)
+    except api_keys.Illisible as e:
+        _log.info(f"  ✗ France Travail : {e} (bouton « Saisir la clé » de la source)")
+        return None
+    try:
         r = _commun._post_borne(
             httpx,
             FT_TOKEN_URL,

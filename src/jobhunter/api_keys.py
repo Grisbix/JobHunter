@@ -8,9 +8,22 @@ the file the source really reads.
 
 No value is displayed or logged. `presente()` only says whether the fields exist,
 without returning them.
+
+On Windows the secret fields are stored encrypted with DPAPI, for the Windows account
+that wrote them: « dpapi:<base64> » in the file, never the key itself. Before 3.90 they
+were in clear, readable by anything that copies the folder (a backup, a ZIP, a cloud
+sync). A file still in clear is encrypted the first time a source reads it. A key
+encrypted on another account or computer cannot be read here (`Illisible`): it has to
+be entered again. Elsewhere than Windows, the fields stay as written.
+
+Every reader goes through `lire()`, never `json.loads` on the file.
 """
 
+import base64
+import contextlib
+import ctypes
 import json
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -64,7 +77,94 @@ CLES = {
 }
 
 
+PREFIXE = "dpapi:"
+# Ties the encryption to JobHunter: another program of the same account calling DPAPI
+# without this value cannot decrypt the fields.
+_ENTROPIE = b"Grisbix.JobHunter api_keys"
+
+
+class Illisible(ValueError):
+    """A secret encrypted by another Windows account or computer: to be entered again."""
+
+
+def _dpapi(donnees: bytes, chiffrer: bool) -> bytes:
+    """CryptProtectData / CryptUnprotectData for the current user, without any dialog."""
+    from ctypes import wintypes
+
+    class Blob(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)  # type: ignore[attr-defined,unused-ignore]
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined,unused-ignore]
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+    fonction = crypt32.CryptProtectData if chiffrer else crypt32.CryptUnprotectData
+    fonction.argtypes = [
+        ctypes.POINTER(Blob),
+        ctypes.c_void_p,
+        ctypes.POINTER(Blob),
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(Blob),
+    ]
+    fonction.restype = wintypes.BOOL
+
+    def blob(b: bytes) -> tuple[Blob, ctypes.Array[ctypes.c_char]]:
+        tampon = ctypes.create_string_buffer(b, len(b))
+        return Blob(len(b), ctypes.cast(tampon, ctypes.POINTER(ctypes.c_char))), tampon
+
+    entree, _t1 = blob(donnees)
+    entropie, _t2 = blob(_ENTROPIE)
+    sortie = Blob()
+    CRYPTPROTECT_UI_FORBIDDEN = 0x1
+    if not fonction(
+        ctypes.byref(entree),
+        None,
+        ctypes.byref(entropie),
+        None,
+        None,
+        CRYPTPROTECT_UI_FORBIDDEN,
+        ctypes.byref(sortie),
+    ):
+        raise OSError(ctypes.get_last_error(), "DPAPI")  # type: ignore[attr-defined,unused-ignore]
+    try:
+        return ctypes.string_at(sortie.pbData, sortie.cbData)
+    finally:
+        kernel32.LocalFree(ctypes.cast(sortie.pbData, ctypes.c_void_p))
+
+
+def _chiffrable() -> bool:
+    return sys.platform == "win32"
+
+
+def proteger(valeur: str) -> str:
+    """`valeur` as stored: encrypted on Windows (already encrypted: unchanged)."""
+    if not _chiffrable() or not valeur or valeur.startswith(PREFIXE):
+        return valeur
+    brut = _dpapi(valeur.encode("utf-8"), chiffrer=True)
+    return PREFIXE + base64.b64encode(brut).decode("ascii")
+
+
+def devoiler(valeur: object) -> object:
+    """A stored value in clear (in memory only); `Illisible` if it cannot be."""
+    if not isinstance(valeur, str) or not valeur.startswith(PREFIXE):
+        return valeur
+    if not _chiffrable():
+        raise Illisible("clé chiffrée sous Windows : à ressaisir ici")
+    try:
+        brut = base64.b64decode(valeur[len(PREFIXE) :], validate=True)
+        return _dpapi(brut, chiffrer=False).decode("utf-8")
+    except (OSError, ValueError, UnicodeDecodeError) as e:
+        raise Illisible("clé chiffrée sur un autre compte ou ordinateur : à ressaisir") from e
+
+
+def _cle_du_fichier(chemin: Path) -> Cle | None:
+    return next((c for c in CLES.values() if c.fichier == chemin.name), None)
+
+
 def _lire(chemin: Path) -> dict[str, object]:
+    """The file as stored (secrets still encrypted); {} when absent."""
     if not chemin.exists():
         return {}
     ancien = json.loads(chemin.read_text(encoding="utf-8"))
@@ -73,14 +173,69 @@ def _lire(chemin: Path) -> dict[str, object]:
     return ancien
 
 
+def _a_chiffrer(cle: Cle | None, stocke: dict[str, object]) -> bool:
+    return (
+        _chiffrable()
+        and cle is not None
+        and any(
+            isinstance(stocke.get(k), str) and stocke[k] and not str(stocke[k]).startswith(PREFIXE)
+            for k in cle.secrets
+        )
+    )
+
+
+def _chiffrer_fichier(chemin: Path, cle: Cle) -> None:
+    """Encrypts in place the secret fields still in clear; under the file's lock."""
+    if not _verrou.prendre_verrou(chemin, attente=ATTENTE, bavard=False):
+        return  # someone writes it: encrypted at the next reading
+    try:
+        stocke = _lire(chemin)
+        if _a_chiffrer(cle, stocke):
+            for k in cle.secrets:
+                if isinstance(stocke.get(k), str):
+                    stocke[k] = proteger(str(stocke[k]))
+            ecrire_json(chemin, stocke)
+    finally:
+        _verrou.rendre_verrou(chemin)
+
+
+def lire(chemin: Path) -> dict[str, object]:
+    """A key file with its secrets in clear, in memory; {} when absent.
+
+    A file whose secrets are still in clear is encrypted on the way (Windows), silently
+    on failure: the values read are good either way.
+
+    Raises:
+        OSError: the file cannot be read.
+        ValueError: not a JSON object.
+        Illisible: a secret encrypted by another account or computer.
+    """
+    stocke = _lire(chemin)
+    valeurs = {k: devoiler(v) for k, v in stocke.items()}
+    cle = _cle_du_fichier(chemin)
+    if cle is not None and _a_chiffrer(cle, stocke):
+        with contextlib.suppress(OSError, ValueError):
+            _chiffrer_fichier(chemin, cle)
+    return valeurs
+
+
+def champs(chemin: Path, *noms: str) -> tuple[str, ...] | None:
+    """The fields `noms` of a key file, stripped, or None if one is missing or empty.
+
+    Raises what `lire` raises; a missing file gives None.
+    """
+    d = lire(chemin)
+    valeurs = tuple(str(d.get(n) or "").strip() for n in noms)
+    return valeurs if all(valeurs) else None
+
+
 def presente(dossier: Path, nom: str) -> bool:
-    """True if the source's file contains all its fields, not empty."""
+    """True if the source's file contains all its fields, not empty, readable here."""
     cle = CLES[nom]
     try:
-        c = _lire(dossier / cle.fichier)
+        return champs(dossier / cle.fichier, *cle.champs) is not None
     except (OSError, ValueError):
         return False
-    return all(str(c.get(k) or "").strip() for k in cle.champs)
 
 
 def conseillee(dossier: Path, pays: str) -> str | None:
@@ -138,6 +293,8 @@ def enregistrer(dossier: Path, nom: str, valeurs: dict[str, str]) -> Path:
         manquants = [k for k in cle.champs if not str(ancien.get(k) or "").strip()]
         if manquants:
             raise ValueError(f"Champ(s) obligatoire(s) : {', '.join(manquants)}.")
+        for k in cle.secrets:
+            ancien[k] = proteger(str(ancien[k]))
         ecrire_json(chemin, ancien)
     finally:
         if a_nous:

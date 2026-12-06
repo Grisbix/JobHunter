@@ -28,7 +28,8 @@ def test_jooble_lu_par_la_source(tmp_path):
 def test_france_travail_dans_son_fichier(tmp_path, monkeypatch):
     """Before 2.12, the input went into api_keys.json, which no source reads."""
     cles_api.enregistrer(tmp_path, "francetravail", {"client_id": "i", "client_secret": "s"})
-    c = json.loads((tmp_path / "francetravail.json").read_text(encoding="utf-8"))
+    # through api_keys: the secret is encrypted in the file on Windows (3.90)
+    c = cles_api.lire(tmp_path / "francetravail.json")
     assert c == {"client_id": "i", "client_secret": "s"}
     assert not (tmp_path / "api_keys.json").exists()
 
@@ -94,6 +95,6 @@ def test_set_key_en_ligne_de_commande(tmp_path, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda invite="": "mon-id")
     monkeypatch.setattr(acces.getpass, "getpass", lambda invite="": "mon-secret")
     assert acces.cmd_set_key("francetravail") == 0
-    c = json.loads((tmp_path / "francetravail.json").read_text(encoding="utf-8"))
+    c = cles_api.lire(tmp_path / "francetravail.json")
     assert c == {"client_id": "mon-id", "client_secret": "mon-secret"}
     assert acces.cmd_set_key("inconnue") == 1

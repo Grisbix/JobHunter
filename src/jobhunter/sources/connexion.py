@@ -15,7 +15,6 @@ The request counts in the day's quota like any other. Only the exception's TYPE 
 shown: an httpx message contains the URL, and Adzuna's URL carries the key.
 """
 
-import json
 from dataclasses import dataclass
 
 from jobhunter.sources import common as _commun
@@ -43,14 +42,13 @@ def _classer(code: int) -> Resultat:
 
 
 def _cle(nom: str, *champs: str) -> tuple[str, ...] | None:
+    from jobhunter import api_keys
     from jobhunter import root as _racine
 
     try:
-        d = json.loads((_racine.dossier_cles() / f"{nom}.json").read_text(encoding="utf-8"))
-        valeurs = tuple(str(d[c]).strip() for c in champs)
-    except (OSError, ValueError, KeyError, TypeError):
+        return api_keys.champs(_racine.dossier_cles() / f"{nom}.json", *champs)
+    except (OSError, ValueError):  # Illisible included: the key is to be entered again
         return None
-    return valeurs if all(valeurs) else None
 
 
 def tester(nom: str) -> Resultat:
