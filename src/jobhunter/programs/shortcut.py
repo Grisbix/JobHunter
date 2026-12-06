@@ -14,6 +14,7 @@ deleted.
 
     jobhunter shortcut            the Start menu
     jobhunter shortcut --bureau   the desktop too
+    jobhunter shortcut --retirer  removes this installation's shortcuts (before deleting it)
 """
 
 import argparse
@@ -21,6 +22,7 @@ import contextlib
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 AUMID = "Grisbix.JobHunter"
@@ -81,6 +83,60 @@ def cible() -> tuple[Path, str, Path]:
     return exe, args, dossier
 
 
+# What a shortcut starts and where: WScript.Shell reads it; UTF-8 so an accented path
+# comes back whole.
+_PS_LIRE = r"""
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:JH_LIEN)
+$s.TargetPath
+$s.WorkingDirectory
+"""
+
+
+def lire(lien: Path) -> tuple[Path, Path] | None:
+    """The program and the folder `lien` starts, None when it cannot be read."""
+    try:
+        r = subprocess.run(  # nosec B603 B607 : fixed script, value by environment
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", _PS_LIRE],
+            env=dict(os.environ, JH_LIEN=str(lien)),
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    lignes = [x.strip() for x in r.stdout.splitlines()]
+    if len(lignes) < 2 or not lignes[0]:
+        return None
+    return Path(lignes[0]), Path(lignes[1])
+
+
+def _vivant(lu: tuple[Path, Path]) -> bool:
+    """The program and the folder a shortcut starts are both still there."""
+    exe, dossier = lu
+    return exe.is_file() and (not str(dossier) or dossier.is_dir())
+
+
+def _meme(a: Path, b: Path) -> bool:
+    try:
+        return os.path.normcase(a.resolve()) == os.path.normcase(b.resolve())
+    except OSError:
+        return False
+
+
+def _jetable(dossier: Path) -> bool:
+    """A data folder in the temporary directory: a test or a throwaway trial."""
+    try:
+        dossier.resolve().relative_to(Path(tempfile.gettempdir()).resolve())
+    except (OSError, ValueError):
+        return False
+    return True
+
+
 def dossier_bureau() -> Path:
     """The user's desktop, where Windows has it (OneDrive moves it out of the profile)."""
     if sys.platform == "win32":
@@ -131,6 +187,13 @@ def assurer() -> None:
     shortcuts kept the old path and showed Python's logo (the user, 2026-11-04), so a
     shortcut made with another icon is remade, and the desktop one with it — never added
     to a desktop it is not on. Silent on failure: cosmetic only.
+
+    The shortcuts belong to one installation per account. On 2026-11-15 a trial of the
+    first start, from a throwaway folder in %TEMP% and another checkout, took the user's
+    Start menu and desktop shortcuts; the checkout was then removed and both icons went
+    blank, pointing at nothing (the user, 2026-12-06: « je n'ai plus l'icône »). So a
+    folder in %TEMP% never takes them, a shortcut that still starts another living
+    installation is left to it, and one that starts nothing any more is remade.
     """
     from jobhunter.programs import sandbox
 
@@ -144,13 +207,24 @@ def assurer() -> None:
         if frozen.paquet_msix():
             bureau_msix()
         return
-    if existe() and _icone_notee():
+    try:
+        exe, args, dossier = cible()
+    except OSError:
         return
+    if _jetable(dossier):
+        return
+    if existe():
+        lu = lire(dossiers(False)[0] / "JobHunter.lnk")
+        vivant = lu is None or _vivant(lu)
+        if lu is not None and vivant and not _meme(lu[1], dossier):
+            return  # another installation's, still working: not ours to take
+        if vivant and _icone_notee():
+            return
     try:
         menu, *autres = dossiers(True)
         for lien in [menu / "JobHunter.lnk"] + [d / "JobHunter.lnk" for d in autres]:
             if lien.parent == menu or lien.is_file():
-                creer(lien, *cible())
+                creer(lien, exe, args, dossier)
         _temoin().write_text(str(ICONE), encoding="utf-8")
     except (OSError, subprocess.SubprocessError):
         pass
@@ -217,10 +291,36 @@ def creer(
     )
 
 
+def retirer() -> list[Path]:
+    """Removes the Start menu and desktop shortcuts that start this installation, or
+    nothing any more; another living installation's are kept. Returns the removed ones.
+
+    A source or pip installation has no uninstaller: deleting its folder left both
+    icons behind, blank.
+    """
+    _exe, _args, dossier = cible()
+    partis = []
+    for d in dossiers(True):
+        lien = d / "JobHunter.lnk"
+        if not lien.is_file():
+            continue
+        lu = lire(lien)
+        if lu is not None and _vivant(lu) and not _meme(lu[1], dossier):
+            continue
+        lien.unlink()
+        partis.append(lien)
+    with contextlib.suppress(OSError):
+        _temoin().unlink()
+    return partis
+
+
 def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     p = argparse.ArgumentParser(prog="jobhunter shortcut", description=__doc__.split("\n\n")[0])
     p.add_argument("--bureau", action="store_true", help="aussi sur le bureau")
+    p.add_argument(
+        "--retirer", action="store_true", help="retire les raccourcis de cette installation"
+    )
     a = p.parse_args(argv)
     if sys.platform != "win32":
         print("Raccourci : Windows seulement.")
@@ -229,6 +329,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if frozen.est_gele():
         print("L'installateur a déjà fait le raccourci de JobHunter.")
+        return 0
+    if a.retirer:
+        partis = retirer()
+        for lien in partis:
+            print(f"Raccourci retiré : {lien}")
+        if not partis:
+            print("Aucun raccourci de cette installation.")
         return 0
     exe, args, dossier = cible()
     code = 0
