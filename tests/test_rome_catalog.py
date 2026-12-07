@@ -147,6 +147,26 @@ def test_l_actif_est_charge_et_cite_sa_licence():
     assert "Licence Ouverte" in d["licence"]
 
 
+def test_competences_en_anglais():
+    c = rome.competences("G1203")
+    assert c["Communication avec les enfants et les adolescents"]["en"]
+    jeux = c["Connaissance des jeux éducatifs"]
+    assert jeux["en"].lower().startswith("knowledge of")
+    assert "educational games" in jeux["synonymes"]
+    # A diploma keeps its acronym in both languages.
+    assert c["BPJEPS"]["en"] == "BPJEPS"
+    # Every knowledge item that is not a diploma has an English label.
+    d = rome.donnees()
+    utilises = {i for m in d["metiers"] for i in m["savoirs"]}
+    manquants = [d["items"][i] for i in utilises if not d["items_en"][i]]
+    assert all(rome._diplome(x) for x in manquants)
+
+
+def test_un_cv_anglais_trouve_ses_competences():
+    trouvees = rome.competences_du_cv("Designed educational games for teenagers.", "G1203")
+    assert "Connaissance des jeux éducatifs" in trouvees
+
+
 def test_recherche_par_morceau_de_mot():
     codes = [c for c, _ in rome.chercher("aide soign")]
     assert "J1501" in codes[:3]

@@ -30,6 +30,10 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[1]
 SORTIE = RACINE / "src" / "jobhunter" / "assets" / "rome_fr.json.gz"
+# The English of the knowledge items, {French label: English}: the ROME is French only.
+# Translated once (Claude, 2026-12-07), kept here so a rebuild keeps it; a label a new
+# ROME version adds stays without English until translated and added to this file.
+TRADUCTIONS = RACINE / "tools" / "rome_en.json.gz"
 
 LICENCE = (
     "ROME 4.0, France Travail — Licence Ouverte / Open Licence 2.0 (Etalab), "
@@ -54,7 +58,8 @@ def version(z: zipfile.ZipFile) -> str:
     raise SystemExit("referentiel_code_rome absent : ce n'est pas l'archive CSV du ROME 4.0")
 
 
-def construire(z: zipfile.ZipFile) -> dict:
+def construire(z: zipfile.ZipFile, en: dict[str, str] | None = None) -> dict:
+    en = en or {}
     grands = {
         r["code_grand_domaine"]: r["libelle_grand_domaine"] for r in _lire(z, "grand_domaine")
     }
@@ -112,6 +117,8 @@ def construire(z: zipfile.ZipFile) -> dict:
         "metiers": metiers,
         # savoirs and savoir_faire are indices into this list.
         "items": list(table),
+        # The same items in English, "" when not translated (a diploma: its acronym).
+        "items_en": [en.get(lib, "") for lib in table],
     }
 
 
@@ -122,7 +129,14 @@ def main() -> int:
     p.add_argument("--verifier", action="store_true", help="compare sans écrire")
     a = p.parse_args()
     with zipfile.ZipFile(a.archive) as z:
-        d = construire(z)
+        en = (
+            json.loads(gzip.decompress(TRADUCTIONS.read_bytes()).decode("utf-8"))
+            if TRADUCTIONS.exists()
+            else {}
+        )
+        d = construire(z, en)
+    traduits = sum(1 for x in d["items_en"] if x)
+    print(f"anglais : {traduits} libellés traduits sur {len(d['items'])}")
     print(
         f"ROME {d['version']} : {len(d['metiers'])} métiers, "
         f"{sum(len(m['appellations']) for m in d['metiers'])} appellations, "

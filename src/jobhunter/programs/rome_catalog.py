@@ -242,22 +242,31 @@ def competences(code: str) -> dict[str, dict]:
     """{label: {famille, synonymes, en, rome}} for a job's knowledge items.
 
     The family is "rome:<code>": first_launch moves them into the core family.
-    No English label: the ROME is French, the English letter does not quote them.
+    `en` is the English label (translated, tools/rome_en.json.gz); a diploma keeps its
+    acronym. The English label is also searched (English CVs and postings) when it
+    has two words or more.
     """
     m = _par_code().get(code)
     if not m:
         return {}
     items = donnees()["items"]
+    anglais = donnees().get("items_en") or [""] * len(items)
     out = {}
     for i in m["savoirs"]:
         lab = items[i]
         syn = synonymes(lab)
         if not syn:
             continue
+        en = anglais[i]
         # A diploma is said by its acronym (« BPJEPS »), not its full name.
         if _diplome(lab):
-            lab = " / ".join(s.upper() for s in syn)
-        out[lab] = {"famille": PREFIXE + code, "synonymes": syn, "en": "", "rome": True}
+            lab = en = " / ".join(s.upper() for s in syn)
+        else:
+            # « Knowledge of educational games » is written « educational games » in a CV.
+            cherche = re.sub(r"^knowledge of (?:the )?", "", en.lower())
+            if len(cherche.split()) >= 2 and cherche not in syn:
+                syn = [*syn, cherche]
+        out[lab] = {"famille": PREFIXE + code, "synonymes": syn, "en": en, "rome": True}
     return out
 
 
