@@ -126,10 +126,30 @@ def metier_de(titre: str) -> str:
 
 def classement(titre: str) -> list[str]:
     """The ROME codes close to a title, the best first (metier_de's order)."""
+    meilleur = _scores(titre)
+    return sorted(meilleur, key=lambda c: meilleur[c], reverse=True)
+
+
+def metier_sur(titre: str) -> str:
+    """The ROME code only when the title contains one of its titles whole, else "".
+
+    « Conducteur de travaux » contains « conducteur de travaux »: sure. « Analyste ESG »
+    only shares its head noun with ROME titles: a guess, which must not override a
+    hand-written family.
+    """
+    meilleur = _scores(titre)
+    if not meilleur:
+        return ""
+    code = max(meilleur, key=lambda c: meilleur[c])
+    return code if meilleur[code][0] >= 100 else ""
+
+
+def _scores(titre: str) -> dict[str, tuple[int, int]]:
+    """{code: (best match strength, number of matching titles)} for a title."""
     t = _mots(titre)
     tete = _tete(titre)
     if not t:
-        return []
+        return {}
     meilleur: dict[str, tuple[int, int]] = {}
     for code, f, principal in _index():
         if f == t:
@@ -144,7 +164,7 @@ def classement(titre: str) -> list[str]:
             continue
         fort, voix = meilleur.get(code, (0, 0))
         meilleur[code] = (max(fort, s), voix + 1)
-    return sorted(meilleur, key=lambda c: meilleur[c], reverse=True)
+    return meilleur
 
 
 @functools.cache
@@ -205,6 +225,25 @@ def mots_titre(code: str) -> list[str]:
     out = [f for a in m["appellations"] or [m["libelle"]] for f in formes(a)]
     # Titles of five words and more are descriptions; no posting is titled that way.
     return list(dict.fromkeys(f for f in out if len(f.split()) <= 4))
+
+
+def intitules_courants(code: str, n: int = 2) -> list[str]:
+    """The job's usual titles to search with, lower case, masculine (postings write
+    « Aide-soignant H/F »): its principal title first, four words at most."""
+    m = _par_code().get(code)
+    if not m:
+        return []
+    out: list[str] = []
+    # The job's own label, then its shortest titles: the long ones are specialties
+    # (« aide-soignant en gériatrie »), the short ones what postings write.
+    autres = sorted(m["appellations"], key=lambda a: len(formes(a)[0].split()))
+    for a in [m["libelle"], *autres]:
+        masc = re.sub(r"\s*\([^)]*\)", "", formes(a)[0]).strip().lower()
+        if masc and len(masc.split()) <= 4 and masc not in out:
+            out.append(masc)
+        if len(out) == n:
+            break
+    return out
 
 
 def _diplome(savoir: str) -> bool:

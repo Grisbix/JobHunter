@@ -193,3 +193,66 @@ def test_sync_docs_convertit_par_lots(tmp_path, monkeypatch):
     monkeypatch.setattr(sync_docs._rendu, "to_pdf_lot", lambda fs, d: lots.append(list(fs)) or 0)
     sync_docs.pass_pairs_freshness()
     assert len(lots) == 1 and len(lots[0]) == 3
+
+
+def test_titres_detenus_et_competences_sans_article(monkeypatch):
+    # A warehouse CV (07/12/2026): « j'ai mis en œuvre la gestion des stocks, CACES 1
+    # et préparation de commandes ». A CACES is held; a bare skill needs a colon.
+    monkeypatch.setattr(
+        letter,
+        "SKILL_PROSE_FR",
+        {
+            "Stocks": "la gestion des stocks",
+            "Caces": "CACES 1",
+            "Prepa": "préparation de commandes",
+            "Permis": "permis C et CE",
+        },
+        raising=False,
+    )
+    prose, appose, titres = letter.competences_dites(
+        ["Stocks", "Caces", "Prepa", "Permis"], "fr", ""
+    )
+    assert appose
+    assert prose == "gestion des stocks et préparation de commandes"
+    assert titres == ["CACES 1", "permis C et CE"]
+    assert "CACES" not in prose
+    assert letter.phrase_titres(titres[:1], "fr") == "Je détiens ce titre : CACES 1."
+    assert letter.phrase_titres(titres, "fr").startswith("Je détiens ces titres : ")
+
+
+def test_permis_de_construire_n_est_pas_un_titre_et_article_apres_et(monkeypatch):
+    monkeypatch.setattr(
+        letter,
+        "SKILL_PROSE_FR",
+        {"PC": "permis de construire", "F": "la formation et le tutorat", "G": "gestion de classe"},
+        raising=False,
+    )
+    prose, appose, titres = letter.competences_dites(["PC", "F", "G"], "fr", "")
+    assert appose and not titres
+    assert "permis de construire" in prose and "formation et tutorat" in prose
+
+
+def test_competences_avec_article_ou_sigle_restent_en_phrase(monkeypatch):
+    monkeypatch.setattr(
+        letter,
+        "SKILL_PROSE_FR",
+        {"Compta": "la comptabilité", "Excel": "Excel à un niveau avancé", "TVA": "TVA"},
+        raising=False,
+    )
+    prose, appose, titres = letter.competences_dites(["Compta", "Excel", "TVA"], "fr", "")
+    assert not appose and titres == []
+    assert prose.startswith("la comptabilité")
+
+
+@pytest.mark.parametrize(
+    ("brut", "attendu"),
+    [
+        ("linkedIn Recruiter", "LinkedIn Recruiter"),
+        ("windows Server", "Windows Server"),
+        ("bases de données SQL", "bases de données SQL"),
+        ("la gestion de projet", "la gestion de projet"),
+        ("management d'équipe", "management d'équipe"),
+    ],
+)
+def test_nom_de_marque_garde_sa_majuscule(brut, attendu):
+    assert letter._majuscule_rendue(brut) == attendu

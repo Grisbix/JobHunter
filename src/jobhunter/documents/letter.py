@@ -408,6 +408,69 @@ def _deja_dit(item: str, texte: str) -> bool:
 
 
 def competences_en_prose(skills: list[str], langue: str = "fr", n: int = 4, deja: str = "") -> str:
+    """The skills kept (competences_retenues), as one enumeration."""
+    return _enumere(competences_retenues(skills, langue, n, deja), langue)
+
+
+# A title one HOLDS, not a skill one puts into practice: « j'ai mis en œuvre CACES 1
+# et préparation de commandes » (a warehouse CV, 07/12/2026). Said apart.
+_RX_DETENU = re.compile(
+    r"^(?:caces|fimo|fco|permis(?!\s+de\s+construire)|ssiap|habilitations?|sst\b|psc\s?1|aipr|bafa|bafd|cqp"
+    r"|toeic|toefl|ielts|tosa|driving licen[cs]e|forklift licen[cs]e|licen[cs]e\b)",
+    re.I,
+)
+
+
+def _detenu(p: str) -> bool:
+    return bool(_RX_DETENU.match(_RX_ARTICLE.sub("", p.strip())))
+
+
+# A CV's own skill was put in lower case for the sentence, brand names included:
+# « linkedIn Recruiter », « windows Server » (profiles written before 3.91).
+_RX_NOM_CASSE = re.compile(r"^[a-zà-ÿ]+(?:[A-Z]\w*|\s+[A-Z][a-zà-ÿ]+\b)")
+
+
+def _majuscule_rendue(p: str) -> str:
+    if _RX_ARTICLE.match(p) or not _RX_NOM_CASSE.match(p):
+        return p
+    return p[0].upper() + p[1:]
+
+
+def competences_dites(skills: list[str], langue: str, deja: str) -> tuple[str, bool, list[str]]:
+    """(skills, apposed, titles held) for the letter's skills paragraph.
+
+    `skills` is the enumeration of what was put into practice. `apposed` is True when
+    one of them came without its article (a CV's own skill: « encaissement »): the
+    sentence then puts them all after a colon, without article, where « j'ai mis en
+    œuvre encaissement » did not read. `titles held` are the CACES, licences and
+    certificates, which are held and not put into practice.
+    """
+    gardes = [_majuscule_rendue(p) for p in competences_retenues(skills, langue, 7, deja)]
+    titres = [p for p in gardes if _detenu(p)][:3]
+    savoir = [p for p in gardes if not _detenu(p)][:4]
+    # A name or an acronym (« Excel », « TVA », « Python ») needs no article.
+    appose = langue != "en" and any(p[:1].islower() and not _RX_ARTICLE.match(p) for p in savoir)
+    if appose:  # « la formation et le tutorat » → « formation et tutorat »
+        savoir = [_RX_ARTICLE_APRES_ET.sub("et ", _RX_ARTICLE.sub("", p)) for p in savoir]
+    return _enumere(savoir, langue), appose, titres
+
+
+_RX_ARTICLE_APRES_ET = re.compile(r"\bet (?:l['’]|la |le |les )")
+
+
+def phrase_titres(titres: list[str], langue: str) -> str:
+    """The titles held, one sentence; empty without any."""
+    if not titres:
+        return ""
+    liste = _enumere(titres, langue)
+    if langue == "en":
+        return f"I hold {'this certification' if len(titres) == 1 else 'these certifications'}: {liste}."
+    return f"Je détiens {'ce titre' if len(titres) == 1 else 'ces titres'} : {liste}."
+
+
+def competences_retenues(
+    skills: list[str], langue: str = "fr", n: int = 4, deja: str = ""
+) -> list[str]:
     """The skills kept, written to fit into a sentence.
 
     `deja`: text already in the letter (the background paragraph); a skill it
@@ -441,7 +504,7 @@ def competences_en_prose(skills: list[str], langue: str = "fr", n: int = 4, deja
         sortie.append(p)
         if len(sortie) >= n:
             break
-    return _enumere(sortie, langue)
+    return sortie
 
 
 # Skills that are not TECHNICAL terms: quoting them in this
@@ -695,8 +758,8 @@ def tailor_letter(offer: dict[str, Any], nom: str | None = None, langue: str = "
         if skills:
             # Four skills, not six: beyond that, the enumeration stops being
             # a sentence and becomes a list of keywords.
-            prose_en = competences_en_prose(skills, "en", 4, deja=socle_en)
-            if prose_en:
+            prose_en, _appose, titres_en = competences_dites(skills, "en", socle_en)
+            if prose_en or titres_en:
                 techs_en = [
                     m
                     for m in mots_techniques(
@@ -705,16 +768,21 @@ def tailor_letter(offer: dict[str, Any], nom: str | None = None, langue: str = "
                         12,
                         "en",
                     )
-                    if m.lower() not in prose_en.lower() and not _deja_dit(m, socle_en)
+                    if m.lower() not in f"{prose_en} {' '.join(titres_en)}".lower()
+                    and not _deja_dit(m, socle_en)
                 ][:4]
                 ph = (
-                    f"In my roles so far I have put into practice {prose_en}."
+                    ""
+                    if not prose_en
+                    else f"In my roles so far I have put into practice {prose_en}."
                     if _experimente()
                     else f"Along the way I became familiar with {prose_en}."
                     if socle_en.strip()
                     # No background paragraph above: "along the way" pointed at nothing.
                     else f"I have become familiar with {prose_en}."
                 )
+                if titres_en:  # held, not put into practice
+                    ph = f"{ph} {phrase_titres(titres_en, 'en')}".strip()
                 if len(techs_en) >= 2:
                     ph += (
                         " I also work with what your advertisement describes: "
@@ -847,8 +915,8 @@ def tailor_letter(offer: dict[str, Any], nom: str | None = None, langue: str = "
     # SKILL_PROSE_FR gives the form that is said. FOUR skills, not six:
     # beyond that, the enumeration stops being a sentence.
     if skills:
-        prose = competences_en_prose(skills, "fr", 4, deja=socle_txt)
-        if prose:
+        prose, appose, titres = competences_dites(skills, "fr", socle_txt)
+        if prose or titres:
             # The posting's terms that the CV covers, in APPOSITION after a
             # colon. Without an article, hence without an agreement problem: "forecast,
             # reporting, Excel" works for any word, where "avec le
@@ -863,14 +931,26 @@ def tailor_letter(offer: dict[str, Any], nom: str | None = None, langue: str = "
                     12,
                     "fr",
                 )
-                if m.lower() not in prose.lower() and not _deja_dit(m, socle_txt)
+                if m.lower() not in f"{prose} {' '.join(titres)}".lower()
+                and not _deja_dit(m, socle_txt)
             ][:4]
-            if _experimente():
-                phrase = f"Dans mes postes, j'ai mis en œuvre {prose}."
+            familiarise = _P.accord("familiarisé", "familiarisée")
+            # Skills without their article (« encaissement ») go after a colon.
+            avec = f"avec ces savoir-faire : {prose}" if appose else f"avec {prose}"
+            if not prose:
+                phrase = ""
+            elif _experimente():
+                phrase = (
+                    f"Dans mes postes, j'ai pratiqué au quotidien : {prose}."
+                    if appose
+                    else f"Dans mes postes, j'ai mis en œuvre {prose}."
+                )
             elif socle_txt.strip():
-                phrase = f"Au fil de ce parcours, je me suis {_P.accord('familiarisé', 'familiarisée')} avec {prose}."
+                phrase = f"Au fil de ce parcours, je me suis {familiarise} {avec}."
             else:  # no background paragraph above: "ce parcours" pointed at nothing
-                phrase = f"Je me suis {_P.accord('familiarisé', 'familiarisée')} avec {prose}."
+                phrase = f"Je me suis {familiarise} {avec}."
+            if titres:
+                phrase = f"{phrase} {phrase_titres(titres, 'fr')}".strip()
             if len(techs) >= 2:
                 phrase += (
                     " Je pratique aussi ce que décrit votre annonce : " + ", ".join(techs) + "."

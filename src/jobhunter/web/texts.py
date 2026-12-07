@@ -2021,10 +2021,10 @@ TEXTES: dict[str, tuple[str, str, str]] = {
         "Anfragen an die Dienste heute (alle Profile):",
         "Consultas a los servicios hoy (todos los perfiles):",
     ),
-    "{x}Crée-la sur {y}. Elle va dans son fichier, jamais ailleurs.": (
-        "{x}Create it on {y}. It goes into its own file, nowhere else.",
-        "{x}Erstelle ihn auf {y}. Er kommt in seine eigene Datei, nirgendwo sonst hin.",
-        "{x}Créala en {y}. Va a su propio archivo, a ningún otro sitio.",
+    "{x}Elle va dans son fichier, chiffrée, jamais ailleurs.": (
+        "{x}It goes into its own file, encrypted, nowhere else.",
+        "{x}Er kommt verschlüsselt in seine eigene Datei, nirgendwo sonst hin.",
+        "{x}Va cifrada a su propio archivo, a ningún otro sitio.",
     ),
     "Refaire maintenant ceux déjà préparés pour les offres ?": (
         "Remake now those already prepared for the offers?",
@@ -2826,5 +2826,116 @@ TEXTES: dict[str, tuple[str, str, str]] = {
         "No company followed on its careers site. Add the ones you like: their offers arrive as soon as they are published.",
         "Keinem Unternehmen wird auf seiner Karriereseite gefolgt. Füge die hinzu, die dich interessieren: Ihre Angebote kommen, sobald sie erscheinen.",
         "Ninguna empresa seguida en su sitio de empleo. Añade las que te interesen: sus ofertas llegan en cuanto se publican.",
+    ),
+    # --- Free API keys, guided (3.91) ---
+    "Sources gratuites à brancher": (
+        "Free sources to plug in",
+        "Kostenlose Quellen zum Anschließen",
+        "Fuentes gratuitas para conectar",
+    ),
+    "Une clé gratuite par site, à ton nom : quelques minutes chacune, beaucoup plus d'offres.": (
+        "One free key per site, in your name: a few minutes each, many more offers.",
+        "Ein kostenloser Schlüssel pro Website, auf deinen Namen: ein paar Minuten pro Stück, viel mehr Angebote.",
+        "Una clave gratuita por sitio, a tu nombre: unos minutos cada una, muchas más ofertas.",
+    ),
+    "Brancher {x}": (
+        "Plug in {x}",
+        "{x} anschließen",
+        "Conectar {x}",
+    ),
+    "Ouvrir la page de la clé": (
+        "Open the key's page",
+        "Seite des Schlüssels öffnen",
+        "Abrir la página de la clave",
+    ),
+    "Clé {x} enregistrée. Test en cours…": (
+        "{x} key saved. Testing…",
+        "{x}-Schlüssel gespeichert. Wird getestet…",
+        "Clave {x} guardada. Probando…",
+    ),
+    "Identifiant client (client_id)": (
+        "Client ID (client_id)",
+        "Client-ID (client_id)",
+        "Identificador de cliente (client_id)",
+    ),
+    "Clé secrète (client_secret)": (
+        "Secret key (client_secret)",
+        "Geheimer Schlüssel (client_secret)",
+        "Clave secreta (client_secret)",
+    ),
+    "Identifiant (Application ID)": (
+        "ID (Application ID)",
+        "Kennung (Application ID)",
+        "Identificador (Application ID)",
+    ),
+    "Clé (Application Key)": (
+        "Key (Application Key)",
+        "Schlüssel (Application Key)",
+        "Clave (Application Key)",
+    ),
+    "Clé API": (
+        "API key",
+        "API-Schlüssel",
+        "Clave API",
+    ),
+    "E-mail de la demande": (
+        "Email used for the request",
+        "E-Mail der Anfrage",
+        "Correo de la solicitud",
+    ),
+    "Crée un compte sur francetravail.io, puis « Mes applications » → « Créer une application ».": (
+        "Create an account on francetravail.io, then « Mes applications » → « Créer une application ».",
+        "Erstelle ein Konto auf francetravail.io, dann « Mes applications » → « Créer une application ».",
+        "Crea una cuenta en francetravail.io y luego « Mes applications » → « Créer une application ».",
+    ),
+    "Abonne l'application à l'API « Offres d'emploi v2 ».": (
+        "Subscribe the application to the « Offres d'emploi v2 » API.",
+        "Abonniere für die Anwendung die API « Offres d'emploi v2 ».",
+        "Suscribe la aplicación a la API « Offres d'emploi v2 ».",
+    ),
+    "Copie ici son identifiant client et sa clé secrète.": (
+        "Copy its client ID and secret key here.",
+        "Kopiere hier ihre Client-ID und ihren geheimen Schlüssel.",
+        "Copia aquí su identificador de cliente y su clave secreta.",
+    ),
+    "Crée un compte gratuit sur developer.adzuna.com (« Register »).": (
+        "Create a free account on developer.adzuna.com (« Register »).",
+        "Erstelle ein kostenloses Konto auf developer.adzuna.com (« Register »).",
+        "Crea una cuenta gratuita en developer.adzuna.com (« Register »).",
+    ),
+    "Ouvre « Dashboard » → « API Access Details ».": (
+        "Open « Dashboard » → « API Access Details ».",
+        "Öffne « Dashboard » → « API Access Details ».",
+        "Abre « Dashboard » → « API Access Details ».",
+    ),
+    "Copie ici l'Application ID et l'Application Key.": (
+        "Copy the Application ID and the Application Key here.",
+        "Kopiere hier die Application ID und den Application Key.",
+        "Copia aquí el Application ID y la Application Key.",
+    ),
+    "Remplis le formulaire de la page Jooble API.": (
+        "Fill in the form on the Jooble API page.",
+        "Fülle das Formular auf der Seite Jooble API aus.",
+        "Rellena el formulario de la página Jooble API.",
+    ),
+    "La clé arrive par e-mail.": (
+        "The key arrives by email.",
+        "Der Schlüssel kommt per E-Mail.",
+        "La clave llega por correo.",
+    ),
+    "Colle-la ici.": (
+        "Paste it here.",
+        "Füge ihn hier ein.",
+        "Pégala aquí.",
+    ),
+    "Demande une clé sur developer.usajobs.gov avec ton e-mail.": (
+        "Request a key on developer.usajobs.gov with your email.",
+        "Beantrage einen Schlüssel auf developer.usajobs.gov mit deiner E-Mail.",
+        "Solicita una clave en developer.usajobs.gov con tu correo.",
+    ),
+    "Saisis ici cet e-mail et la clé.": (
+        "Enter that email and the key here.",
+        "Gib hier diese E-Mail und den Schlüssel ein.",
+        "Introduce aquí ese correo y la clave.",
     ),
 }
