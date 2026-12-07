@@ -987,19 +987,21 @@ _EXCLUS_DEFAUT = [
 ]
 
 
-def familles_visees(metiers, comps):
+def familles_visees(metiers, comps, rome=""):
     """Score per family: targeted titles (strong) + CV skills.
 
     The hand-written families first; when no title names one of them, the ROME's job
     for the titles ("rome:G1203", an animatrice's) is the family: without it, any trade
-    outside the 15 families had no core axis and no skill (rome_catalog).
+    outside the 15 families had no core axis and no skill (rome_catalog). `rome` is
+    the job the person chose on the welcome form, over the one the titles name.
     """
     score = {f: 0 for f in FAMILLES}
     txt = " " + " ".join(metiers).lower() + " "
     for f, (_lib, mots) in FAMILLES.items():
         score[f] += 3 * sum(1 for m in mots if m.lower() in txt)
     if not any(score.values()):
-        for i, code in enumerate(rome_catalog.metiers_de(metiers)[:2]):
+        codes = [rome] if rome else rome_catalog.metiers_de(metiers)[:2]
+        for i, code in enumerate(codes):
             score[rome_catalog.PREFIXE + code] = 4 - i
     for v in comps.values():
         if v.get("famille"):
@@ -1014,6 +1016,25 @@ def mots_famille(f):
     return list(FAMILLES.get(f, ("", []))[1])
 
 
+def metier_reconnu(metiers, rome=""):
+    """What the welcome form says of the target jobs: {code, libelle, famille}.
+
+    `famille` is the hand-written family the titles name (« Finance »), which keeps the
+    priority; `code` and `libelle` the ROME job, chosen or found. All empty: not
+    recognised, the person is asked to choose (a profile without a trade has no core
+    axis).
+    """
+    titres = [m.strip() for m in (metiers or "").split(",") if m.strip()]
+    ordre, score = familles_visees(titres, {})
+    main = next((f for f in ordre if f in FAMILLES and score[f] >= 3), "")
+    code = rome if rome_catalog.existe(rome) else next(iter(rome_catalog.metiers_de(titres)), "")
+    return {
+        "code": code,
+        "libelle": rome_catalog.libelle(code),
+        "famille": FAMILLES[main][0] if main else "",
+    }
+
+
 def nom_axe(f, genre="m"):
     """An axis's name in the profile: the family's key, or the ROME job's title."""
     if not f.startswith(rome_catalog.PREFIXE):
@@ -1021,14 +1042,14 @@ def nom_axe(f, genre="m"):
     return rome_catalog.nom(f[len(rome_catalog.PREFIXE) :], genre) or f
 
 
-def competences_rome(cv_txt, metiers, comps, coeur):
+def competences_rome(cv_txt, metiers, comps, coeur, rome=""):
     """The ROME job's skills, for the first target title: the CV's and the others.
 
     Those the CV names join its skills in the core family (no posting skill is ever
     added that the CV does not carry); the others only feed the ATS %. One a catalogue
     skill already covers (same synonym) is left out.
     """
-    codes = rome_catalog.metiers_de(metiers[:1])
+    codes = [rome] if rome else rome_catalog.metiers_de(metiers[:1])
     if not codes:
         return {}, {}
     connus = {s for v in comps.values() for s in v.get("synonymes", ())}
@@ -1133,9 +1154,10 @@ def construire(cv_txt, cv_nom, rep):
             resume_en = parcours
         elif langue_du_cv(parcours) == "fr":
             resume_fr = parcours
-    ordre, score = familles_visees(metiers, comps)
+    rome = rep.get("rome") or ""
+    ordre, score = familles_visees(metiers, comps, rome)
     coeur = ordre[0] if ordre else ""
-    rome_cv, rome_ats = competences_rome(cv_txt, metiers, comps, coeur)
+    rome_cv, rome_ats = competences_rome(cv_txt, metiers, comps, coeur, rome)
     comps = {**comps, **rome_cv}
     mots_cibles = sorted({m for t in metiers for m in mots_significatifs(t)})
 
@@ -1479,6 +1501,9 @@ def main(argv=None):
         help="CV as PDF: rebuild a .docx adapted to each offer (o), or send it as is (n)",
     )
     ap.add_argument("--parcours", help="the letters' background paragraph (else read in the CV)")
+    ap.add_argument(
+        "--rome", default="", help="the ROME job code chosen (else found from the titles)"
+    )
     a = ap.parse_args(argv)
 
     sortie = Path(a.profil)
@@ -1666,7 +1691,8 @@ def main(argv=None):
         lieu["lieux"] = list(dict.fromkeys(noms))
         if lieu["cle"] not in [s.get("cle") for s in sec if isinstance(s, dict)]:
             sec.append(lieu)
-    ordre, _ = familles_visees(metiers, comps)
+    rome = a.rome if rome_catalog.existe(a.rome) else ""
+    ordre, _ = familles_visees(metiers, comps, rome)
     finance = bool(ordre) and ordre[0] in ("finance", "rse", "conseil")
     # Asked only of a finance profile: the default companies are banks and asset managers.
     garder = (
@@ -1692,6 +1718,7 @@ def main(argv=None):
         "secondaires": sec,
         "monde": monde,
         "parcours": a.parcours or "",
+        "rome": rome,
     }
 
     print(_t("\n3. Ecriture"))

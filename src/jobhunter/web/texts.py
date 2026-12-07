@@ -82,6 +82,19 @@ TEXTES: dict[str, tuple[str, str, str]] = {
         "Dieser Ordner ist leer, aber ein anderes JobHunter hat schon dein Profil. Übernimm seine Daten (Profil, Lebensläufe, Angebote, Bewerbungen): Sie werden hierher kopiert, der alte Ordner bleibt unverändert.",
         "Esta carpeta está vacía, pero otro JobHunter ya tiene tu perfil. Recupera sus datos (perfil, CV, ofertas, candidaturas): se copian aquí, la carpeta antigua no cambia.",
     ),
+    "Métier reconnu :": ("Trade recognised:", "Erkannter Beruf:", "Oficio reconocido:"),
+    "Métier pas reconnu : choisis-le, sinon ton profil n'aura pas les compétences de ton métier.": (
+        "Trade not recognised: choose it, or your profile will lack your trade's skills.",
+        "Beruf nicht erkannt: wähle ihn, sonst fehlen deinem Profil die Kompetenzen deines Berufs.",
+        "Oficio no reconocido: elígelo, o tu perfil no tendrá las competencias de tu oficio.",
+    ),
+    "Changer": ("Change", "Ändern", "Cambiar"),
+    "Cherche ton métier…": ("Search your trade…", "Suche deinen Beruf…", "Busca tu oficio…"),
+    "Aucun métier trouvé.": (
+        "No trade found.",
+        "Kein Beruf gefunden.",
+        "Ningún oficio encontrado.",
+    ),
     "Suivre les ~90 entreprises de finance / ESG proposées": (
         "Follow the ~90 finance / ESG companies offered",
         "Den ~90 vorgeschlagenen Finanz-/ESG-Unternehmen folgen",

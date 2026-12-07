@@ -121,10 +121,15 @@ def metier_de(titre: str) -> str:
     containing it wins. Last, a title sharing the target's head noun
     (« Développeur Python » → a « Développeur informatique »).
     """
+    return next(iter(classement(titre)), "")
+
+
+def classement(titre: str) -> list[str]:
+    """The ROME codes close to a title, the best first (metier_de's order)."""
     t = _mots(titre)
     tete = _tete(titre)
     if not t:
-        return ""
+        return []
     meilleur: dict[str, tuple[int, int]] = {}
     for code, f, principal in _index():
         if f == t:
@@ -139,9 +144,38 @@ def metier_de(titre: str) -> str:
             continue
         fort, voix = meilleur.get(code, (0, 0))
         meilleur[code] = (max(fort, s), voix + 1)
-    if not meilleur:
-        return ""
-    return max(meilleur, key=lambda c: meilleur[c])
+    return sorted(meilleur, key=lambda c: meilleur[c], reverse=True)
+
+
+@functools.cache
+def _titres_metiers() -> list[tuple[str, int, list[str]]]:
+    """(code, 0 for the job's own label else 1, the title's words) for the search."""
+    return [
+        (m["code"], i and 1, _cle(a).split())
+        for m in donnees()["metiers"]
+        for i, a in enumerate([m["libelle"], *m["appellations"]])
+    ]
+
+
+def chercher(q: str, n: int = 8) -> list[tuple[str, str]]:
+    """Jobs for what the person types (« anim », « aide soign »): [(code, label)].
+
+    Each typed word starts a word of a title; the job's own label before its other
+    titles, then the shortest title.
+    """
+    k = _cle(q).split()
+    if not k or len("".join(k)) < 2:
+        return []
+    rang: dict[str, tuple[int, int]] = {}
+    for code, autre, mots in _titres_metiers():
+        if all(any(m.startswith(x) for m in mots) for x in k):
+            r = (autre, len(mots))
+            rang[code] = min(rang.get(code, r), r)
+    return [(c, libelle(c)) for c in sorted(rang, key=lambda c: rang[c])[:n]]
+
+
+def existe(code: str) -> bool:
+    return code in _par_code()
 
 
 def metiers_de(titres: list[str]) -> list[str]:
