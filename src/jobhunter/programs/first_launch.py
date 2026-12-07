@@ -1421,6 +1421,86 @@ def familles_tri_a_exclure(metiers):
 # ── 4. Programme ─────────────────────────────────────────────────────────────
 
 
+# Where the CV says the person wants to work: « Mobilité : Île-de-France, Lyon »,
+# « Zone de recherche : Gironde (33) », « Open to relocation: Switzerland ». The words
+# that open the line; what follows it (or the next line, after a lone « Mobilité : »)
+# is read as places.
+_RX_MOBILITE = re.compile(
+    r"\b(?:mobilit[ée]s?(?:\s+g[ée]ographiques?)?|zones?\s+(?:de\s+recherche|"
+    r"g[ée]ographiques?|de\s+mobilit[ée])|secteurs?\s+g[ée]ographiques?|"
+    r"lieux?\s+(?:de\s+travail\s+)?souhait[ée]s?|localisations?\s+souhait[ée]es?|"
+    r"(?:geographic(?:al)?\s+)?mobility|preferred\s+locations?|"
+    r"open\s+to\s+relocat\w*(?:\s+to)?|willing\s+to\s+relocate(?:\s+to)?)\b\s*[:\-–]?\s*",
+    re.IGNORECASE,
+)
+_RX_LIEUX_SEP = re.compile(r"\s*(?:[,;/|•·+]|\s(?:et|ou|and|or)\s|\s[-–]\s)\s*", re.IGNORECASE)
+# Words around a place that are not the place.
+_RX_LIEU_BRUIT = re.compile(
+    r"^(?:(?:en|à|a|sur|dans|vers|le|la|les|l'|toute\s+la|tout\s+le|r[ée]gion|"
+    r"d[ée]partement|ville\s+de|secteur\s+de|to|in|the)\s+)+|[.!]+$",
+    re.IGNORECASE,
+)
+_NATIONAL = (
+    "nationale",
+    "national",
+    "toute la france",
+    "france entiere",
+    "france",
+    "partout en france",
+)
+_MONDE = ("internationale", "international", "monde", "worldwide", "partout", "world")
+
+
+def zones_du_cv(txt):
+    """The places a CV names as where the person wants to work, else nothing.
+
+    {"lieux": [entries], "pays": [countries abroad, as named], "monde": bool,
+    "ligne": the CV's line}. « Mobilité nationale » is the whole country: no place.
+    A word that is no known place is left out, never guessed.
+    """
+    from jobhunter import search_settings as rs
+
+    lignes = [l.strip() for l in txt.splitlines() if l.strip()]
+    sortie = {"lieux": [], "pays": [], "monde": False, "ligne": ""}
+    vues = set()
+    for i, ligne in enumerate(lignes):
+        m = _RX_MOBILITE.search(ligne)
+        if not m:
+            continue
+        reste = ligne[m.end() :].strip()
+        if not reste and i + 1 < len(lignes):
+            reste = lignes[i + 1]
+        reste = re.sub(r"\([^)]*[a-zà-ÿ]{3}[^)]*\)", " ", reste)  # « (permis B) », not « (33) »
+        trouve = False
+        for morceau in _RX_LIEUX_SEP.split(reste):
+            nom = _RX_LIEU_BRUIT.sub("", morceau.strip()).strip()
+            simple = _sans_accent(nom).lower()
+            if not nom:
+                continue
+            if simple in _NATIONAL:
+                trouve = True
+                continue
+            if simple in _MONDE:
+                sortie["monde"] = trouve = True
+                continue
+            e = rs.lieu_exact(nom, communes=False)
+            if e is None and rs.code_pays(nom):
+                if nom not in sortie["pays"]:
+                    sortie["pays"].append(nom)
+                trouve = True
+                continue
+            e = e if e is not None else rs.lieu_exact(nom)
+            if e is not None:
+                trouve = True
+                if rs.cle_lieu(e) not in vues:
+                    vues.add(rs.cle_lieu(e))
+                    sortie["lieux"].append(e)
+        if trouve:
+            sortie["ligne"] = ligne if ligne[m.end() :].strip() else f"{ligne} {reste}"
+            break
+    return sortie
+
+
 def propositions(txt):
     """The answers main() proposes, read from the CV's text.
 
@@ -1457,6 +1537,8 @@ def propositions(txt):
         if ident.get("pays") not in ("", "fr") and ident.get("region")
         else [],
         "pays": ident.get("pays") or "",
+        # The places the CV names (« Mobilité : … »): ticked first in the form.
+        "mobilite": zones_du_cv(txt),
         "entreprises": bool(ordre) and ordre[0] in ("finance", "rse", "conseil"),
         # The letters' background paragraph, as construire() would draw it from the CV.
         "parcours": a_la_premiere_personne(

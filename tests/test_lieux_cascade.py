@@ -142,7 +142,8 @@ def test_arguments_du_formulaire():
 
 def test_lieux_proposes_depuis_le_cv():
     vide = onboarding.lieux_proposes({"pays": "fr"})
-    assert vide == {"prioritaires": [], "secondaires": []}  # never Île-de-France by default
+    # Never Île-de-France by default.
+    assert (vide["prioritaires"], vide["source"]) == ([], "")
     poitiers = onboarding.lieux_proposes({"pays": "fr", "ville": "Poitiers"})["prioritaires"]
     assert [(v["libelle"], v["genre"]) for v in poitiers] == [("Vienne (86)", "departement")]
     bordeaux = onboarding.lieux_proposes({"pays": "fr", "prioritaires": ["Mérignac"]})[
@@ -151,3 +152,88 @@ def test_lieux_proposes_depuis_le_cv():
     assert bordeaux[0]["entree"] == "bordeaux"
     columbus = onboarding.lieux_proposes({"pays": "us", "ville": "Columbus"})
     assert columbus["prioritaires"] == []
+
+
+# --- what the CV says: « Mobilité : … » ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("ligne", "lieux", "pays", "monde"),
+    [
+        (
+            "Mobilité : Île-de-France, Lyon et Bordeaux",
+            ["Île-de-France", "Lyon", "Bordeaux"],
+            [],
+            False,
+        ),
+        (
+            "Mobilité géographique : Gironde (33) / Landes",
+            ["Gironde (33)", "Landes (40)"],
+            [],
+            False,
+        ),
+        ("Zone de recherche : Nantes - Rennes", ["Nantes", "Rennes"], [], False),
+        ("Mobilité : Région Bretagne", ["Bretagne"], [], False),
+        ("Mobilité: Mérignac ou Pessac", ["Mérignac (33)", "Pessac (33)"], [], False),
+        ("MOBILITÉ\nToute la France, Suisse", [], ["Suisse"], False),
+        ("Open to relocation: Switzerland, Germany", [], ["Switzerland", "Germany"], False),
+        ("Mobilité : internationale", [], [], True),
+        ("Mobilité nationale (permis B)", [], [], False),
+    ],
+)
+def test_mobilite_lue_sur_le_cv(ligne, lieux, pays, monde):
+    z = fl.zones_du_cv(f"Ada Martin\n{ligne}\nExpérience")
+    assert [R.libelle_lieu(e) for e in z["lieux"]] == lieux
+    assert (z["pays"], z["monde"]) == (pays, monde)
+    assert z["ligne"].startswith(ligne.split("\n")[0])
+
+
+def test_sans_ligne_de_mobilite_rien_n_est_lu():
+    for texte in ("Permis B, véhiculé", "Mobilité professionnelle et agilité", "Lyon, le 3 mars"):
+        assert fl.zones_du_cv(f"Ada Martin\n{texte}") == {
+            "lieux": [],
+            "pays": [],
+            "monde": False,
+            "ligne": "",
+        }
+
+
+def test_la_mobilite_du_cv_passe_avant_la_ville():
+    mob = fl.zones_du_cv("Mobilité : Gironde, Suisse")
+    d = onboarding.lieux_proposes({"pays": "fr", "ville": "Poitiers", "mobilite": mob})
+    assert [(v["libelle"], v["region"], v["departement"]) for v in d["prioritaires"]] == [
+        ("Gironde (33)", "nouvelle-aquitaine", "33")
+    ]
+    assert (d["pays"], d["source"]) == (["Suisse"], "mobilite")
+    assert d["ligne"] == "Mobilité : Gironde, Suisse"
+
+
+def test_lieu_exact():
+    assert R.lieu_exact("Île-de-France") == "idf" and R.lieu_exact("Lyon") == "lyon"
+    assert R.lieu_exact("33") == R.lieu_exact("Gironde (33)") == R.lieu_departement("33", "Gironde")
+    assert R.lieu_exact("Mérignac (16)") == R.lieu_commune("Mérignac", "16")
+    assert R.lieu_exact("Saint-Denis") is None  # several, none dominant
+    assert R.lieu_exact("Suisse", communes=False) is None and R.code_pays("Suisse") == "ch"
+    assert R.code_pays("France") == ""
+
+
+def test_position_dans_l_arbre():
+    assert R.position_lieu("idf") == {"region": "idf", "departement": ""}
+    assert R.position_lieu("bordeaux") == {"region": "nouvelle-aquitaine", "departement": "33"}
+    assert R.position_lieu(R.lieu_commune("Brest", "29")) == {
+        "region": "bretagne",
+        "departement": "29",
+    }
+    assert R.position_lieu("montagne") == {"region": "", "departement": ""}
+    ids = {r["id"] for r in R.arbre_france()}
+    assert {"idf", "bretagne", "reunion"} <= ids
+
+
+def test_recherche_d_un_pays_ou_d_une_ville_a_l_etranger():
+    suisse = R.chercher_lieux("Suisse")
+    assert suisse[0][1] == "Suisse (pays)" and R.genre_lieu(suisse[0][0]) == "pays"
+    assert "Suisse (57)" in [lib for _e, lib in suisse]  # the commune of Moselle, after
+    assert R.chercher_lieux("Montréal")[0][1] == "Montréal (Canada)"
+    londres = R.vue_lieu(*R.chercher_lieux("London")[0])
+    assert (londres["pays_nom"], londres["region"]) == ("Royaume-Uni", "")
+    assert R.vue_lieu("bordeaux")["pays_nom"] == ""

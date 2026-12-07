@@ -41,7 +41,7 @@ function editeurPuces(liste, sale, placeholder = "Ajouter…") {
 }
 
 // Places: chips of {entree, libelle}, and a field that suggests places as you type.
-const GENRES_LIEU = { ville: "ville et alentours", region: "région", departement: "département", commune: "commune seule" };
+const GENRES_LIEU = { ville: "ville et alentours", region: "région", departement: "département", commune: "commune seule", pays: "pays" };
 function editeurLieux(liste, sale) {
   // A region holds its cities, a city does not hold its region: each choice says which.
   const genre = (x) => (GENRES_LIEU[x.genre] ? h("span", { class: "genre-lieu" }, GENRES_LIEU[x.genre]) : null);

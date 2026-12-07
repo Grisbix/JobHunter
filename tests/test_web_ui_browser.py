@@ -127,9 +127,23 @@ def test_la_fenetre_ouverte_revoit_les_mises_a_jour_toutes_les_6_heures(page, fe
 
 
 def test_choix_des_lieux_du_premier_lancement(fenetre):
-    """3.91: regions and departements browsed or searched; nothing ticked by default."""
+    """3.91: what the CV says comes ticked in one list, country to town; untick, add."""
     gironde = {"cle": "dep-33", "libelle": "Gironde (33)", "lieux": [], "departements": ["33"]}
     landes = {"cle": "dep-40", "libelle": "Landes (40)", "lieux": [], "departements": ["40"]}
+    pessac = {"cle": "commune-pessac-33", "libelle": "Pessac (33)", "lieux": ["pessac"]}
+    londres = {"cle": "london", "libelle": "London", "lieux": ["London"]}
+    na = "nouvelle-aquitaine"
+
+    def vue(e, genre, dep="", pays_nom=""):
+        return {
+            "entree": e,
+            "libelle": e["libelle"],
+            "genre": genre,
+            "region": na if dep else "",
+            "departement": dep,
+            "pays_nom": pays_nom,
+        }
+
     p = fenetre(
         bienvenue={"profil": False},
         lire_cv={
@@ -139,43 +153,56 @@ def test_choix_des_lieux_du_premier_lancement(fenetre):
             "pays": "France",
             "propositions": {"prenom": "Ada", "metiers": "Analyste", "genre": "f"},
             "lieux": {
-                "prioritaires": [
-                    {"entree": gironde, "libelle": "Gironde (33)", "genre": "departement"}
-                ],
+                "prioritaires": [vue(gironde, "departement", "33"), vue(pessac, "commune", "33")],
                 "secondaires": [],
+                "pays": ["Suisse"],
+                "monde": False,
+                "source": "mobilite",
+                "ligne": "Mobilité : Gironde, Pessac, Suisse",
+                "ville": "Bordeaux",
             },
             "france": [
                 {
-                    "entree": "nouvelle-aquitaine",
+                    "id": na,
+                    "entree": na,
                     "libelle": "Nouvelle-Aquitaine",
                     "outre_mer": False,
                     "departements": [
-                        {"entree": gironde, "libelle": "Gironde (33)"},
-                        {"entree": landes, "libelle": "Landes (40)"},
+                        {"id": "33", "entree": gironde, "libelle": "Gironde (33)"},
+                        {"id": "40", "entree": landes, "libelle": "Landes (40)"},
                     ],
                 },
                 {
+                    "id": "reunion",
                     "entree": "reunion",
                     "libelle": "La Réunion",
                     "outre_mer": True,
-                    "departements": [],
+                    "departements": [
+                        {"id": "974", "entree": {"cle": "dep-974"}, "libelle": "La Réunion (974)"}
+                    ],
                 },
             ],
         },
+        lieux=[vue(londres, "libre", pays_nom="Royaume-Uni")],
         creer_mon_profil={"ok": True},
     )
     p.get_by_text("Dépose ton CV ici").wait_for()
     p.evaluate("cvDepose('C:/cv.pdf')")
-    p.get_by_text("Où veux-tu travailler ?").wait_for()
-    p.get_by_text("Parcourir les régions et les départements").click()
-    p.get_by_role("button", name="2 départements").click()
-    assert p.get_by_role("checkbox", name="Gironde (33)").is_checked()  # from the CV
-    p.get_by_role("checkbox", name="Gironde (33)").uncheck()
-    p.get_by_role("checkbox", name="Landes (40)").check()
-    p.get_by_role("checkbox", name="La Réunion").check()
+    p.get_by_text("Coché d'après ton CV").wait_for()
+    # Ticked from the CV, its region opened to show them.
+    case = lambda nom: p.get_by_role("checkbox", name=nom, exact=True)  # noqa: E731
+    assert case("Gironde (33)").is_checked() and case("Suisse").is_checked()
+    assert case("Pessac (33) commune seule").is_checked()
+    assert not case("Nouvelle-Aquitaine").is_checked()
+    case("Gironde (33)").uncheck()
+    case("Landes (40)").check()
+    case("Suisse").uncheck()
+    p.get_by_placeholder("Ajouter un lieu").fill("london")
+    p.get_by_role("button", name="London").click()
+    assert case("London").is_checked()
     p.get_by_role("button", name="Créer mon profil").click()
     p.wait_for_function("window.__appels.some((a) => a[0] === 'creer_mon_profil')")
     ((cv, rep),) = appels(p, "creer_mon_profil")
     assert cv == "C:/cv.pdf"
-    assert rep["zones"] == {"prioritaires": [landes, "reunion"], "secondaires": []}
-    assert "secteurs" not in rep and "villes" not in rep
+    assert rep["zones"] == {"prioritaires": [pessac, landes, londres], "secondaires": []}
+    assert (rep["etranger"], rep["pays_etrangers"]) == (True, "Royaume-Uni")

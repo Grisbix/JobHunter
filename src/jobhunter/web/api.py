@@ -1664,10 +1664,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
         """Places matching what is typed: the catalogue, then the text as a free place."""
         from jobhunter import search_settings as rs
 
-        return [
-            {"entree": e, "libelle": lib, "genre": rs.genre_lieu(e)}
-            for e, lib in rs.chercher_lieux(str(texte or ""))
-        ]
+        return [rs.vue_lieu(e, lib) for e, lib in rs.chercher_lieux(str(texte or ""))]
 
     def enregistrer_recherche(self, d: dict[str, Any]) -> dict[str, Any]:
         """Saves the search (profile + sources_config keywords); new places re-zone the queue."""

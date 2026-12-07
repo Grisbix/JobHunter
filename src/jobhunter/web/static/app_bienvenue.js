@@ -71,65 +71,140 @@ function cvDepose(chemin) {
   else ecranCv("Ce n'est pas un CV PDF ou Word : dépose-en un autre.");
 }
 
-// Where to work (3.91): the same place picker as Profil → Recherche (any region,
-// department, commune, or city of the world), and in France the regions to browse,
-// each with its departments. Nothing chosen = the whole country.
+// Where to work (3.91): one list, from the largest to the smallest place: the country,
+// its regions, their departments, then towns. What the CV says (« Mobilité : … », else
+// its town) comes ticked; the user unticks what is wrong and adds what is missing with
+// the search field. Nothing ticked under the country = the whole country.
 function choixLieux(l) {
-  const prio = [...(l.lieux?.prioritaires || [])];
-  const sec = [...(l.lieux?.secondaires || [])];
-  const cle = (e) => JSON.stringify(e).toLowerCase();
-  const choisi = (e) => prio.some((x) => cle(x.entree) === cle(e));
-  const boitePrio = h("div", {});
-  const boiteSec = h("div", {});
-  const cases = [];  // [input, entry]: ticked again when a chip is removed
-  const resume = h("p", { class: "sous" });
-  const majCases = () => {
-    for (const [c, e] of cases) c.checked = choisi(e);
-    resume.hidden = !!(prio.length || sec.length);
-    resume.textContent = resume.hidden ? "" : `Rien de choisi pour l'instant : toutes les offres de ${l.pays} comptent pareil.`;
-  };
-  const dessiner = () => {
-    boitePrio.replaceChildren(editeurLieux(prio, majCases));
-    boiteSec.replaceChildren(editeurLieux(sec, majCases));
-    majCases();
-  };
-  const basculer = (x, oui) => {
-    const i = prio.findIndex((y) => cle(y.entree) === cle(x.entree));
-    if (oui && i < 0) prio.push(x);
-    if (!oui && i >= 0) prio.splice(i, 1);
+  const L = l.lieux || {};
+  const cle = (x) => JSON.stringify(x.entree ?? x.libelle).toLowerCase();
+  const prio = [...(L.prioritaires || [])];
+  const connus = [...prio];  // every place shown once stays, ticked or not
+  const paysVus = (L.pays || []).map((p) => ({ libelle: p, entree: null, genre: "pays" }));
+  const paysCoches = new Set(paysVus.map(cle));
+  let monde = !!L.monde;
+  const ouvertes = new Set();
+  const coche = (v) => prio.some((y) => cle(y) === cle(v));
+  const etranger = (v) => v.genre === "pays" || (v.pays_nom && !v.region);
+  const basculer = (v, oui) => {
+    if (etranger(v) && v.genre === "pays") {
+      if (oui) paysCoches.add(cle(v)); else paysCoches.delete(cle(v));
+    } else {
+      const i = prio.findIndex((y) => cle(y) === cle(v));
+      if (oui && i < 0) prio.push(v);
+      if (!oui && i >= 0) prio.splice(i, 1);
+    }
     dessiner();
   };
-  const caseDe = (x, lib) => {
-    const c = h("input", { type: "checkbox", onchange: (ev) => basculer(x, ev.target.checked) });
-    cases.push([c, x.entree]);
-    return h("label", { class: "case-colonne" }, c, lib);
+  const connaitre = (v) => {
+    const liste = v.genre === "pays" ? paysVus : connus;
+    if (!liste.some((y) => cle(y) === cle(v))) liste.push(v);
+    if (v.region) ouvertes.add(v.region);
+    if (v.departement) ouvertes.add(v.departement);
+    basculer(v, true);
   };
+  const ligne = (v, lib, { inclus = false, sous = null } = {}) => h("label", { class: "case-colonne" },
+    h("input", {
+      type: "checkbox", checked: inclus || (v.genre === "pays" ? paysCoches.has(cle(v)) : coche(v)),
+      disabled: inclus, onchange: (ev) => basculer(v, ev.target.checked),
+    }), lib, sous ? h("span", { class: "genre-lieu" }, sous) : null);
+  const bascule = (id, n, ouverte) => h("button", {
+    class: "lien", "aria-expanded": String(ouverte),
+    onclick: () => {
+      if (ouverte) { ouvertes.delete(id); ouvertes.add(`ferme:${id}`); } else { ouvertes.add(id); ouvertes.delete(`ferme:${id}`); }
+      dessiner();
+    },
+  }, ouverte ? "Replier" : `${n} départements`);
+
+  // Search: any region, department, town or country; the choice is ticked in its place.
+  const suggestions = h("div", { class: "suggestions" });
+  let minuteur;
+  const champ = h("input", {
+    placeholder: "Ajouter un lieu : région, département, ville, pays…",
+    oninput: (e) => {
+      clearTimeout(minuteur);
+      const q = e.target.value;
+      minuteur = setTimeout(async () => {
+        const r = q.trim().length < 2 ? [] : (await appel("lieux", q)) || [];
+        suggestions.replaceChildren(...r.map((s) => h("button", {
+          onclick: () => { connaitre(s); champ.value = ""; suggestions.replaceChildren(); champ.focus(); },
+        }, s.libelle, GENRES_LIEU[s.genre] ? h("span", { class: "genre-lieu" }, GENRES_LIEU[s.genre]) : null)));
+      }, 200);
+    },
+    onkeydown: (e) => {
+      if (e.key === "Enter") { e.preventDefault(); suggestions.querySelector("button")?.click(); }
+      if (e.key === "Escape") suggestions.replaceChildren();
+    },
+  });
+
+  const arbre = h("div", { class: "arbre-lieux" });
+  const resume = h("p", { class: "sous" });
   const region = (r) => {
-    const deps = h("div", { class: "secteurs deps", hidden: true },
-      r.departements.map((d) => caseDe({ entree: d.entree, libelle: d.libelle, genre: "departement" }, d.libelle)));
-    const ouvrir = r.departements.length > 1 ? h("button", {
-      class: "lien", "aria-expanded": "false",
-      onclick: (ev) => { deps.hidden = !deps.hidden; ev.target.setAttribute("aria-expanded", String(!deps.hidden)); },
-    }, `${r.departements.length} départements`) : null;
+    const vr = { entree: r.entree, libelle: r.libelle, genre: "region", region: r.id, departement: "" };
+    const choisie = coche(vr);
+    const dedans = connus.filter((v) => v.region === r.id && v.genre !== "region");
+    // Opened by what is chosen in it, or by hand; closed by hand wins.
+    const ouverte = ouvertes.has(r.id) || (dedans.some(coche) && !ouvertes.has(`ferme:${r.id}`));
+    const deps = r.departements.map((d) => {
+      const vd = { entree: d.entree, libelle: d.libelle, genre: "departement", region: r.id, departement: d.id };
+      const villes = connus.filter((v) => v.departement === d.id && v.genre !== "departement");
+      return h("div", { class: "dep-lieu" }, ligne(vd, d.libelle, { inclus: choisie }),
+        villes.length ? h("div", { class: "villes-lieu" },
+          villes.map((v) => ligne(v, v.libelle, { inclus: choisie || coche(vd), sous: GENRES_LIEU[v.genre] }))) : null);
+    });
+    const plusieurs = r.departements.length > 1;
     return h("div", { class: "region-lieu" },
-      h("div", { class: "ligne-region" }, caseDe({ entree: r.entree, libelle: r.libelle, genre: "region" }, r.libelle), ouvrir), deps);
+      h("div", { class: "ligne-region" }, ligne(vr, r.libelle), plusieurs ? bascule(r.id, r.departements.length, ouverte) : null),
+      ouverte && plusieurs ? h("div", { class: "deps-lieu" }, deps) : null);
   };
-  const metropole = (l.france || []).filter((r) => !r.outre_mer);
-  const outreMer = (l.france || []).filter((r) => r.outre_mer);
-  const arbre = metropole.length ? h("details", { class: "arbre-lieux" },
-    h("summary", {}, "Parcourir les régions et les départements"),
-    h("div", { class: "secteurs regions" }, metropole.map(region)),
-    outreMer.length ? sousTitre("Outre-mer", "12px 0 4px") : null,
-    outreMer.length ? h("div", { class: "secteurs regions" }, outreMer.map(region)) : null) : null;
+  const dessiner = () => {
+    const france = l.france || [];
+    const metropole = france.filter((r) => !r.outre_mer);
+    const outreMer = france.filter((r) => r.outre_mer);
+    const ici = france.length
+      ? connus.filter((v) => !v.region && !etranger(v))  // « Montagne », a place typed
+      : connus.filter((v) => !etranger(v));
+    const ailleurs = [...paysVus, ...connus.filter((v) => etranger(v))];
+    const rien = !prio.some((v) => !etranger(v));
+    resume.textContent = rien ? `Rien de coché : toutes les offres de ${l.pays} comptent pareil.` : "";
+    resume.hidden = !rien;
+    arbre.replaceChildren(...[
+      h("div", { class: "pays-lieu" }, l.pays),
+      metropole.length ? h("div", { class: "regions" }, metropole.map(region)) : null,
+      outreMer.length ? sousTitre("Outre-mer", "12px 0 4px") : null,
+      outreMer.length ? h("div", { class: "regions" }, outreMer.map(region)) : null,
+      ici.length ? h("div", { class: "regions autres-lieux" }, ici.map((v) => ligne(v, v.libelle, { sous: GENRES_LIEU[v.genre] }))) : null,
+      resume,
+      h("div", { class: "pays-lieu" }, `Hors de ${l.pays}`),
+      h("div", { class: "regions autres-lieux" },
+        ailleurs.map((v) => ligne(v, v.libelle, { sous: v.genre === "pays" ? null : GENRES_LIEU[v.genre] })),
+        h("label", { class: "case-colonne" },
+          h("input", { type: "checkbox", checked: monde, onchange: (e) => { monde = e.target.checked; dessiner(); } }),
+          "Partout dans le monde")),
+    ].filter(Boolean));  // replaceChildren(null) would write « null »
+  };
   dessiner();
+  const lu = L.source === "mobilite" && L.ligne ? `Coché d'après ton CV : « ${L.ligne} ».`
+    : L.source === "ville" && L.ville ? `Coché d'après ta ville : ${L.ville}.` : "";
   return {
     elements: [
       sousTitre("Où veux-tu travailler ?"),
-      h("p", { class: "sous" }, "Une région, un département, une ville : tape son nom ou parcours la liste. Rien de choisi = tout le pays."),
-      boitePrio, arbre, resume,
-      sousTitre("Aussi possible, après (facultatif)"), boiteSec,
+      lu ? h("p", { class: "sous" }, lu) : null,
+      h("p", { class: "sous" }, "Décoche ce qui ne va pas, ajoute ce qui manque."),
+      h("div", { class: "lieux-boite" }, h("div", { class: "puces-edit lieux" }, champ), suggestions),
+      arbre,
     ],
-    zones: () => ({ prioritaires: prio.map((x) => x.entree), secondaires: sec.map((x) => x.entree) }),
+    zones: () => ({
+      prioritaires: prio.map((v) => v.entree),
+      secondaires: (L.secondaires || []).map((v) => v.entree),
+    }),
+    etranger: () => {
+      const noms = [
+        ...paysVus.filter((v) => paysCoches.has(cle(v))).map((v) => v.libelle),
+        ...prio.filter((v) => etranger(v) && v.pays_nom).map((v) => v.pays_nom),
+      ];
+      return { etranger: monde || noms.length > 0, pays_etrangers: monde ? "monde" : [...new Set(noms)].join(", ") };
+    },
   };
 }
 
@@ -145,12 +220,6 @@ async function formulaireProfil(cv) {
   const lieux = choixLieux(l);
   const coche = (cle, lib) => h("label", { class: "case-colonne" },
     h("input", { type: "checkbox", checked: !!rep[cle], onchange: (e) => { rep[cle] = e.target.checked; } }), lib);
-  const pays = h("label", { class: "champ-form", hidden: true }, h("span", {}, "Pays ou régions"),
-    h("input", { placeholder: "ex. : Suisse, Belgique, Europe, monde", oninput: (e) => { rep.pays_etrangers = e.target.value; } }));
-  const ou = h("div", { class: "ou" });
-  const dessinerOu = () => ou.replaceChildren(segment([[false, `Seulement en ${l.pays}`], [true, "Aussi à l'étranger"]], rep.etranger,
-    (v) => { rep.etranger = v; pays.hidden = !v; dessinerOu(); }));
-  dessinerOu();
   const genre = h("div", {});
   const dessinerGenre = () => genre.replaceChildren(segment([["m", "« diplômé »"], ["f", "« diplômée »"]], rep.genre,
     (v) => { rep.genre = v; dessinerGenre(); }));
@@ -172,7 +241,7 @@ async function formulaireProfil(cv) {
       boutons.querySelectorAll("button").forEach((b) => { b.disabled = true; });
       const attente = h("p", { class: "sous" }, "Création du profil…");
       boutons.after(attente);
-      const r = await appel("creer_mon_profil", cv, { ...rep, zones: lieux.zones() });
+      const r = await appel("creer_mon_profil", cv, { ...rep, ...lieux.etranger(), zones: lieux.zones() });
       if (!r || r.ok === false) {
         attente.remove();
         boutons.querySelectorAll("button").forEach((b) => { b.disabled = false; });
@@ -192,7 +261,6 @@ async function formulaireProfil(cv) {
       h("div", { class: "champ-form" }, h("span", {}, "Accords"), genre)),
     h("p", { class: "sous" }, "Métiers séparés par des virgules ; années d'expérience stages compris ; les accords sont ceux de tes lettres."),
     ...lieux.elements,
-    sousTitre(`Hors de ${l.pays}`), ou, pays,
     coche("entreprises", "Suivre les ~90 entreprises de finance / ESG proposées"),
     sousTitre("Ton CV et tes lettres"), ...word,
     h("p", { class: "sous" }, "Le paragraphe de parcours de tes lettres"), parcours,

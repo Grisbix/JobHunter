@@ -164,7 +164,7 @@ def test_chercher_lieux_catalogue_ville_et_monde():
     assert R.chercher_lieux("courbevoie")[0][0] == "idf"
     # Any other place of the world: the typed text, as a declared sector.
     assert R.chercher_lieux("london") == [
-        ({"cle": "london", "libelle": "London", "lieux": ["London"]}, "London (ville ou pays)")
+        ({"cle": "london", "libelle": "London", "lieux": ["London"]}, "London (Royaume-Uni)")
     ]
     assert R.chercher_lieux("p") == []
 

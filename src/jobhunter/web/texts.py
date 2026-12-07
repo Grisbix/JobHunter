@@ -41,35 +41,44 @@ TEXTES: dict[str, tuple[str, str, str]] = {
     "Métiers visés": ("Target jobs", "Angestrebte Berufe", "Puestos buscados"),
     "Années d'expérience": ("Years of experience", "Berufsjahre", "Años de experiencia"),
     "Accords": ("Grammar (French)", "Grammatik (Französisch)", "Concordancia (francés)"),
-    "Pays ou régions": ("Countries or regions", "Länder oder Regionen", "Países o regiones"),
     # The place picker (3.91)
     "Où veux-tu travailler ?": (
         "Where do you want to work?",
         "Wo willst du arbeiten?",
         "¿Dónde quieres trabajar?",
     ),
-    "Une région, un département, une ville : tape son nom ou parcours la liste. Rien de choisi = tout le pays.": (
-        "A region, a department, a city: type its name or browse the list. Nothing chosen = the whole country.",
-        "Eine Region, ein Département, eine Stadt: tippe den Namen oder blättere in der Liste. Nichts gewählt = das ganze Land.",
-        "Una región, un departamento, una ciudad: escribe su nombre o recorre la lista. Nada elegido = todo el país.",
+    "Ajouter un lieu : région, département, ville, pays…": (
+        "Add a place: region, department, city, country…",
+        "Ort hinzufügen: Region, Département, Stadt, Land…",
+        "Añadir un lugar: región, departamento, ciudad, país…",
     ),
-    "Aussi possible, après (facultatif)": (
-        "Also possible, after (optional)",
-        "Auch möglich, danach (optional)",
-        "También posible, después (opcional)",
+    "Coché d'après ton CV : « {p} ».": (
+        "Ticked from your CV: “{p}”.",
+        "Nach deinem Lebenslauf angekreuzt: „{p}“.",
+        "Marcado según tu CV: «{p}».",
     ),
-    "Parcourir les régions et les départements": (
-        "Browse the regions and departments",
-        "Regionen und Départements durchsuchen",
-        "Recorrer las regiones y los departamentos",
+    "Coché d'après ta ville : {p}.": (
+        "Ticked from your town: {p}.",
+        "Nach deinem Wohnort angekreuzt: {p}.",
+        "Marcado según tu ciudad: {p}.",
+    ),
+    "Décoche ce qui ne va pas, ajoute ce qui manque.": (
+        "Untick what is wrong, add what is missing.",
+        "Entferne, was nicht passt, füge hinzu, was fehlt.",
+        "Desmarca lo que no sirve, añade lo que falta.",
+    ),
+    "Rien de coché : toutes les offres de {p} comptent pareil.": (
+        "Nothing ticked: every offer in {p} counts the same.",
+        "Nichts angekreuzt: jedes Angebot in {p} zählt gleich.",
+        "Nada marcado: todas las ofertas de {p} cuentan igual.",
+    ),
+    "Partout dans le monde": (
+        "Anywhere in the world",
+        "Überall auf der Welt",
+        "En cualquier parte del mundo",
     ),
     "Outre-mer": ("Overseas", "Übersee", "Ultramar"),
     "{n} départements": ("{n} departments", "{n} Départements", "{n} departamentos"),
-    "Rien de choisi pour l'instant : toutes les offres de {p} comptent pareil.": (
-        "Nothing chosen yet: every offer in {p} counts the same.",
-        "Noch nichts gewählt: jedes Angebot in {p} zählt gleich.",
-        "Nada elegido aún: todas las ofertas de {p} cuentan igual.",
-    ),
     "Hors de {p}": ("Outside {p}", "Außerhalb von {p}", "Fuera de {p}"),
     "Ton CV et tes lettres": (
         "Your CV and letters",
@@ -81,8 +90,6 @@ TEXTES: dict[str, tuple[str, str, str]] = {
         "Meinen Lebenslauf an jedes Angebot anpassen",
         "Adaptar mi CV a cada oferta",
     ),
-    "Aussi à l'étranger": ("Abroad too", "Auch im Ausland", "También en el extranjero"),
-    "Seulement en {p}": ("Only in {p}", "Nur in {p}", "Solo en {p}"),
     "Le paragraphe de parcours de tes lettres": (
         "The background paragraph of your letters",
         "Der Werdegang-Absatz deiner Anschreiben",
@@ -898,6 +905,7 @@ TEXTES: dict[str, tuple[str, str, str]] = {
     "Zones secondaires": ("Secondary areas", "Nachrangige Zonen", "Zonas secundarias"),
     "ville et alentours": ("city and surroundings", "Stadt und Umland", "ciudad y alrededores"),
     "région": ("region", "Region", "región"),
+    "pays": ("country", "Land", "país"),
     "département": ("department", "Département", "departamento"),
     "commune seule": ("this town only", "nur diese Gemeinde", "solo este municipio"),
     "Ville, région, pays…": (

@@ -84,7 +84,8 @@ def genre_lieu(entree: Any) -> str:
     """What kind of zone an entry is.
 
     "region", "ville" (a city and its towns, from the catalogue), "departement",
-    "commune" (one French commune, from INSEE) or "libre" (typed by the user).
+    "commune" (one French commune, from INSEE), "pays" (a country abroad, typed) or
+    "libre" (any other place typed by the user).
     """
     from jobhunter.scoring.zones import CATALOGUE, genre_secteur
 
@@ -96,6 +97,8 @@ def genre_lieu(entree: Any) -> str:
             return "departement"
         if cle.startswith(COMMUNE):
             return "commune"
+        if code_pays(str(entree.get("libelle") or "")):
+            return "pays"
     return "libre"  # a place typed by the user, or a sector declared in the profile
 
 
@@ -185,8 +188,9 @@ def lieu_commune(nom: str, dep: str) -> dict[str, Any]:
 def arbre_france() -> list[dict[str, Any]]:
     """The regions, each with its departments, for the place picker.
 
-    [{"entree", "libelle", "outre_mer", "departements": [{"entree", "libelle"}]}]:
-    mainland regions in alphabetical order, then the overseas ones.
+    [{"id", "entree", "libelle", "outre_mer", "departements": [{"id", "entree", "libelle"}]}]:
+    mainland regions in alphabetical order, then the overseas ones. The ids are those of
+    position_lieu(): the page puts each chosen place under its department.
     """
     from jobhunter.scoring import zones
 
@@ -194,12 +198,15 @@ def arbre_france() -> list[dict[str, Any]]:
     deps: dict[str, list[dict[str, Any]]] = {}
     for code, nom, region in geo["departements"]:
         e = lieu_departement(code, nom)
-        deps.setdefault(region, []).append({"entree": e, "libelle": e["libelle"]})
+        deps.setdefault(region, []).append(
+            {"id": code.lower(), "entree": e, "libelle": e["libelle"]}
+        )
     sortie = []
     for code, nom in geo["regions"]:
         cle = REGION_CATALOGUE.get(code)
         sortie.append(
             {
+                "id": _id_region(code, nom),
                 "entree": cle
                 or {"cle": f"region-{code}", "libelle": nom, "lieux": _variantes(nom)},
                 "libelle": nom,
@@ -221,6 +228,139 @@ def lieu_libre(nom: str) -> dict[str, Any]:
     if nom.islower():
         nom = nom.title()  # "londres" -> "Londres": the name as the app shows it
     return {"cle": _norme(nom).replace(" ", "-"), "libelle": nom, "lieux": [nom]}
+
+
+def code_pays(nom: str) -> str:
+    """The ISO code of a country abroad named `nom` (« Suisse », « Belgium »), else ""."""
+    from jobhunter.sources import countries
+
+    iso = countries.code(nom) if nom.strip() else ""
+    return "" if iso == "fr" else iso
+
+
+def _region_de_departement() -> dict[str, str]:
+    """Department code (lowered) → identity of its region in arbre_france()."""
+    from jobhunter.scoring import zones
+
+    geo = zones.geo_fr()
+    regions = {code: _id_region(code, nom) for code, nom in geo["regions"]}
+    return {c.lower(): regions.get(r, "") for c, _n, r in geo["departements"]}
+
+
+def _id_region(code: str, nom: str) -> str:
+    cle = REGION_CATALOGUE.get(code)
+    return cle or f"region-{code}"
+
+
+def position_lieu(entree: Any) -> dict[str, str]:
+    """Where an entry sits in the place picker's tree: {"region", "departement"}.
+
+    A region is its own region; a department, a commune or a catalogue city sits in its
+    department. "" where the tree has no place for it: a sector over several regions
+    (« Montagne »), a place abroad.
+    """
+    from jobhunter.scoring.zones import CATALOGUE, OUTRE_MER
+
+    regions = _region_de_departement()
+    if isinstance(entree, str) and entree in CATALOGUE:
+        if entree in REGION_CATALOGUE.values():
+            return {"region": entree, "departement": ""}
+        deps = [d for d in CATALOGUE[entree].get("departements", ()) if d in regions]
+        if entree in OUTRE_MER or len(deps) != 1:
+            return {"region": "", "departement": ""}
+        return {"region": regions[deps[0]], "departement": deps[0]}
+    if isinstance(entree, dict):
+        cle = str(entree.get("cle") or "")
+        dep = ""
+        if cle.startswith(DEPARTEMENT):
+            dep = cle[len(DEPARTEMENT) :]
+        elif cle.startswith(COMMUNE):
+            dep = cle.rsplit("-", 1)[-1]
+        if dep in regions:
+            return {"region": regions[dep], "departement": dep}
+    return {"region": "", "departement": ""}
+
+
+def vue_lieu(entree: Any, libelle: str | None = None) -> dict[str, Any]:
+    """An entry as the page shows it: its label, its kind, its place in the tree.
+
+    "pays_nom": the country of a place abroad (« London » → Royaume-Uni), which the
+    first start adds to the countries searched; "" at home or when unknown.
+    """
+    from jobhunter.scoring import zones
+
+    genre = genre_lieu(entree)
+    pays = ""
+    if genre in ("pays", "libre") and isinstance(entree, dict):
+        nom = str(entree.get("libelle") or "")
+        pays = nom if genre == "pays" else zones.pays_lieu(nom)
+        if pays in ("?", zones._ISO_PAYS.get(zones.PAYS_MAISON, "France")) or (
+            genre == "libre" and zones.PAYS_MAISON == "fr" and pays == "France"
+        ):
+            pays = ""
+    return {
+        "entree": entree,
+        "libelle": libelle or libelle_lieu(entree),
+        "genre": genre,
+        **position_lieu(entree),
+        "pays_nom": pays,
+    }
+
+
+# A place with its department number: « Mérignac (33) », « 33 ».
+_RX_NUMERO = re.compile(r"(.*?)\s*\(?\b(\d[\dab]|97\d)\)?", re.IGNORECASE)
+
+
+def lieu_exact(nom: str, communes: bool = True) -> Any:
+    """The entry a name designates for sure, else None: what a CV's « Mobilité » reads.
+
+    A catalogue sector (« Île-de-France », « Lyon »), a French region, a department by
+    name or number (« Gironde », « 33 »), a commune whose name is unique or dominant
+    (« Mérignac »), unless `communes` is False: « Suisse » is a country before it is a
+    commune of Moselle. A country abroad is not an entry here: code_pays().
+    """
+    from jobhunter.scoring import zones
+
+    brut = " ".join(str(nom or "").split())
+    # « Mérignac (33) », « Gironde (33) »: the number says which one.
+    m = _RX_NUMERO.fullmatch(brut)
+    if m and _RX_DEPARTEMENT.fullmatch(m.group(2)):
+        brut, dit = m.group(1).strip(), m.group(2).lower()
+    else:
+        dit = ""
+    q = _norme(brut)
+    if not q and dit:
+        q = dit
+    if len(q) < 2:
+        return None
+    for cle, s in zones.CATALOGUE.items():
+        if q in (_norme(cle), _norme(s["libelle"])):
+            return cle
+    geo = zones.geo_fr()
+    for code, nom_region in geo["regions"]:
+        if q == _norme(nom_region):
+            return REGION_CATALOGUE.get(code) or {
+                "cle": f"region-{code}",
+                "libelle": nom_region,
+                "lieux": _variantes(nom_region),
+            }
+    for code, nom_dep, _r in geo["departements"]:
+        if q in (code.lower(), _norme(nom_dep)) and dit in ("", code.lower()):
+            return lieu_departement(code, nom_dep)
+    dep = dit or zones.departement_de_commune(brut)
+    if communes and dep:
+        for n, vrai_nom, d, _pop in _communes_normees(id(zones._GEO)):
+            if n == q and d.lower() == dep:
+                return lieu_commune(vrai_nom, d)
+    return None
+
+
+def _ville_etrangere(nom: str) -> str:
+    """The country of `nom` when it is a known city abroad (« Montréal » → Canada), else ""."""
+    from jobhunter.scoring import zones
+
+    pays = zones.pays_lieu(nom)
+    return "" if pays in ("?", "France", zones._ISO_PAYS.get(zones.PAYS_MAISON, "")) else pays
 
 
 COMMUNES_MAX = 5  # communes offered for one search, the most populated first
@@ -320,7 +460,15 @@ def chercher_lieux(texte: str, limite: int = 12) -> list[tuple[Any, str]]:
     # The typed text as a place of its own, unless the catalogue already names it
     # (« réunion » is La Réunion), or it is a number (« 33 » is a department, never a
     # city of the world).
-    if not (exact or par_nom or q.isdigit()):
+    if code_pays(texte):
+        # A country abroad first: « Suisse » before Suisse (57), a commune of Moselle.
+        libre = lieu_libre(texte)
+        sortie = [(libre, f"{libre['libelle']} (pays)"), *sortie[: limite - 2]]
+    elif pays := _ville_etrangere(texte):
+        # « Montréal » is a commune of Aude, and first the city of Canada.
+        libre = lieu_libre(texte)
+        sortie = [(libre, f"{libre['libelle']} ({pays})"), *sortie[: limite - 2]]
+    elif not (exact or par_nom or q.isdigit()):
         libre = lieu_libre(texte)
         sortie.append((libre, f"{libre['libelle']} (ville ou pays)"))
     return sortie
