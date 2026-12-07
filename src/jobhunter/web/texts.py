@@ -1851,16 +1851,6 @@ TEXTES: dict[str, tuple[str, str, str]] = {
         "im Hintergrund · {a} von {b}",
         "en segundo plano · {a} de {b}",
     ),
-    "Masquer ce qu'écrit le programme": (
-        "Hide what the program writes",
-        "Ausgabe des Programms ausblenden",
-        "Ocultar lo que escribe el programa",
-    ),
-    "Voir ce qu'écrit le programme ({n} dernières lignes)": (
-        "Show what the program writes (last {n} lines)",
-        "Ausgabe des Programms anzeigen (letzte {n} Zeilen)",
-        "Ver lo que escribe el programa (últimas {n} líneas)",
-    ),
     "Masquer l'historique": ("Hide the history", "Verlauf ausblenden", "Ocultar el historial"),
     "Voir l'historique ({n} messages)": (
         "Show the history ({n} messages)",
@@ -2937,5 +2927,191 @@ TEXTES: dict[str, tuple[str, str, str]] = {
         "Enter that email and the key here.",
         "Gib hier diese E-Mail und den Schlüssel ein.",
         "Introduce aquí ese correo y la clave.",
+    ),
+    # --- Activity panel in words (web.activity, 3.91) ---
+    "Déplier le suivi": (
+        "Unfold the progress",
+        "Fortschritt aufklappen",
+        "Desplegar el seguimiento",
+    ),
+    "Masquer le détail": (
+        "Hide the details",
+        "Details ausblenden",
+        "Ocultar el detalle",
+    ),
+    "Voir ce que ça vérifie": (
+        "See what it checks",
+        "Sehen, was geprüft wird",
+        "Ver qué comprueba",
+    ),
+    "Réduire": (
+        "Fold",
+        "Einklappen",
+        "Reducir",
+    ),
+    "Site en cours : {x}": (
+        "Site being read: {x}",
+        "Aktuelle Website: {x}",
+        "Sitio en curso: {x}",
+    ),
+    "{x} : échec, nouvel essai plus tard": (
+        "{x}: failed, will try again later",
+        "{x}: fehlgeschlagen, später neuer Versuch",
+        "{x}: fallo, nuevo intento más tarde",
+    ),
+    "Le programme travaille ; tu peux continuer à utiliser JobHunter.": (
+        "The program is working; you can keep using JobHunter.",
+        "Das Programm arbeitet; du kannst JobHunter weiter benutzen.",
+        "El programa está trabajando; puedes seguir usando JobHunter.",
+    ),
+    "Recherche des nouvelles offres : {x}": (
+        "Looking for new offers: {x}",
+        "Suche nach neuen Angeboten: {x}",
+        "Búsqueda de ofertas nuevas: {x}",
+    ),
+    "Cherche les nouvelles offres sur chaque site, lit leur description, les trie selon ton profil, retire celles qui sont fermées, puis prépare CV et lettres.": (
+        "Looks for new offers on each site, reads their description, sorts them by your profile, removes the closed ones, then prepares CVs and letters.",
+        "Sucht neue Angebote auf jeder Website, liest ihre Beschreibung, sortiert sie nach deinem Profil, entfernt die geschlossenen und erstellt dann Lebensläufe und Anschreiben.",
+        "Busca ofertas nuevas en cada sitio, lee su descripción, las ordena según tu perfil, quita las cerradas y prepara CV y cartas.",
+    ),
+    "Interroge chaque site d'offres et les entreprises suivies, puis ajoute à ta liste les offres nouvelles.": (
+        "Asks each job site and the followed companies, then adds the new offers to your list.",
+        "Fragt jede Jobbörse und die verfolgten Unternehmen ab und fügt die neuen Angebote deiner Liste hinzu.",
+        "Consulta cada sitio de empleo y las empresas seguidas, y añade las ofertas nuevas a tu lista.",
+    ),
+    "Ouvre chaque offre de ta liste pour voir si elle est encore en ligne. Celles qui sont fermées sont retirées, jamais celles où tu as postulé.": (
+        "Opens each offer of your list to see whether it is still online. Closed ones are removed, never those you applied to.",
+        "Öffnet jedes Angebot deiner Liste, um zu sehen, ob es noch online ist. Geschlossene werden entfernt, nie die, auf die du dich beworben hast.",
+        "Abre cada oferta de tu lista para ver si sigue en línea. Las cerradas se quitan, nunca aquellas a las que postulaste.",
+    ),
+    "Regarde les pages carrières des entreprises déjà vues pour y trouver des offres nouvelles.": (
+        "Looks at the careers pages of companies already seen to find new offers there.",
+        "Durchsucht die Karriereseiten bereits gesehener Unternehmen nach neuen Angeboten.",
+        "Mira las páginas de empleo de las empresas ya vistas para encontrar ofertas nuevas.",
+    ),
+    "Cherche dans un annuaire public les pages carrières Workday d'autres entreprises.": (
+        "Searches a public directory for other companies' Workday careers pages.",
+        "Sucht in einem öffentlichen Verzeichnis Workday-Karriereseiten anderer Unternehmen.",
+        "Busca en un directorio público las páginas de empleo Workday de otras empresas.",
+    ),
+    "Prépare un CV et une lettre pour les 30 offres les mieux notées.": (
+        "Prepares a CV and a letter for the 30 best-rated offers.",
+        "Erstellt Lebenslauf und Anschreiben für die 30 am besten bewerteten Angebote.",
+        "Prepara un CV y una carta para las 30 ofertas mejor valoradas.",
+    ),
+    "Prépare le CV et la lettre de cette offre.": (
+        "Prepares the CV and the letter for this offer.",
+        "Erstellt Lebenslauf und Anschreiben für dieses Angebot.",
+        "Prepara el CV y la carta de esta oferta.",
+    ),
+    "Refait les CV déjà préparés avec le modèle actuel.": (
+        "Remakes the CVs already prepared with the current template.",
+        "Erstellt die vorhandenen Lebensläufe mit der aktuellen Vorlage neu.",
+        "Rehace los CV ya preparados con la plantilla actual.",
+    ),
+    "Refait les lettres déjà préparées avec les textes actuels.": (
+        "Remakes the letters already prepared with the current texts.",
+        "Erstellt die vorhandenen Anschreiben mit den aktuellen Texten neu.",
+        "Rehace las cartas ya preparadas con los textos actuales.",
+    ),
+    "Range chaque offre selon tes lieux de recherche.": (
+        "Sorts each offer by your search places.",
+        "Ordnet jedes Angebot deinen Suchorten zu.",
+        "Ordena cada oferta según tus lugares de búsqueda.",
+    ),
+    "Recalcule la note de chaque offre selon ton profil.": (
+        "Recomputes each offer's score from your profile.",
+        "Berechnet die Bewertung jedes Angebots nach deinem Profil neu.",
+        "Recalcula la nota de cada oferta según tu perfil.",
+    ),
+    "Range chaque offre dans un domaine de ton profil.": (
+        "Puts each offer in one of your profile's fields.",
+        "Ordnet jedes Angebot einem Bereich deines Profils zu.",
+        "Coloca cada oferta en un ámbito de tu perfil.",
+    ),
+    "Télécharge la nouvelle version, vérifie sa signature, puis l'installe.": (
+        "Downloads the new version, checks its signature, then installs it.",
+        "Lädt die neue Version herunter, prüft ihre Signatur und installiert sie.",
+        "Descarga la nueva versión, comprueba su firma y la instala.",
+    ),
+    "Lit la page de l'offre (titre, entreprise, description) et l'ajoute à ta liste.": (
+        "Reads the offer's page (title, company, description) and adds it to your list.",
+        "Liest die Seite des Angebots (Titel, Unternehmen, Beschreibung) und fügt es deiner Liste hinzu.",
+        "Lee la página de la oferta (título, empresa, descripción) y la añade a tu lista.",
+    ),
+    "Lit la description complète de l'offre sur son site.": (
+        "Reads the offer's full description on its site.",
+        "Liest die vollständige Beschreibung des Angebots auf seiner Website.",
+        "Lee la descripción completa de la oferta en su sitio.",
+    ),
+    "Écrit les brouillons de relance des candidatures restées sans réponse. Rien n'est envoyé.": (
+        "Writes follow-up drafts for the applications still unanswered. Nothing is sent.",
+        "Schreibt Nachfass-Entwürfe für unbeantwortete Bewerbungen. Nichts wird gesendet.",
+        "Escribe borradores de seguimiento para las candidaturas sin respuesta. No se envía nada.",
+    ),
+    "Écrit le brouillon de relance de cette candidature. Rien n'est envoyé.": (
+        "Writes the follow-up draft for this application. Nothing is sent.",
+        "Schreibt den Nachfass-Entwurf für diese Bewerbung. Nichts wird gesendet.",
+        "Escribe el borrador de seguimiento de esta candidatura. No se envía nada.",
+    ),
+    "Recherche des nouvelles offres": (
+        "Looking for new offers",
+        "Suche nach neuen Angeboten",
+        "Búsqueda de ofertas nuevas",
+    ),
+    "Détail des offres V.I.E": (
+        "V.I.E offers' details",
+        "Details der V.I.E-Angebote",
+        "Detalle de las ofertas V.I.E",
+    ),
+    "Lecture des descriptions LinkedIn": (
+        "Reading LinkedIn descriptions",
+        "LinkedIn-Beschreibungen lesen",
+        "Lectura de las descripciones de LinkedIn",
+    ),
+    "Lecture des descriptions Workday": (
+        "Reading Workday descriptions",
+        "Workday-Beschreibungen lesen",
+        "Lectura de las descripciones de Workday",
+    ),
+    "Lecture des descriptions sur les sites carrières": (
+        "Reading descriptions on careers sites",
+        "Beschreibungen auf Karriereseiten lesen",
+        "Lectura de las descripciones en los sitios de empleo",
+    ),
+    "Tri selon ton expérience et ton métier": (
+        "Sorting by your experience and your trade",
+        "Sortieren nach deiner Erfahrung und deinem Beruf",
+        "Clasificación según tu experiencia y tu oficio",
+    ),
+    "Repérage des offres republiées": (
+        "Spotting reposted offers",
+        "Erneut veröffentlichte Angebote erkennen",
+        "Detección de ofertas republicadas",
+    ),
+    "Copie des annonces où tu as postulé": (
+        "Copying the postings you applied to",
+        "Kopie der Anzeigen, auf die du dich beworben hast",
+        "Copia de los anuncios a los que postulaste",
+    ),
+    "Vérification des offres encore ouvertes": (
+        "Checking which offers are still open",
+        "Prüfen, welche Angebote noch offen sind",
+        "Comprobación de las ofertas aún abiertas",
+    ),
+    "Recherche des offres sur le site de l'employeur": (
+        "Finding offers on the employer's site",
+        "Angebote auf der Website des Arbeitgebers suchen",
+        "Búsqueda de las ofertas en el sitio del empleador",
+    ),
+    "Préparation des CV et lettres": (
+        "Preparing CVs and letters",
+        "Lebensläufe und Anschreiben erstellen",
+        "Preparación de CV y cartas",
+    ),
+    "Relecture des CV et lettres": (
+        "Proofreading CVs and letters",
+        "Lebensläufe und Anschreiben prüfen",
+        "Revisión de CV y cartas",
     ),
 }
