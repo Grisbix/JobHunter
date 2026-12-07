@@ -137,6 +137,7 @@ Added by the audit of 2026-11-03: 23 programs were missing from this page.
 | `check_repetitions.py` | Repetitions in the generated letters. |
 | `first_launch.py` | Creates the profile from the CV (`jobhunter profile <cv>`). |
 | `skills_catalog.py` | Generic skills library, all professions, searched by `first_launch`. |
+| `rome_catalog.py` | France Travail's ROME 4.0 (1,900+ jobs): the job a target title names, its titles and skills, when no hand-written family of `skills_catalog` matches. Asset built by `tools/build_catalogue_rome.py`. |
 | `check_profile.py` | How the profile treats offer titles, without network. |
 | `profiles_cli.py` | `jobhunter profiles`: list, switch, create profiles from a terminal. |
 | `migrate.py` | Moves a 2.x data folder (French names) to the 3.x layout. |

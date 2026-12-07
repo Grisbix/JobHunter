@@ -37,6 +37,7 @@ HERE = _racine.scripts()
 RACINE = HERE.parent
 
 
+from jobhunter.programs import rome_catalog  # noqa: E402
 from jobhunter.programs.skills_catalog import FAMILLES, catalogue  # noqa: E402
 
 A_COMPLETER = "A COMPLETER"
@@ -987,15 +988,60 @@ _EXCLUS_DEFAUT = [
 
 
 def familles_visees(metiers, comps):
-    """Score per family: targeted titles (strong) + CV skills."""
+    """Score per family: targeted titles (strong) + CV skills.
+
+    The hand-written families first; when no title names one of them, the ROME's job
+    for the titles ("rome:G1203", an animatrice's) is the family: without it, any trade
+    outside the 15 families had no core axis and no skill (rome_catalog).
+    """
     score = {f: 0 for f in FAMILLES}
     txt = " " + " ".join(metiers).lower() + " "
     for f, (_lib, mots) in FAMILLES.items():
         score[f] += 3 * sum(1 for m in mots if m.lower() in txt)
+    if not any(score.values()):
+        for i, code in enumerate(rome_catalog.metiers_de(metiers)[:2]):
+            score[rome_catalog.PREFIXE + code] = 4 - i
     for v in comps.values():
         if v.get("famille"):
-            score[v["famille"]] += 1
+            score[v["famille"]] = score.get(v["famille"], 0) + 1
     return sorted((f for f in score if score[f] > 0), key=lambda f: -score[f]), score
+
+
+def mots_famille(f):
+    """A family's usual posting-title words: hand-written, or the ROME job's titles."""
+    if f.startswith(rome_catalog.PREFIXE):
+        return rome_catalog.mots_titre(f[len(rome_catalog.PREFIXE) :])
+    return list(FAMILLES.get(f, ("", []))[1])
+
+
+def nom_axe(f, genre="m"):
+    """An axis's name in the profile: the family's key, or the ROME job's title."""
+    if not f.startswith(rome_catalog.PREFIXE):
+        return f
+    return rome_catalog.nom(f[len(rome_catalog.PREFIXE) :], genre) or f
+
+
+def competences_rome(cv_txt, metiers, comps, coeur):
+    """The ROME job's skills, for the first target title: the CV's and the others.
+
+    Those the CV names join its skills in the core family (no posting skill is ever
+    added that the CV does not carry); the others only feed the ATS %. One a catalogue
+    skill already covers (same synonym) is left out.
+    """
+    codes = rome_catalog.metiers_de(metiers[:1])
+    if not codes:
+        return {}, {}
+    connus = {s for v in comps.values() for s in v.get("synonymes", ())}
+    du_cv, autres = {}, {}
+    trouvees = rome_catalog.competences_du_cv(cv_txt, codes[0])
+    for lab, v in rome_catalog.competences(codes[0]).items():
+        if lab in comps or connus & set(v["synonymes"]):
+            continue
+        if lab in trouvees:
+            du_cv[lab] = {**v, "famille": coeur or v["famille"]}
+        else:
+            autres[lab] = {"synonymes": v["synonymes"]}
+    return du_cv, autres
 
 
 def niveau(annees):
@@ -1089,6 +1135,8 @@ def construire(cv_txt, cv_nom, rep):
             resume_fr = parcours
     ordre, score = familles_visees(metiers, comps)
     coeur = ordre[0] if ordre else ""
+    rome_cv, rome_ats = competences_rome(cv_txt, metiers, comps, coeur)
+    comps = {**comps, **rome_cv}
     mots_cibles = sorted({m for t in metiers for m in mots_significatifs(t)})
 
     # Profile skills = the CV's. The letter quotes skills
@@ -1133,7 +1181,7 @@ def construire(cv_txt, cv_nom, rep):
         if i == 0:
             # The job's usual titles too: "Software Engineer" is a developer's posting,
             # it fell in "Autre" with "developer" alone.
-            mots_t = list(dict.fromkeys(mots_t + list(FAMILLES.get(coeur, ("", []))[1])))
+            mots_t = list(dict.fromkeys(mots_t + mots_famille(coeur)))
         domaines.append(
             {
                 "cle": slug(t)[:40],
@@ -1194,12 +1242,15 @@ def construire(cv_txt, cv_nom, rep):
             lab: {"synonymes": v["synonymes"]}
             for lab, v in catalogue().items()
             if v.get("famille") in set(ordre[:2]) and lab not in comps
-        },
+        }
+        | rome_ats,
         "competences_de_base": top,
         "termes": {},
         "scoring": {
-            "axes": axes,
-            "axe_coeur": coeur if coeur in axes else (next(iter(axes), "")),
+            # A ROME family is named after its job (« animatrice jeunesse »): the
+            # profile page shows the axes by name.
+            "axes": {nom_axe(f, rep["genre"]): v for f, v in axes.items()},
+            "axe_coeur": nom_axe(coeur if coeur in axes else next(iter(axes), ""), rep["genre"]),
             "axe_complement": "",
             "cible_score": 3.0,
             "saturation_axe": 3,
@@ -1225,7 +1276,7 @@ def construire(cv_txt, cv_nom, rep):
         # a Lyon engineer's 375, unasked (2026-10-28).
         "monde": rep.get("monde", False),
         "filtre_titre": {
-            "metier": filtre_metier(mots_cibles, FAMILLES.get(coeur, ("", []))[1]),
+            "metier": filtre_metier(mots_cibles, mots_famille(coeur)),
             "exclus": exclus,
             "exclus_sauf_complement": [],
             "complement": [],

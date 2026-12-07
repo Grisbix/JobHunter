@@ -294,4 +294,12 @@ conventions) and [`docs/`](docs/README.md) (programs, pitfalls learned the hard 
 `python -m pytest -q` runs the whole suite offline. Comments and docs are in English;
 function names and profile keys stay in French, so existing profiles keep working.
 
+## Open data used
+
+- **ROME 4.0** (France Travail): the jobs, their titles and skills the first launch
+  recognises in any CV — `src/jobhunter/assets/rome_fr.json.gz`, built by
+  `tools/build_catalogue_rome.py`. [Licence Ouverte / Open Licence 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
+- **Code officiel géographique** (INSEE, through geo.api.gouv.fr): French communes,
+  departments and regions — `lieux_fr.txt.gz`, built by `tools/lieux_fr.py`. Same licence.
+
 <div align="center"><sub>MIT licence · built for a real job search, shared so it can serve yours</sub></div>
