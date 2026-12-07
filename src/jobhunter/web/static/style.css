@@ -1075,6 +1075,14 @@ body.sans-profil .fenetre { grid-template-columns: minmax(0, 1fr); grid-template
 .depot-cv.survol { background: rgba(var(--c1-rgb), .18); border-color: var(--c2); }
 .secteurs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 16px; padding: 12px 16px; border-radius: var(--r-carte); background: var(--surface); }
 .secteurs .case-colonne { font-size: var(--t-m); }
+.arbre-lieux { margin-top: 8px; }
+.arbre-lieux > summary { cursor: pointer; font-weight: 600; color: var(--gris); padding: 4px 0; }
+.secteurs.regions { display: block; columns: 2 260px; column-gap: 16px; margin-top: 8px; }
+.region-lieu { break-inside: avoid; padding: 2px 0; }
+.ligne-region { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ligne-region .lien { font-size: var(--t-s); white-space: nowrap; }
+.secteurs.deps { grid-template-columns: 1fr; padding: 4px 0 8px 24px; background: none; }
+.secteurs.deps[hidden] { display: none; }
 .reprises { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .reprise { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .reprise .coupe { min-width: 0; overflow-wrap: anywhere; }

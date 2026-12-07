@@ -41,15 +41,36 @@ TEXTES: dict[str, tuple[str, str, str]] = {
     "Métiers visés": ("Target jobs", "Angestrebte Berufe", "Puestos buscados"),
     "Années d'expérience": ("Years of experience", "Berufsjahre", "Años de experiencia"),
     "Accords": ("Grammar (French)", "Grammatik (Französisch)", "Concordancia (francés)"),
-    "Autres villes": ("Other cities", "Weitere Städte", "Otras ciudades"),
-    "Où chercher": ("Where to search", "Wo suchen", "Dónde buscar"),
     "Pays ou régions": ("Countries or regions", "Länder oder Regionen", "Países o regiones"),
-    "Secteurs prioritaires": ("Priority areas", "Vorrangige Gebiete", "Zonas prioritarias"),
-    "Secteurs secondaires (facultatif)": (
-        "Secondary areas (optional)",
-        "Nachrangige Gebiete (optional)",
-        "Zonas secundarias (opcional)",
+    # The place picker (3.91)
+    "Où veux-tu travailler ?": (
+        "Where do you want to work?",
+        "Wo willst du arbeiten?",
+        "¿Dónde quieres trabajar?",
     ),
+    "Une région, un département, une ville : tape son nom ou parcours la liste. Rien de choisi = tout le pays.": (
+        "A region, a department, a city: type its name or browse the list. Nothing chosen = the whole country.",
+        "Eine Region, ein Département, eine Stadt: tippe den Namen oder blättere in der Liste. Nichts gewählt = das ganze Land.",
+        "Una región, un departamento, una ciudad: escribe su nombre o recorre la lista. Nada elegido = todo el país.",
+    ),
+    "Aussi possible, après (facultatif)": (
+        "Also possible, after (optional)",
+        "Auch möglich, danach (optional)",
+        "También posible, después (opcional)",
+    ),
+    "Parcourir les régions et les départements": (
+        "Browse the regions and departments",
+        "Regionen und Départements durchsuchen",
+        "Recorrer las regiones y los departamentos",
+    ),
+    "Outre-mer": ("Overseas", "Übersee", "Ultramar"),
+    "{n} départements": ("{n} departments", "{n} Départements", "{n} departamentos"),
+    "Rien de choisi pour l'instant : toutes les offres de {p} comptent pareil.": (
+        "Nothing chosen yet: every offer in {p} counts the same.",
+        "Noch nichts gewählt: jedes Angebot in {p} zählt gleich.",
+        "Nada elegido aún: todas las ofertas de {p} cuentan igual.",
+    ),
+    "Hors de {p}": ("Outside {p}", "Außerhalb von {p}", "Fuera de {p}"),
     "Ton CV et tes lettres": (
         "Your CV and letters",
         "Dein Lebenslauf und deine Anschreiben",
@@ -877,6 +898,8 @@ TEXTES: dict[str, tuple[str, str, str]] = {
     "Zones secondaires": ("Secondary areas", "Nachrangige Zonen", "Zonas secundarias"),
     "ville et alentours": ("city and surroundings", "Stadt und Umland", "ciudad y alrededores"),
     "région": ("region", "Region", "región"),
+    "département": ("department", "Département", "departamento"),
+    "commune seule": ("this town only", "nur diese Gemeinde", "solo este municipio"),
     "Ville, région, pays…": (
         "Town, region, country…",
         "Ort, Region, Land…",

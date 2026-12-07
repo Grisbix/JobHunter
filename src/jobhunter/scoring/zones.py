@@ -1456,6 +1456,75 @@ def lieu_francais(lieu: str | None) -> bool | None:
     return False
 
 
+# FRANCE AS A TREE (3.91): regions, departments, communes (INSEE, tools/lieux_fr.py).
+# The place picker of the profile offers any of them, so a target is no longer limited
+# to the sectors this catalogue was written for; a department chosen as a target also
+# takes the offers that name only one of its communes (« Mérignac, France »).
+GEO_FR = "geo_fr.json.gz"
+# A commune name shared by several departments gives the department only when the
+# largest one is this many times bigger than the others together: « Bordeaux » is
+# Gironde, « Saint-Denis » (93 / 974) stays unknown.
+DOMINANTE = 10
+
+
+def _charger_geo() -> dict[str, list[list[Any]]]:
+    import gzip
+    import json as _json
+    from pathlib import Path
+
+    f = Path(__file__).resolve().parents[1] / "assets" / GEO_FR
+    try:
+        g = _json.loads(gzip.decompress(f.read_bytes()).decode("utf-8"))
+    except (OSError, EOFError, ValueError):  # a damaged installation: no tree, no crash
+        return {"regions": [], "departements": [], "communes": []}
+    return {k: list(g.get(k) or []) for k in ("regions", "departements", "communes")}
+
+
+def _dep_des_communes() -> dict[str, str]:
+    """{commune key: department}, for the names that say their department."""
+    par_nom: dict[str, dict[str, int]] = {}
+    for nom, dep, pop in _ici._GEO["communes"]:
+        deps = par_nom.setdefault(_cle_lieu(nom), {})
+        deps[dep] = deps.get(dep, 0) + int(pop or 0)
+    sortie = {}
+    for cle, deps in par_nom.items():
+        if len(cle) < 3:
+            continue
+        (premier, pop), *autres = sorted(deps.items(), key=lambda x: -x[1])
+        if not autres or pop >= DOMINANTE * max(1, sum(p for _d, p in autres)):
+            sortie[cle] = premier.lower()
+    return sortie
+
+
+_PARESSEUX["_GEO"] = _charger_geo
+_PARESSEUX["_DEP_DES_COMMUNES"] = _dep_des_communes
+
+
+def geo_fr() -> dict[str, list[list[Any]]]:
+    """France as INSEE writes it: regions, departements and communes.
+
+    {"regions": [[code, nom]], "departements": [[code, nom, region]],
+    "communes": [[nom, departement, population]]}.
+    """
+    return dict(_ici._GEO)
+
+
+def departement_de_commune(lieu: str | None) -> str | None:
+    """The department of the French commune a segment of `lieu` names, when it is sure.
+
+    Segments as lieu_francais reads them. A department or region name is not a commune
+    (« Gironde » has its own reading, `_departement`).
+    """
+    table = _ici._DEP_DES_COMMUNES
+    for seg in str(lieu or "").split(","):
+        brut = _RX_CLE_HORS.sub(" ", seg.lower())
+        for morceau in (brut, *re.split(r"\s[-–]\s|/", brut)):
+            dep = table.get(_cle_lieu(morceau))
+            if dep:
+                return str(dep)
+    return None
+
+
 def zone_france(lieu: str | None) -> str:
     """Zone of a place seen from France: prioritaire / secondaire / ailleurs / international / inconnu.
 
@@ -1545,6 +1614,10 @@ def zone_france(lieu: str | None) -> str:
     # Department: only 75 and 92 were known, as tokens. "Bobigny - 93",
     # "Melun - 77" or "Bron - 69" fell into "the rest of France".
     d = _departement(t)
+    # « Mérignac, France » for a profile that targets the Gironde: the commune says it.
+    # Only when a target is a department: the tree is not read otherwise.
+    if d is None and (_ici._DEP_PRIORITAIRE or _ici._DEP_SUD_EST):
+        d = departement_de_commune(lieu)
     if d in _ici._DEP_PRIORITAIRE:
         return PRIORITAIRE
     if d in _ici._DEP_SUD_EST:

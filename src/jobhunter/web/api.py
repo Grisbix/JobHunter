@@ -822,15 +822,9 @@ def _entrees(v: Any) -> list[str]:
 
 def _lieu(e: Any) -> Any:
     """A zone entry the page sent back: a catalogue key, or a declared sector; else None."""
-    if isinstance(e, str) and e.strip():
-        return e.strip().lower()
-    if isinstance(e, Mapping) and str(e.get("cle") or "").strip():
-        return {
-            "cle": str(e["cle"]).strip(),
-            "libelle": str(e.get("libelle") or e["cle"]).strip(),
-            "lieux": _textes(e.get("lieux")) or [str(e.get("libelle") or e["cle"]).strip()],
-        }
-    return None
+    from jobhunter import search_settings as rs
+
+    return rs.entree_lieu(e)
 
 
 _GARDEES = "Ces offres ont une candidature : elles restent dans la file avec leur annonce."

@@ -124,3 +124,58 @@ def test_la_fenetre_ouverte_revoit_les_mises_a_jour_toutes_les_6_heures(page, fe
     p.wait_for_function("window.__appels.filter((a) => a[0] === 'annonce_maj').length === 2")
     p.clock.run_for(6 * 3600 * 1000)
     p.wait_for_function("window.__appels.filter((a) => a[0] === 'annonce_maj').length === 3")
+
+
+def test_choix_des_lieux_du_premier_lancement(fenetre):
+    """3.91: regions and departements browsed or searched; nothing ticked by default."""
+    gironde = {"cle": "dep-33", "libelle": "Gironde (33)", "lieux": [], "departements": ["33"]}
+    landes = {"cle": "dep-40", "libelle": "Landes (40)", "lieux": [], "departements": ["40"]}
+    p = fenetre(
+        bienvenue={"profil": False},
+        lire_cv={
+            "ok": True,
+            "cv": "C:/cv.pdf",
+            "nom": "cv.pdf",
+            "pays": "France",
+            "propositions": {"prenom": "Ada", "metiers": "Analyste", "genre": "f"},
+            "lieux": {
+                "prioritaires": [
+                    {"entree": gironde, "libelle": "Gironde (33)", "genre": "departement"}
+                ],
+                "secondaires": [],
+            },
+            "france": [
+                {
+                    "entree": "nouvelle-aquitaine",
+                    "libelle": "Nouvelle-Aquitaine",
+                    "outre_mer": False,
+                    "departements": [
+                        {"entree": gironde, "libelle": "Gironde (33)"},
+                        {"entree": landes, "libelle": "Landes (40)"},
+                    ],
+                },
+                {
+                    "entree": "reunion",
+                    "libelle": "La Réunion",
+                    "outre_mer": True,
+                    "departements": [],
+                },
+            ],
+        },
+        creer_mon_profil={"ok": True},
+    )
+    p.get_by_text("Dépose ton CV ici").wait_for()
+    p.evaluate("cvDepose('C:/cv.pdf')")
+    p.get_by_text("Où veux-tu travailler ?").wait_for()
+    p.get_by_text("Parcourir les régions et les départements").click()
+    p.get_by_role("button", name="2 départements").click()
+    assert p.get_by_role("checkbox", name="Gironde (33)").is_checked()  # from the CV
+    p.get_by_role("checkbox", name="Gironde (33)").uncheck()
+    p.get_by_role("checkbox", name="Landes (40)").check()
+    p.get_by_role("checkbox", name="La Réunion").check()
+    p.get_by_role("button", name="Créer mon profil").click()
+    p.wait_for_function("window.__appels.some((a) => a[0] === 'creer_mon_profil')")
+    ((cv, rep),) = appels(p, "creer_mon_profil")
+    assert cv == "C:/cv.pdf"
+    assert rep["zones"] == {"prioritaires": [landes, "reunion"], "secondaires": []}
+    assert "secteurs" not in rep and "villes" not in rep

@@ -156,8 +156,11 @@ def test_secteur_declare_a_la_main_lu_et_garde(profil):
 
 def test_chercher_lieux_catalogue_ville_et_monde():
     assert R.chercher_lieux("bordeaux")[0] == ("bordeaux", "Bordeaux")
-    # A town of a sector gives the sector, without a duplicate free place.
-    assert R.chercher_lieux("Mérignac") == [("bordeaux", "Bordeaux (comprend Merignac)")]
+    # A town of a sector gives the sector first, then the commune alone, without a
+    # duplicate free place.
+    merignac = R.chercher_lieux("Mérignac")
+    assert merignac[0] == ("bordeaux", "Bordeaux (comprend Mérignac)")
+    assert [lib for _e, lib in merignac[1:]] == ["Mérignac (33)", "Mérignac (16)", "Mérignac (17)"]
     assert R.chercher_lieux("courbevoie")[0][0] == "idf"
     # Any other place of the world: the typed text, as a declared sector.
     assert R.chercher_lieux("london") == [

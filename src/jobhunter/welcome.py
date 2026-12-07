@@ -11,6 +11,7 @@ web window (and a tour of three more windows after it): two looks, two toolkits,
 the only reason customtkinter and tkinterdnd2 were still dependencies.
 """
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -87,15 +88,27 @@ def arguments_profil(cv: str, rep: dict[str, Any]) -> list[str]:
         args += [f"--{champ}", str(rep.get(champ) or "").strip()]
     args += ["--annees", str(int(rep.get("annees") or 0))]
     args += ["--genre", "f" if rep.get("genre") == "f" else "m"]
-    # The sectors ticked, then the cities typed.
-    villes = [v.strip() for v in str(rep.get("villes") or "").split(",") if v.strip()]
-    prio = [*(rep.get("prioritaires") or []), *villes]
-    if prio:
-        args += ["--prioritaires", ",".join(dict.fromkeys(prio))]
+    zones = rep.get("zones")
+    if isinstance(zones, dict):
+        # The place picker (3.91): the entries themselves, regions to communes. Empty
+        # lists = the whole country.
+        args += [
+            "--zones-json",
+            json.dumps(
+                {k: list(zones.get(k) or []) for k in ("prioritaires", "secondaires")},
+                ensure_ascii=False,
+            ),
+        ]
+    else:
+        # The sectors ticked, then the cities typed (before 3.91).
+        villes = [v.strip() for v in str(rep.get("villes") or "").split(",") if v.strip()]
+        prio = [*(rep.get("prioritaires") or []), *villes]
+        if prio:
+            args += ["--prioritaires", ",".join(dict.fromkeys(prio))]
+        args += ["--secondaires", ",".join(rep.get("secondaires") or [])]
     args += ["--etranger", "o" if rep.get("etranger") else "n"]
     if rep.get("etranger") and str(rep.get("pays_etrangers") or "").strip():
         args += ["--pays-etrangers", str(rep["pays_etrangers"]).strip()]
-    args += ["--secondaires", ",".join(rep.get("secondaires") or [])]
     args += ["--entreprises", "o" if rep.get("entreprises") else "n"]
     args += ["--word", "o" if rep.get("word") else "n"]
     if str(rep.get("parcours") or "").strip():

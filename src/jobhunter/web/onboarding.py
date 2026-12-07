@@ -29,6 +29,34 @@ from typing import Any
 FORMATS_CV = ("CV (*.pdf;*.docx)",)
 
 
+def lieux_proposes(prop: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """The places the form starts with, from the CV, as the place picker shows them.
+
+    The catalogue sector of the CV's city (« Mérignac » → Bordeaux), else, in France,
+    the department of its commune (« Poitiers » → Vienne (86)); abroad, the city and its
+    region. Nothing found: no place, which means the whole country (never one region
+    chosen for the user, as Île-de-France was until 3.91).
+    """
+    from jobhunter import search_settings as rs
+    from jobhunter.programs import first_launch
+    from jobhunter.scoring import zones
+
+    pays = str(prop.get("pays") or "")
+
+    def vue(e: Any) -> dict[str, Any]:
+        return {"entree": e, "libelle": rs.libelle_lieu(e), "genre": rs.genre_lieu(e)}
+
+    prio = [first_launch.secteur_de_nom(str(x), pays) for x in prop.get("prioritaires") or []]
+    ville = str(prop.get("ville") or "").strip()
+    if not prio and pays in ("", "fr") and ville:
+        dep = zones.departement_de_commune(ville)
+        nom = next((n for c, n, _r in zones.geo_fr()["departements"] if c.lower() == dep), "")
+        if dep and nom:
+            prio = [rs.lieu_departement(dep.upper() if dep in ("2a", "2b") else dep, nom)]
+    sec = [first_launch.secteur_de_nom(str(x), pays) for x in prop.get("secondaires") or []]
+    return {"prioritaires": [vue(e) for e in prio], "secondaires": [vue(e) for e in sec]}
+
+
 class BienvenueApi:
     """The welcome's calls from the page."""
 
@@ -123,7 +151,7 @@ class BienvenueApi:
 
     def lire_cv(self, cv: str) -> dict[str, Any]:
         """What the form shows: the CV's answers, the sectors, the countries, warnings."""
-        from jobhunter import cv_text, welcome
+        from jobhunter import cv_text, search_settings, welcome
         from jobhunter.programs import first_launch
         from jobhunter.scoring import zones
 
@@ -165,12 +193,16 @@ class BienvenueApi:
                 "metiers": str(prop.get("metiers") or ""),
                 "annees": int(prop.get("annees") or 0),
                 "genre": "f" if prop.get("genre") == "f" else "m",
-                "prioritaires": list(prop.get("prioritaires") or []),
                 "entreprises": bool(prop.get("entreprises")),
                 "parcours": str(prop.get("parcours") or ""),
                 "word": pdf and len(texte.strip()) >= welcome.PEU_DE_TEXTE,
             },
-            "secteurs": [[s, str(zones.CATALOGUE[s].get("libelle") or s)] for s in zones.CATALOGUE],
+            "lieux": lieux_proposes(prop),
+            # France as a tree (regions → departments) when the CV is French; elsewhere
+            # the search field alone (any city or region of the world).
+            "france": search_settings.arbre_france()
+            if str(prop.get("pays") or "fr") == "fr"
+            else [],
             "pays": zones._ISO_PAYS.get(str(prop.get("pays") or "fr"), "ton pays"),
         }
 

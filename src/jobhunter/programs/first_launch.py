@@ -829,6 +829,75 @@ def _traductions(forme):
 _TETES_LARGES = {"engineer", "ingénieur", "ingenieur", "technician", "technicien", "consultant"}
 
 
+def secteur_de_nom(x, pays=""):
+    """The zone entry for a place name typed or read in the CV.
+
+    A catalogue key; at home in France, the most precise catalogue sector naming the
+    city (« Mérignac » → Bordeaux); otherwise a free place, with the American state's
+    code (« Ohio » → OH) or the home country's other names. `pays`: ISO code of the
+    home country ("" = France).
+    """
+    from jobhunter import search_settings
+    from jobhunter.scoring import zones
+    from jobhunter.sources import countries as _pays_src
+
+    a_l_etranger = pays not in ("", "fr")
+    if x.lower() in zones.CATALOGUE:
+        return x.lower()
+    # « Bordeaux », « Mérignac »: the most precise sector that names the city.
+    dans = [
+        (len(s.get("departements", ())), cle)
+        for cle, s in zones.CATALOGUE.items()
+        if _sans_accent(x).lower() in s.get("lieux", ())
+    ]
+    if dans and not a_l_etranger:
+        return min(dans)[1]
+    # A place outside the catalogue (« Columbus », « Chambéry ») is kept as a free place.
+    libre = search_settings.lieu_libre(x)
+    etat = next((k for k, v in zones.ETATS_US_CODES.items() if v.lower() == x.lower()), "")
+    if etat:
+        libre["lieux"] = [x, etat.upper()]
+    # The home country: also under the names the CV and the postings may use.
+    if a_l_etranger and x == _pays_src.nom(pays):
+        canon = next((k for k, v in zones._PAYS_CANON.items() if x.lower() in v), "")
+        libre["lieux"] = list(dict.fromkeys([x, *zones._PAYS_CANON.get(canon, ())]))
+    return libre
+
+
+def zones_du_formulaire(texte, pays=""):
+    """(priority, secondary) entries from --zones-json, each checked, repeats removed.
+
+    A name that is not a catalogue key becomes a place as secteur_de_nom makes it.
+
+    Raises:
+        SystemExit: the text is not the expected JSON object.
+    """
+    from jobhunter import search_settings
+    from jobhunter.scoring import zones
+
+    try:
+        d = json.loads(texte)
+    except ValueError as e:
+        raise SystemExit(f"--zones-json illisible : {e}") from e
+    if not isinstance(d, dict):
+        raise SystemExit("--zones-json : un objet {prioritaires, secondaires} est attendu")
+
+    def liste(cle, vues):
+        sortie = []
+        for x in d.get(cle) if isinstance(d.get(cle), list) else []:
+            e = search_settings.entree_lieu(x)
+            if isinstance(e, str) and e not in zones.CATALOGUE:
+                e = secteur_de_nom(str(x).strip(), pays)
+            if e is not None and search_settings.cle_lieu(e) not in vues:
+                vues.add(search_settings.cle_lieu(e))
+                sortie.append(e)
+        return sortie
+
+    vues: set[str] = set()
+    prio = liste("prioritaires", vues)
+    return prio, liste("secondaires", vues)
+
+
 def reponse_monde(texte):
     """`monde` for the answer to "which countries?": False (none), True (the world), or
     the countries and regions named (« Suisse », « Europe »), unknown names left out."""
@@ -1414,6 +1483,11 @@ def main(argv=None):
     ap.add_argument("--genre", choices=["m", "f"], help="agreement of French letters")
     ap.add_argument("--prioritaires", help="priority places, separated by commas")
     ap.add_argument("--secondaires", help="secondary places, separated by commas (empty = none)")
+    ap.add_argument(
+        "--zones-json",
+        help='places as zone entries, JSON {"prioritaires": [...], "secondaires": [...]} '
+        "(replaces --prioritaires and --secondaires)",
+    )
     ap.add_argument("--etranger", choices=["o", "n"], help="search abroad too (o) or not (n)")
     ap.add_argument("--pays-etrangers", help="countries or regions abroad, separated by commas")
     ap.add_argument(
@@ -1563,7 +1637,9 @@ def main(argv=None):
         x.strip()
         for x in demander(
             _t("Villes ou secteurs de préférence (séparés par des virgules)"),
-            secteur_ville or ("" if a_l_etranger else "idf"),
+            # Nothing found: the whole country (zones._pays_entier), never one region
+            # chosen for the user (it was Île-de-France until 3.91).
+            secteur_ville,
             a.auto,
             a.prioritaires,
         ).split(",")
@@ -1579,32 +1655,17 @@ def main(argv=None):
         ).split(",")
         if x.strip()
     ]
-    # A place outside the catalogue (« Columbus », « Chambéry ») is kept as a free place.
     from jobhunter import search_settings
 
     def secteur(x):
-        if x.lower() in zones.CATALOGUE:
-            return x.lower()
-        # « Bordeaux », « Mérignac »: the most precise sector that names the city.
-        dans = [
-            (len(s.get("departements", ())), cle)
-            for cle, s in zones.CATALOGUE.items()
-            if _sans_accent(x).lower() in s.get("lieux", ())
-        ]
-        if dans and not a_l_etranger:
-            return min(dans)[1]
-        libre = search_settings.lieu_libre(x)
-        etat = next((k for k, v in zones.ETATS_US_CODES.items() if v.lower() == x.lower()), "")
-        if etat:
-            libre["lieux"] = [x, etat.upper()]
-        # The home country: also under the names the CV and the postings may use.
-        if a_l_etranger and x == _pays_src.nom(ident.get("pays")):
-            canon = next((k for k, v in zones._PAYS_CANON.items() if x.lower() in v), "")
-            libre["lieux"] = list(dict.fromkeys([x, *zones._PAYS_CANON.get(canon, ())]))
-        return libre
+        return secteur_de_nom(x, ident.get("pays") or "")
 
     prio = [secteur(x) for x in prio]
     sec = [secteur(x) for x in sec]
+    # The application's place picker (3.91) sends the entries themselves: regions,
+    # departments, communes, free places, each already what the profile stores.
+    if a.zones_json is not None:
+        prio, sec = zones_du_formulaire(a.zones_json, ident.get("pays") or "")
     # Each country asked for: a secondary place under the names postings give it.
     for iso in [_pays_src.code(x) for x in (monde if isinstance(monde, list) else [])]:
         if not iso:

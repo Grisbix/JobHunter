@@ -71,18 +71,78 @@ function cvDepose(chemin) {
   else ecranCv("Ce n'est pas un CV PDF ou Word : dépose-en un autre.");
 }
 
+// Where to work (3.91): the same place picker as Profil → Recherche (any region,
+// department, commune, or city of the world), and in France the regions to browse,
+// each with its departments. Nothing chosen = the whole country.
+function choixLieux(l) {
+  const prio = [...(l.lieux?.prioritaires || [])];
+  const sec = [...(l.lieux?.secondaires || [])];
+  const cle = (e) => JSON.stringify(e).toLowerCase();
+  const choisi = (e) => prio.some((x) => cle(x.entree) === cle(e));
+  const boitePrio = h("div", {});
+  const boiteSec = h("div", {});
+  const cases = [];  // [input, entry]: ticked again when a chip is removed
+  const resume = h("p", { class: "sous" });
+  const majCases = () => {
+    for (const [c, e] of cases) c.checked = choisi(e);
+    resume.hidden = !!(prio.length || sec.length);
+    resume.textContent = resume.hidden ? "" : `Rien de choisi pour l'instant : toutes les offres de ${l.pays} comptent pareil.`;
+  };
+  const dessiner = () => {
+    boitePrio.replaceChildren(editeurLieux(prio, majCases));
+    boiteSec.replaceChildren(editeurLieux(sec, majCases));
+    majCases();
+  };
+  const basculer = (x, oui) => {
+    const i = prio.findIndex((y) => cle(y.entree) === cle(x.entree));
+    if (oui && i < 0) prio.push(x);
+    if (!oui && i >= 0) prio.splice(i, 1);
+    dessiner();
+  };
+  const caseDe = (x, lib) => {
+    const c = h("input", { type: "checkbox", onchange: (ev) => basculer(x, ev.target.checked) });
+    cases.push([c, x.entree]);
+    return h("label", { class: "case-colonne" }, c, lib);
+  };
+  const region = (r) => {
+    const deps = h("div", { class: "secteurs deps", hidden: true },
+      r.departements.map((d) => caseDe({ entree: d.entree, libelle: d.libelle, genre: "departement" }, d.libelle)));
+    const ouvrir = r.departements.length > 1 ? h("button", {
+      class: "lien", "aria-expanded": "false",
+      onclick: (ev) => { deps.hidden = !deps.hidden; ev.target.setAttribute("aria-expanded", String(!deps.hidden)); },
+    }, `${r.departements.length} départements`) : null;
+    return h("div", { class: "region-lieu" },
+      h("div", { class: "ligne-region" }, caseDe({ entree: r.entree, libelle: r.libelle, genre: "region" }, r.libelle), ouvrir), deps);
+  };
+  const metropole = (l.france || []).filter((r) => !r.outre_mer);
+  const outreMer = (l.france || []).filter((r) => r.outre_mer);
+  const arbre = metropole.length ? h("details", { class: "arbre-lieux" },
+    h("summary", {}, "Parcourir les régions et les départements"),
+    h("div", { class: "secteurs regions" }, metropole.map(region)),
+    outreMer.length ? sousTitre("Outre-mer", "12px 0 4px") : null,
+    outreMer.length ? h("div", { class: "secteurs regions" }, outreMer.map(region)) : null) : null;
+  dessiner();
+  return {
+    elements: [
+      sousTitre("Où veux-tu travailler ?"),
+      h("p", { class: "sous" }, "Une région, un département, une ville : tape son nom ou parcours la liste. Rien de choisi = tout le pays."),
+      boitePrio, arbre, resume,
+      sousTitre("Aussi possible, après (facultatif)"), boiteSec,
+    ],
+    zones: () => ({ prioritaires: prio.map((x) => x.entree), secondaires: sec.map((x) => x.entree) }),
+  };
+}
+
 async function formulaireProfil(cv) {
   carteBienvenue(h("h1", { class: "grand-titre" }, "Lecture du CV…"));
   const l = await appel("lire_cv", cv);
   if (!l || !l.ok) return ecranCv((l && l.erreur) || "");
   const p = l.propositions;
-  const rep = { ...p, villes: "", secondaires: [], etranger: false, pays_etrangers: "" };
+  const rep = { ...p, etranger: false, pays_etrangers: "" };
   const msg = h("p", { class: "erreur-texte", role: "alert" });
   const champ = (cle, lib, type = "text") => h("label", { class: "champ-form" }, h("span", {}, lib),
     h("input", { type, value: rep[cle] ?? "", oninput: (e) => { rep[cle] = e.target.value; } }));
-  const coches = (cle) => h("div", { class: "secteurs" }, l.secteurs.map(([code, lib]) =>
-    h("label", { class: "case-colonne" }, h("input", { type: "checkbox", checked: rep[cle].includes(code),
-      onchange: (e) => { rep[cle] = e.target.checked ? [...rep[cle], code] : rep[cle].filter((x) => x !== code); } }), lib)));
+  const lieux = choixLieux(l);
   const coche = (cle, lib) => h("label", { class: "case-colonne" },
     h("input", { type: "checkbox", checked: !!rep[cle], onchange: (e) => { rep[cle] = e.target.checked; } }), lib);
   const pays = h("label", { class: "champ-form", hidden: true }, h("span", {}, "Pays ou régions"),
@@ -112,7 +172,7 @@ async function formulaireProfil(cv) {
       boutons.querySelectorAll("button").forEach((b) => { b.disabled = true; });
       const attente = h("p", { class: "sous" }, "Création du profil…");
       boutons.after(attente);
-      const r = await appel("creer_mon_profil", cv, rep);
+      const r = await appel("creer_mon_profil", cv, { ...rep, zones: lieux.zones() });
       if (!r || r.ok === false) {
         attente.remove();
         boutons.querySelectorAll("button").forEach((b) => { b.disabled = false; });
@@ -131,11 +191,8 @@ async function formulaireProfil(cv) {
       champ("ville", "Ville"), champ("metiers", "Métiers visés"), champ("annees", "Années d'expérience", "number"),
       h("div", { class: "champ-form" }, h("span", {}, "Accords"), genre)),
     h("p", { class: "sous" }, "Métiers séparés par des virgules ; années d'expérience stages compris ; les accords sont ceux de tes lettres."),
-    sousTitre("Secteurs prioritaires"), coches("prioritaires"),
-    sousTitre("Secteurs secondaires (facultatif)"), coches("secondaires"),
-    h("label", { class: "champ-form" }, h("span", {}, "Autres villes"),
-      h("input", { placeholder: "facultatif, séparées par des virgules", oninput: (e) => { rep.villes = e.target.value; } })),
-    sousTitre("Où chercher"), ou, pays,
+    ...lieux.elements,
+    sousTitre(`Hors de ${l.pays}`), ou, pays,
     coche("entreprises", "Suivre les ~90 entreprises de finance / ESG proposées"),
     sousTitre("Ton CV et tes lettres"), ...word,
     h("p", { class: "sous" }, "Le paragraphe de parcours de tes lettres"), parcours,
