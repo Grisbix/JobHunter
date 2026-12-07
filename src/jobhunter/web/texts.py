@@ -693,10 +693,10 @@ TEXTES: dict[str, tuple[str, str, str]] = {
         "Behalte mindestens eine Spalte",
         "Deja al menos una columna",
     ),
-    "par exemple : ESG à Paris, 8+": (
-        "for example: ESG in Paris, 8+",
-        "zum Beispiel: ESG in Paris, 8+",
-        "por ejemplo: ESG en París, 8+",
+    "par exemple : Paris, 8 et plus": (
+        "for example: Paris, 8 and above",
+        "zum Beispiel: Paris, ab 8",
+        "por ejemplo: París, 8 o más",
     ),
     "Enregistrer la vue": ("Save the view", "Ansicht speichern", "Guardar la vista"),
     "Enregistrer la vue…": ("Save the view…", "Ansicht speichern…", "Guardar la vista…"),
