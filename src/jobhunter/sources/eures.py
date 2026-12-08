@@ -120,6 +120,35 @@ EURES_PAGES_OUTRE_MER = 3
 
 _NUTS_OUTRE_MER = {"971": "fry1", "972": "fry2", "973": "fry3", "974": "fry4", "976": "fry5"}
 
+# Department -> NUTS 3 code (NUTS 2021, Eurostat GISCO, matched by name on 2026-12-08:
+# 101 of 101). The search takes only NUTS 2 codes (« fri2 »: a NUTS 3 code returns
+# nothing), its postings carry their NUTS 3 code (« FRI22 »): a chosen department is
+# searched through its region, and only its own postings are kept. 3.92.
+_NUTS_DEPARTEMENTS = {
+    "01": "FRK21", "02": "FRE21", "03": "FRK11", "04": "FRL01", "05": "FRL02",
+    "06": "FRL03", "07": "FRK22", "08": "FRF21", "09": "FRJ21", "10": "FRF22",
+    "11": "FRJ11", "12": "FRJ22", "13": "FRL04", "14": "FRD11", "15": "FRK12",
+    "16": "FRI31", "17": "FRI32", "18": "FRB01", "19": "FRI21", "21": "FRC11",
+    "22": "FRH01", "23": "FRI22", "24": "FRI11", "25": "FRC21", "26": "FRK23",
+    "27": "FRD21", "28": "FRB02", "29": "FRH02", "2A": "FRM01", "2B": "FRM02",
+    "30": "FRJ12", "31": "FRJ23", "32": "FRJ24", "33": "FRI12", "34": "FRJ13",
+    "35": "FRH03", "36": "FRB03", "37": "FRB04", "38": "FRK24", "39": "FRC22",
+    "40": "FRI13", "41": "FRB05", "42": "FRK25", "43": "FRK13", "44": "FRG01",
+    "45": "FRB06", "46": "FRJ25", "47": "FRI14", "48": "FRJ14", "49": "FRG02",
+    "50": "FRD12", "51": "FRF23", "52": "FRF24", "53": "FRG03", "54": "FRF31",
+    "55": "FRF32", "56": "FRH04", "57": "FRF33", "58": "FRC12", "59": "FRE11",
+    "60": "FRE22", "61": "FRD13", "62": "FRE12", "63": "FRK14", "64": "FRI15",
+    "65": "FRJ26", "66": "FRJ15", "67": "FRF11", "68": "FRF12", "69": "FRK26",
+    "70": "FRC23", "71": "FRC13", "72": "FRG04", "73": "FRK27", "74": "FRK28",
+    "75": "FR101", "76": "FRD22", "77": "FR102", "78": "FR103", "79": "FRI33",
+    "80": "FRE23", "81": "FRJ27", "82": "FRJ28", "83": "FRL05", "84": "FRL06",
+    "85": "FRG05", "86": "FRI34", "87": "FRI23", "88": "FRF34", "89": "FRC14",
+    "90": "FRC24", "91": "FR104", "92": "FR105", "93": "FR106", "94": "FR107",
+    "95": "FR108", "971": "FRY10", "972": "FRY20", "973": "FRY30", "974": "FRY40",
+    "976": "FRY50",
+}  # fmt: skip
+_DEPARTEMENT_NUTS = {v: k for k, v in _NUTS_DEPARTEMENTS.items()}
+
 
 def _lieu_eures(loc: Any) -> str:
     """The place of a posting: its French region when the NUTS code says it, else its country."""
@@ -132,9 +161,60 @@ def _lieu_eures(loc: Any) -> str:
         for code in codes if isinstance(codes, list) else []:
             c = str(code).upper()
             region = _NUTS_FR.get(c[:4]) or _NUTS_FR.get(c[:3])
+            dep = _nom_departement(_DEPARTEMENT_NUTS.get(c[:5], ""))
+            if region and dep and dep != region:
+                return f"{dep}, {region}, {nom}"
             if region:
                 return f"{region}, {nom}"
     return nom
+
+
+def _nom_departement(code: str) -> str:
+    """« Creuse » for « 23 », « » when unknown."""
+    if not code:
+        return ""
+    from jobhunter.scoring import zones as _zones
+
+    try:
+        return next(
+            (str(n) for c, n, *_ in _zones.geo_fr()["departements"] if str(c).upper() == code),
+            "",
+        )
+    except Exception:  # noqa: BLE001 — the label falls back on the region
+        return ""
+
+
+def recherches_sur_place() -> list[tuple[str, frozenset[str] | None]]:
+    """The regions to search for the departments the profile chose, with the codes to keep.
+
+    Each region (NUTS 2) comes with the NUTS 3 codes of its chosen departments; None keeps
+    the whole region (all its departments chosen, or an overseas region, one department).
+    """
+    from jobhunter.scoring import zones as _zones
+
+    try:
+        deps = _zones.departements_vises()
+    except Exception:  # noqa: BLE001 — a missing profile never stops the source
+        return []
+    voulus: dict[str, set[str]] = {}
+    for d in deps:
+        n3 = _NUTS_DEPARTEMENTS.get(d)
+        if n3:
+            voulus.setdefault(n3[:4].lower(), set()).add(n3)
+    sortie: list[tuple[str, frozenset[str] | None]] = []
+    for n2, codes in voulus.items():
+        region = {v for v in _NUTS_DEPARTEMENTS.values() if v[:4].lower() == n2}
+        sortie.append((n2, None if codes >= region else frozenset(codes)))
+    return sortie
+
+
+def _du_lieu(j: Any, codes: frozenset[str] | None) -> bool:
+    """Is the posting `j` in one of the NUTS 3 `codes`? Always, without codes."""
+    if codes is None:
+        return True
+    loc = j.get("locationMap") or {}
+    vus = loc.get("FR") if isinstance(loc, dict) else None
+    return any(str(c).upper()[:5] in codes for c in vus or ())
 
 
 def nuts_outre_mer() -> list[str]:
@@ -262,10 +342,14 @@ def scan_eures(
         cherches = mots or _mots.mots("eures", EURES_MOTS, len(EURES_MOTS))
         # The strict ESG title filter belongs to the module's own words (measured 2026-09-24).
         du_profil = [m.lower() for m in cherches] != [m.lower() for m in EURES_MOTS]
-        recherches = [(m, ()) for m in cherches] + [
-            (m, (n,)) for n in nuts_outre_mer() for m in cherches
-        ]
-        for mot, lieux in recherches:
+        # The chosen departments, each through its region (since 3.92; overseas only
+        # before): the search across Europe reads 50 postings, a small department is
+        # never in them (Creuse: 0, its region search 47 of 170 nursing offers).
+        sur_place = recherches_sur_place()
+        recherches: list[tuple[str, tuple[str, ...], frozenset[str] | None]] = [
+            (m, (), None) for m in cherches
+        ] + [(m, (n,), codes) for n, codes in sur_place for m in cherches]
+        for mot, lieux, codes in recherches:
             for page in range(1, (max(pages, EURES_PAGES_OUTRE_MER) if lieux else pages) + 1):
                 if n_req:
                     time.sleep(EURES_DELAI)  # crawl-delay: 10
@@ -300,7 +384,7 @@ def scan_eures(
                     break
                 garde = 0
                 for j in jvs:
-                    if not j.get("id") or j.get("id") in vus:
+                    if not j.get("id") or j.get("id") in vus or not _du_lieu(j, codes):
                         continue
                     vus.add(j.get("id"))
                     o = _eures_offre(j, _EX, cherches if du_profil else None)

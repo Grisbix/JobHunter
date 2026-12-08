@@ -94,6 +94,8 @@ def _scanner(monkeypatch, tmp_path, routes, mots=("analyste isr",)):
     monkeypatch.setattr(J, "QUEUE", tmp_path / "apply_queue.json")
     monkeypatch.setattr(J, "KEYWORDS", list(mots))
     monkeypatch.setattr(H, "HELLOWORK_PAUSE", 0)
+    # The national pages only: the departments chosen have their own tests.
+    monkeypatch.setattr(H, "pages_sur_place", lambda _m: [])
     appels = []
 
     def envoi(_client, url, **kw):

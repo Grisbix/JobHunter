@@ -76,7 +76,12 @@ SCENARIOS: dict[str, tuple[str, str, list[Any], dict[str, Any]]] = {
         "jobhunter.sources.eures",
         "scan_eures",
         [1, 10, ["ESG"]],
-        {"jobhunter.sources.eures:EURES_DELAI": 0},
+        # The search across Europe only: the places of whoever runs the replay would
+        # add region searches (3.92) the recording does not have.
+        {
+            "jobhunter.sources.eures:EURES_DELAI": 0,
+            "jobhunter.sources.eures:recherches_sur_place": list,
+        },
     ),
     "fir": ("jobhunter.sources.fir", "fetch_fir", [], {}),
 }
