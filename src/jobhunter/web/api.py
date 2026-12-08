@@ -769,6 +769,7 @@ class Tache:
         """Starts `cmd` without a console window; a thread reads its output."""
         self.cle, self.libelle = cle, libelle
         self.lignes: list[str] = []
+        self.etapes: list[str] = []  # the « ▶ » step lines, kept whole (web.activity)
         self.code: int | None = None
         self.debut = time.time()
         self.proc = subprocess.Popen(  # nosec B603 : our own programs, from TACHES
@@ -789,14 +790,23 @@ class Tache:
         assert self.proc.stdout is not None
         for ligne in self.proc.stdout:
             self.lignes.append(ligne.rstrip("\n"))
+            if ligne.lstrip().startswith("▶"):
+                self.etapes.append(ligne.strip())
             if len(self.lignes) > 500:
                 del self.lignes[:100]
         self.code = self.proc.wait()
 
     def etat(self) -> dict[str, Any]:
-        """What the task panel shows: label, last lines, finished or not, exit code."""
+        """What the task panel shows: label, last lines, finished or not, exit code.
+
+        The panel shows `resume` (web.activity), in words; `lignes` serve only for the
+        progress percentage and the update button's tooltip.
+        """
+        from jobhunter.web import activity
+
         return {
             "cle": self.cle,
+            "resume": activity.resume(self.cle, self.etapes, self.lignes[-60:]),
             "libelle": self.libelle,
             "lignes": [x for x in self.lignes if x.strip()][-8:],
             "fini": self.code is not None,

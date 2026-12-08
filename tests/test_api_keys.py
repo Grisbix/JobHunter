@@ -98,3 +98,21 @@ def test_set_key_en_ligne_de_commande(tmp_path, monkeypatch):
     c = cles_api.lire(tmp_path / "francetravail.json")
     assert c == {"client_id": "mon-id", "client_secret": "mon-secret"}
     assert acces.cmd_set_key("inconnue") == 1
+
+
+def test_chaque_cle_est_guidee():
+    # « app_id » / « app_key » and an address to copy by hand: the person did not know
+    # which value went where, nor how to get it (audit of 07/12/2026).
+    from jobhunter.web import texts
+
+    for c in cles_api.CLES.values():
+        assert len(c.etiquettes) == len(c.champs) and len(c.etapes) == 3, c.nom
+        for t in (*c.etiquettes, *c.etapes):
+            assert t in texts.TEXTES, t  # shown in the app's language
+
+
+def test_cles_a_brancher_selon_le_pays(tmp_path):
+    assert cles_api.a_brancher(tmp_path, "fr") == ["francetravail", "adzuna", "jooble"]
+    assert cles_api.a_brancher(tmp_path, "us")[0] == "usajobs"
+    cles_api.enregistrer(tmp_path, "jooble", {"key": "k"})
+    assert "jooble" not in cles_api.a_brancher(tmp_path, "fr")

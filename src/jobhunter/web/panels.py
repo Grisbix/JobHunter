@@ -362,7 +362,18 @@ class PanneauxApi:
                     "le": _date_fr(e.get("session_verif")),
                 }
             )
-        return {"sources": sources, "quotas": quotas, "connexions": connexions}
+        from jobhunter.sources import countries
+
+        a_brancher = [
+            {"nom": n, "libelle": api_keys.CLES[n].libelle}
+            for n in api_keys.a_brancher(root.dossier_cles(), countries.maison())
+        ]
+        return {
+            "sources": sources,
+            "quotas": quotas,
+            "connexions": connexions,
+            "a_brancher": a_brancher,
+        }
 
     def cle_champs(self, nom: str) -> dict[str, Any]:
         """The fields of a key's entry form, and whether one is saved; never a value."""
@@ -374,8 +385,12 @@ class PanneauxApi:
         return {
             "ok": True,
             "libelle": cle.libelle,
-            "champs": [{"nom": c, "secret": c in cle.secrets} for c in cle.champs],
+            "champs": [
+                {"nom": c, "libelle": cle.etiquette(c), "secret": c in cle.secrets}
+                for c in cle.champs
+            ],
             "obtenir": cle.obtenir,
+            "etapes": list(cle.etapes),
             "deja": api_keys.presente(root.dossier_cles(), nom),
         }
 

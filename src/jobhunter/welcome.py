@@ -113,6 +113,8 @@ def arguments_profil(cv: str, rep: dict[str, Any]) -> list[str]:
     args += ["--word", "o" if rep.get("word") else "n"]
     if str(rep.get("parcours") or "").strip():
         args += ["--parcours", str(rep["parcours"]).strip()]
+    if str(rep.get("rome") or "").strip():
+        args += ["--rome", str(rep["rome"]).strip()]
     return args
 
 

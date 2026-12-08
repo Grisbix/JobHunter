@@ -33,8 +33,9 @@ def test_le_profil_ne_defile_pas_de_cote():
 def test_le_lien_de_l_activite_dit_ce_qu_il_montre():
     assert '"Voir le détail"' not in JS
     for cle in (
-        "Masquer ce qu'écrit le programme",
-        "Voir ce qu'écrit le programme ({n} dernières lignes)",
+        # The program's own lines are no longer shown: what the task checks, in words.
+        "Masquer le détail",
+        "Voir ce que ça vérifie",
         "Masquer l'historique",
         "Voir l'historique ({n} messages)",
     ):

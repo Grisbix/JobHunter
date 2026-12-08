@@ -1,0 +1,9 @@
+{
+ "titre": "Hôtellerie, restauration et loisirs",
+ "description": "Hôtels, casinos, restaurants et loisirs : réception, salle, cuisine, animation, maintenance.",
+ "verifie_le": "2026-12-07",
+ "entreprises": [
+  {"nom": "Accor", "outil": "smartrecruiters", "cle": "AccorHotel"},
+  {"nom": "Groupe Barrière", "outil": "smartrecruiters", "cle": "barriere"}
+ ]
+}

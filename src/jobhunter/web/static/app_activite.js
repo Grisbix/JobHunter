@@ -26,6 +26,37 @@ function jauge(pct) {
   h("i", { style: pct === null ? "" : `width:${pct}%` }));
 }
 
+// The panel starts folded into a small pill: a collection or a check runs for an
+// hour, and the card hid the offers' last rows and buttons (the user, 2026-12-07:
+// « cacher les panneaux … qu'on puisse déplier mais que ce ne soit pas gênant »).
+let activiteReduite = true;
+try { activiteReduite = localStorage.getItem("jh-activite-reduite") !== "0"; } catch (_) { /* no storage */ }
+
+function basculerActivite(reduite) {
+  activiteReduite = reduite;
+  try { localStorage.setItem("jh-activite-reduite", reduite ? "1" : "0"); } catch (_) { /* no storage */ }
+  dessinerActivite();
+}
+
+// A background error says which job failed, not the Python exception's name.
+function messageFond(t) {
+  return t.startsWith("! ") ? `${t.slice(2).split(" : ")[0]} : échec, nouvel essai plus tard` : t;
+}
+
+// What the task looks at, in words (web.activity): never the program's own lines.
+function detailActivite(e) {
+  const r = (e && e.resume) || {};
+  const etapes = r.etapes || [];
+  return h("div", { class: "activite-detail" },
+    r.explication ? h("p", { class: "activite-explication" }, r.explication) : null,
+    etapes.length ? h("ul", { class: "activite-etapes" }, etapes.map((t, i) => {
+      const courante = i === etapes.length - 1 && !e.fini;
+      return h("li", { class: courante ? "courante" : "faite" }, h("span", { "aria-hidden": "true" }, courante ? "•" : "✓"), t);
+    })) : null,
+    r.source && !e.fini ? h("div", { class: "s" }, `Site en cours : ${r.source}`) : null,
+    !r.explication && !etapes.length && !r.source ? h("div", { class: "s" }, "Le programme travaille ; tu peux continuer à utiliser JobHunter.") : null);
+}
+
 function dessinerActivite() {
   const p = $("tache");
   const e = etatTache && !tacheMasquee ? etatTache : null;
@@ -34,39 +65,56 @@ function dessinerActivite() {
   p.hidden = false;
   p.classList.toggle("fini", !!(e && e.fini) && !f);
   p.classList.toggle("echec", !!(e && e.fini && e.code !== 0));
+  p.classList.toggle("reduite", activiteReduite);
+  const pct = e && !e.fini ? avancement(e.lignes) : null;
+  const etat = !e ? null
+    : !e.fini ? `en cours · ${duree(e.duree)}${pct === null ? "" : ` · ${pct} %`}`
+    : e.code === 0 ? `terminé en ${duree(e.duree)}`
+    : e.code === 3 ? "Un autre programme écrit les offres : réessaie dans un instant"
+    : "arrêté avant la fin";
+  const fermer = () => h("button", { class: "bouton", onclick: (ev) => { ev.stopPropagation(); tacheMasquee = true; dessinerActivite(); } }, "Fermer");
+
+  if (activiteReduite) {
+    // One line: the task (or the background work), its state, a click to unfold.
+    const fp = f && f.total ? Math.round((100 * f.fait) / f.total) : null;
+    const quoi = e ? e.libelle : f.libelle;
+    const court = e ? (e.fini ? etat : pct === null ? duree(e.duree) : `${pct} %`) : fp === null ? "en arrière-plan" : `${fp} %`;
+    p.replaceChildren(
+      h("button", { class: "pastille-activite", "aria-expanded": "false", title: "Déplier le suivi", onclick: () => basculerActivite(false) },
+        h("span", { class: "point" }), h("span", { class: "t" }, quoi), h("span", { class: "s" }, court),
+        e && !e.fini ? h("i", { class: "mini-jauge", style: pct === null ? "" : `--pct:${pct}%` }) : null),
+      ...(e && e.fini ? [fermer()] : []));  // replaceChildren writes null as text
+    return;
+  }
+
   const lignes = [];
   if (e) {
-    const pct = e.fini ? null : avancement(e.lignes);
-    const etat = !e.fini ? `en cours · ${duree(e.duree)}${pct === null ? "" : ` · ${pct} %`}`
-      : e.code === 0 ? `terminé en ${duree(e.duree)}`
-      : e.code === 3 ? "Un autre programme écrit les offres : réessaie dans un instant"
-      : "arrêté avant la fin";
     lignes.push(h("div", { class: "activite-ligne" },
       h("span", { class: "point" }),
       h("div", { class: "activite-texte" }, h("div", { class: "t" }, e.libelle), h("div", { class: "s" }, etat),
         e.fini ? null : jauge(pct)),
       e.fini
-        ? h("button", { class: "bouton", onclick: () => { tacheMasquee = true; dessinerActivite(); } }, "Fermer")
+        ? fermer()
         : h("button", { class: "bouton", onclick: async () => { await window.pywebview.api.arreter(); suivreTache(); } }, "Arrêter")));
   }
   if (f) {
-    const pct = f.total ? Math.round((100 * f.fait) / f.total) : null;
+    const fp = f.total ? Math.round((100 * f.fait) / f.total) : null;
     lignes.push(h("div", { class: "activite-ligne fond-ligne" },
       h("span", { class: "point" }),
       h("div", { class: "activite-texte" }, h("div", { class: "t" }, f.libelle),
-        h("div", { class: "s" }, f.total ? `en arrière-plan · ${f.fait} sur ${f.total}` : "en arrière-plan"), jauge(pct))));
+        h("div", { class: "s" }, f.total ? `en arrière-plan · ${f.fait} sur ${f.total}` : "en arrière-plan"), jauge(fp))));
   }
-  const detail = e ? e.lignes.slice(-12) : (etatFond.messages || []).map((m) => `${m.heure}  ${m.texte}`);
+  const historique = e ? [] : (etatFond.messages || []).slice(-12).map((m) => `${m.heure}  ${messageFond(m.texte)}`);
   const plier = h("button", { class: "lien-plier", "aria-expanded": String(activiteDepliee), onclick: () => {
     activiteDepliee = !activiteDepliee;
     try { localStorage.setItem("jh-activite", activiteDepliee ? "1" : ""); } catch (_) { /* no storage */ }
     dessinerActivite();
-  } }, activiteDepliee ? (e ? "Masquer ce qu'écrit le programme" : "Masquer l'historique")
-    // « Voir le détail » said nothing of what unfolds (the user, 2026-11-04: « pas clair »).
-    : e ? `Voir ce qu'écrit le programme (${detail.length} dernières lignes)` : `Voir l'historique (${detail.length} messages)`);
+  } }, activiteDepliee ? (e ? "Masquer le détail" : "Masquer l'historique")
+    : e ? "Voir ce que ça vérifie" : `Voir l'historique (${historique.length} messages)`);
+  const reduire = h("button", { class: "lien-plier", onclick: () => basculerActivite(true) }, "Réduire");
   p.replaceChildren(...lignes,
-    ...(detail.length ? [plier] : []),
-    ...(detail.length && activiteDepliee ? [h("div", { class: "activite-detail" }, detail.map((l) => h("div", {}, l)))] : []));
+    h("div", { class: "activite-pied" }, ...(e || historique.length ? [plier] : []), reduire),
+    ...(activiteDepliee ? [e ? detailActivite(e) : h("div", { class: "activite-detail" }, historique.map((l) => h("div", {}, l)))] : []));
 }
 
 async function suivreTache() {
