@@ -252,7 +252,11 @@ def test_competences_avec_article_ou_sigle_restent_en_phrase(monkeypatch):
         ("bases de données SQL", "bases de données SQL"),
         ("la gestion de projet", "la gestion de projet"),
         ("management d'équipe", "management d'équipe"),
+        # Same shape as « windows Server », but not a CV's own name: unchanged.
+        ("advanced Excel", "advanced Excel"),
     ],
 )
-def test_nom_de_marque_garde_sa_majuscule(brut, attendu):
+def test_nom_de_marque_garde_sa_majuscule(brut, attendu, monkeypatch):
+    noms = {"linkedIn Recruiter", "windows Server"}  # libre skills, original capitalised
+    monkeypatch.setattr(letter, "_NOMS_CASSES", noms, raising=False)
     assert letter._majuscule_rendue(brut) == attendu

@@ -430,8 +430,19 @@ def _detenu(p: str) -> bool:
 _RX_NOM_CASSE = re.compile(r"^[a-zà-ÿ]+(?:[A-Z]\w*|\s+[A-Z][a-zà-ÿ]+\b)")
 
 
+# Only a CV's own skill ("libre") whose original had a capital: « advanced Excel »
+# has the same shape as « windows Server » and must stay as it is (bench, 07/12/2026).
+_PARESSEUX["_NOMS_CASSES"] = lambda: {
+    v[k]
+    for v in _ici._COMP.values()
+    if v.get("libre") and str(v.get("en") or "")[:1].isupper()
+    for k in ("prose_fr", "prose_en")
+    if v.get(k)
+}
+
+
 def _majuscule_rendue(p: str) -> str:
-    if _RX_ARTICLE.match(p) or not _RX_NOM_CASSE.match(p):
+    if _RX_ARTICLE.match(p) or not _RX_NOM_CASSE.match(p) or p not in _ici._NOMS_CASSES:
         return p
     return p[0].upper() + p[1:]
 
