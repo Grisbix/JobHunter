@@ -674,12 +674,12 @@ body.menu-replie .menu-profils { right: auto; width: 250px; }
 /* Hovered, the folded menu opens OVER the screen: the column stays 64 px, nothing moves
    beside it, and the icons keep their place (centred in 64 px folded). */
 body.menu-replie.menu-survol .menu {
-  z-index: 30; width: 224px; margin: -12px 0 12px -12px; padding: 12px 12px 20px 22px;
+  z-index: 30; width: 224px; margin: -12px 0 12px -12px; padding: 12px 12px 20px 24px;
   border-radius: var(--r-carte); background: var(--verre-fort); border: 1px solid var(--filet);
   box-shadow: 0 12px 40px rgba(0, 0, 0, .14); backdrop-filter: blur(24px);
   animation: menu-ouvre .12s ease-out;
 }
-body.menu-replie.menu-survol .marque { margin-left: -11px; }  /* the logo stays where it was */
+body.menu-replie.menu-survol .marque { margin-left: -13px; }  /* the logo stays where it was */
 @keyframes menu-ouvre { from { opacity: .6; transform: translateX(-6px); } }
 
 /* Settings screen. */
