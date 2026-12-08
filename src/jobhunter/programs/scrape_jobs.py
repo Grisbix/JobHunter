@@ -296,6 +296,71 @@ def load_domains(domains_path: str) -> list[dict]:
     return entries
 
 
+# The words WTJ is searched with when the profile gives none (a profile written before
+# `collecte.mots_cles`): the original ESG / finance target.
+WTJ_MOTS = ["esg", "analyste esg", "finance durable", "data", "risk"]
+
+# WTJ company pages read for a bare WTJ entry of a FINANCE profile (banks, asset
+# managers, consultancies): another trade's profile gets the search alone.
+WTJ_ENTREPRISES_FINANCE = [
+    "axa",
+    "ey",
+    "bnp-paribas",
+    "societe-generale",
+    "credit-agricole",
+    "natixis",
+    "amundi",
+    "caisse-des-depots",
+    "bpce",
+    "banque-populaire",
+    "robeco",
+    "candriam",
+    "allianz",
+    "swiss-life",
+    "pictet",
+    "bpi-france",
+    "eurazeo",
+    "tikehau-capital",
+    "ardian",
+    "oliver-wyman",
+    "bain-and-company",
+    "mckinsey",
+    "bcg",
+    "deloitte",
+    "kpmg",
+    "pwc",
+    "kearney",
+]
+
+
+def wtj_recherches() -> list[str]:
+    """WTJ search pages for the profile's collection words (an animatrice's, not ESG)."""
+    from urllib.parse import quote_plus
+
+    from jobhunter.sources import keywords as _mots
+
+    return [
+        f"https://www.welcometothejungle.com/fr/jobs?q={quote_plus(m)}&sort=mostRecent"
+        for m in _mots.mots("wtj", WTJ_MOTS, 5)
+    ]
+
+
+def wtj_entreprises(url: str) -> list[str]:
+    """The WTJ companies to read for a followed WTJ entry.
+
+    The company the entry names (« …/companies/decathlon »); for a bare WTJ entry, the
+    finance list, and only for a profile whose title filter keeps finance titles.
+    """
+    import re
+
+    m = re.search(r"/companies/([^/?#]+)", url or "")
+    if m:
+        return [m.group(1)]
+    from jobhunter.sources import cli as _sources
+
+    return list(WTJ_ENTREPRISES_FINANCE) if _sources._vise_finance() else []
+
+
 def build_job_urls(entry: dict) -> list[str]:
     """Generates candidate URLs to find the job offers."""
     base = entry["url"]
@@ -319,16 +384,9 @@ def build_job_urls(entry: dict) -> list[str]:
             urls.append(f"https://jobs.smartrecruiters.com/{comp}/jobs")
         return urls  # Only smartrecruiters URLs
 
-    # WTJ: use search URLs directly
+    # WTJ: use search URLs directly, with the profile's words
     if "welcometothejungle" in domain:
-        wtj_searches = [
-            "https://www.welcometothejungle.com/fr/jobs?q=esg&sort=mostRecent",
-            "https://www.welcometothejungle.com/fr/jobs?q=analyste+esg&sort=mostRecent",
-            "https://www.welcometothejungle.com/fr/jobs?q=finance+durable&sort=mostRecent",
-            "https://www.welcometothejungle.com/fr/jobs?q=data&sort=mostRecent",
-            "https://www.welcometothejungle.com/fr/jobs?q=risk&sort=mostRecent",
-        ]
-        urls.extend(wtj_searches)
+        urls.extend(wtj_recherches())
         return urls  # Only WTJ search URLs
 
     # Breezy: use /jobs path
@@ -549,36 +607,7 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
 
     # ── WTJ: Use company pages (more reliable than search) ──
     if "welcometothejungle" in domain:
-        # WTJ company pages (known ESG/Finance companies)
-        wtj_companies = [
-            "axa",
-            "ey",
-            "bnp-paribas",
-            "societe-generale",
-            "credit-agricole",
-            "natixis",
-            "amundi",
-            "caisse-des-depots",
-            "bpce",
-            "banque-populaire",
-            "robeco",
-            "candriam",
-            "allianz",
-            "swiss-life",
-            "pictet",
-            "bpi-france",
-            "eurazeo",
-            "tikehau-capital",
-            "ardian",
-            "oliver-wyman",
-            "bain-and-company",
-            "mckinsey",
-            "bcg",
-            "deloitte",
-            "kpmg",
-            "pwc",
-            "kearney",
-        ]
+        wtj_companies = wtj_entreprises(entry["url"])
         for slug in wtj_companies:
             company_url = f"https://www.welcometothejungle.com/fr/companies/{slug}/jobs"
             total_before = len(offers)

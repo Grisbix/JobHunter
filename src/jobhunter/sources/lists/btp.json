@@ -1,0 +1,10 @@
+{
+ "titre": "BTP, travaux et contrôle technique",
+ "description": "Construction, travaux publics, location de matériel et contrôle technique.",
+ "verifie_le": "2026-12-07",
+ "entreprises": [
+  {"nom": "Eiffage", "outil": "workday", "cle": "eiffage/wd3/Eiffage_Careers"},
+  {"nom": "Loxam", "outil": "smartrecruiters", "cle": "loxam"},
+  {"nom": "SOCOTEC", "outil": "smartrecruiters", "cle": "socotec"}
+ ]
+}

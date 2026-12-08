@@ -300,14 +300,16 @@ def apply_to_offer(
     letter = _resolve_path(lettre_path)
     if not cv:
         # try from profile cv_paths
-        for domain_key in ["ESG_Finance_Durable", "default"]:
+        # The finance profile's historical keys first, then any domain of the profile:
+        # another trade's profile has neither « ESG_Finance_Durable » nor « default ».
+        for domain_key in ["ESG_Finance_Durable", "default", *profile.get("cv_paths", {})]:
             p = profile.get("cv_paths", {}).get(domain_key)
             trouve = _resolve_path(p)
             if trouve:
                 cv = trouve
                 break
     if not letter:
-        for domain_key in ["ESG_Finance_Durable", "default"]:
+        for domain_key in ["ESG_Finance_Durable", "default", *profile.get("lettre_paths", {})]:
             p = profile.get("lettre_paths", {}).get(domain_key)
             trouve = _resolve_path(p)
             if trouve:

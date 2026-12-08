@@ -8,6 +8,8 @@ the header made "Réseaux sociaux" a skill, and the three years the CV states we
 proposed as 0, which removed every "confirmé" posting.
 """
 
+import pytest
+
 from jobhunter.programs import first_launch as fl
 
 CV = """Camille MARTIN
@@ -40,8 +42,53 @@ def test_mots_significatifs_radicaux():
         "ingenieur",
         "aéronautique",
     ]
-    # A word ending in "ss" or "us" keeps its end.
-    assert fl.mots_significatifs("Process manager") == ["process", "manager"]
+    # A word ending in "ss" or "us" keeps its end; « manager » names a rank, not a trade.
+    assert fl.mots_significatifs("Process manager") == ["process"]
+
+
+def test_mots_de_titre_sans_tete_generique():
+    # « aide », « chef », « agent » alone let in every « aide comptable », « chef de
+    # projet »: dropped next to the trade's word.
+    assert fl.mots_significatifs("Aide-soignant") == ["soignant"]
+    assert fl.mots_significatifs("Cheffe de rayon") == ["rayon"]
+    # Only generic words: the whole title, both genders.
+    assert fl.mots_significatifs("Auxiliaire de vie") == ["auxiliaire de vie"]
+    assert fl.mots_significatifs("Assistante de direction") == [
+        "assistant de direction",
+        "assistante de direction",
+    ]
+    # An acronym whole (« rh » would find « Rhône »); « poids » is not a plural.
+    assert fl.mots_significatifs("Responsable RH") == [r"re:\brh\b"]
+    assert fl.mots_significatifs("Chauffeur poids lourd") == ["chauffeur", "poids", "lourd"]
+
+
+@pytest.mark.parametrize(
+    "titre, famille",
+    [
+        ("Conducteur de travaux", "rome:F1201"),  # « ux » inside « travaux »
+        ("Auxiliaire de vie", "rome:K1306"),  # « ux » inside « auxiliaire »
+        ("Contrôleur de culture", "rome:A1302"),  # « contrôleur » is not finance here
+        ("Night auditor", "rome:G1703"),
+        ("Analyste financier", "finance"),
+        ("Analyste ESG", "rse"),
+        ("Data analyst", "data"),
+        ("Professeur des écoles", "enseignement"),
+        ("Graphiste", "design"),
+    ],
+)
+def test_famille_d_un_intitule(titre, famille):
+    assert fl.familles_visees([titre], {})[0][0] == famille
+
+
+def test_un_graphiste_garde_les_offres_de_designer():
+    from jobhunter.scoring import sorting
+
+    exclues = fl.familles_tri_a_exclure(["Graphiste"])
+    assert "design" not in exclues
+    assert "informatique" in exclues
+    # A profile written before the design family excluded those words with informatique.
+    assert "design" in sorting._exclus_avec_design(["informatique"], None)
+    assert "design" not in sorting._exclus_avec_design(exclues, list(sorting._METIERS_CATALOGUE))
 
 
 def test_le_metier_vise_n_est_pas_exclu_au_feminin():
@@ -144,19 +191,17 @@ def test_mots_generiques_ecartes_du_filtre():
         "controller",
         "controleur",
     ]
-    # Nothing more specific: the generic word stays, the filter is never empty.
-    assert fl.mots_significatifs("Chargé de projet") == ["chargé", "projet"]
+    # Nothing more specific: the whole title, so the filter is never empty and never
+    # « chargé » alone (every « chargé de… »).
+    assert fl.mots_significatifs("Chargé de projet") == ["chargé de projet"]
 
 
 def test_mots_du_titre_aux_deux_genres():
     # "infirmier" does not find "infirmière": both forms, whichever the CV writes.
     assert fl.mots_significatifs("Conseiller") == ["conseiller", "conseillère"]
-    assert fl.mots_significatifs("Directrice financière") == [
-        "directeur",
-        "directrice",
-        "financier",
-        "financière",
-    ]
+    # « Directrice » alone would match every director: only the trade word is kept.
+    assert fl.mots_significatifs("Directrice financière") == ["financier", "financière"]
+    assert fl.mots_significatifs("Infirmière") == ["infirmier", "nurse", "infirmière"]
     # And the other language: an English CV finds the French postings.
     assert fl.mots_significatifs("Developer") == ["developer", "développeur", "developpeur"]
 
@@ -413,3 +458,28 @@ def test_nouveau_profil_finance_retrouve_les_entreprises(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     cfg = json.loads((tmp_path / "data" / "sources_config.json").read_text(encoding="utf-8"))
     assert not {"ats_slugs", "workday_flux", "autres_flux"} & set(cfg)  # the engine's lists
+
+
+@pytest.mark.parametrize(
+    "titres, attendu",
+    [
+        (["Infirmier"], ["sante"]),
+        (["Développeur Python"], ["tech"]),
+        (["Réceptionniste"], ["hotellerie"]),
+        (["Conducteur de travaux"], ["btp"]),
+        (["Analyste financier"], []),  # finance: its ~90 companies are asked about apart
+    ],
+)
+def test_un_metier_coche_les_entreprises_de_son_secteur(titres, attendu):
+    # A profile outside finance used to start with no followed company at all.
+    ordre, _ = fl.familles_visees(titres, {})
+    assert fl.listes_du_metier(ordre) == attendu
+
+
+def test_chaque_liste_d_un_metier_existe():
+    from jobhunter.sources import company_lists
+
+    noms = {x.ident for x in company_lists.toutes()}
+    cibles = {l for v in fl._LISTES_FAMILLE.values() for l in v}
+    cibles |= {l for _p, l in fl._LISTES_DOMAINE}
+    assert cibles <= noms
