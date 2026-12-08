@@ -7,7 +7,11 @@ that the career-site pass (company_sites, morning pass 1f) asks them too:
 - Wikidata, for any country: companies with a headcount (P1128) of 500 or more, their
   website (P856) and industry (P452). One public SPARQL query, by country code.
 - in France, the SIRENE directory (recherche-entreprises.api.gouv.fr, public, no key):
-  companies of 1,000 employees or more, by activity section.
+  companies of 1,000 employees or more, by activity section. When the profile chose
+  places, first those of 500 or more with an establishment in its departments (3.92):
+  in the Creuse, 196 large employers, where the national list ranks the same groups
+  far behind. Their website comes from Wikidata, by SIREN number (P1616), so the
+  career-site pass can read their own site.
 
 Only the industries of the profile's job families are kept (a nurse gets hospitals,
 an analyst banks and insurers); a company whose industry is unknown is kept after
@@ -187,24 +191,33 @@ def lignes_sirene(donnees: dict[str, Any]) -> list[dict[str, Any]]:
                     "secteurs": [str(x.get("activite_principale") or "")],
                     "source": "sirene",
                     "tranche": str(x.get("tranche_effectif_salarie") or ""),
+                    "siren": str(x.get("siren") or ""),
                 }
             )
     return out
 
 
-def sirene(sections: str = "", limite: int = 400) -> list[dict[str, Any]]:
-    """French companies of 1,000+ employees, in these activity sections ("" = all)."""
+def sirene(
+    sections: str = "", limite: int = 400, departements: Sequence[str] = ()
+) -> list[dict[str, Any]]:
+    """French companies of 1,000+ employees, in these activity sections ("" = all).
+
+    With `departements`: those of 500+ with an establishment in one of them.
+    """
     import httpx
 
     out: list[dict[str, Any]] = []
     params: dict[str, Any] = {
-        "tranche_effectif_salarie": "42,51,52,53",
+        "tranche_effectif_salarie": "41,42,51,52,53" if departements else "42,51,52,53",
         "etat_administratif": "A",
         "per_page": 25,
     }
     if sections:
         params["section_activite_principale"] = ",".join(sections)
+    if departements:
+        params["departement"] = ",".join(departements)
     page = 1
+    attendu = False
     while len(out) < limite:
         try:
             r = _reseau.get_borne(
@@ -212,6 +225,10 @@ def sirene(sections: str = "", limite: int = 400) -> list[dict[str, Any]]:
             )
         except httpx.HTTPError:
             break
+        if r.status_code == 429 and not attendu:  # « come back later »: once, then stop
+            attendu = True
+            time.sleep(_reseau.retry_after(r.headers.get("Retry-After"), 5, 60))
+            continue
         if r.status_code != 200:
             break
         d = r.json()
@@ -222,6 +239,40 @@ def sirene(sections: str = "", limite: int = 400) -> list[dict[str, Any]]:
         page += 1
         time.sleep(PAUSE)
     return out[:limite]
+
+
+def sites_par_siren(sirens: Sequence[str]) -> dict[str, str]:
+    """{SIREN: official website} from Wikidata (P1616 → P856), 200 numbers a query."""
+    import httpx
+
+    out: dict[str, str] = {}
+    propres = [x for x in dict.fromkeys(sirens) if x.isdigit() and len(x) == 9]
+    for i in range(0, len(propres), 200):
+        valeurs = " ".join(f'"{x}"' for x in propres[i : i + 200])
+        requete = (
+            f"SELECT ?n ?s WHERE {{ VALUES ?n {{ {valeurs} }} ?c wdt:P1616 ?n; wdt:P856 ?s. }}"
+        )
+        if i:
+            time.sleep(PAUSE)
+        try:
+            r = _reseau.get_borne(
+                httpx,
+                WIKIDATA,
+                params={"query": requete, "format": "json"},
+                headers={**UA, "Accept": "application/sparql-results+json"},
+                timeout=60,
+                total=90,
+            )
+            if r.status_code != 200:
+                break
+            liaisons = (r.json().get("results") or {}).get("bindings") or []
+        except (httpx.HTTPError, ValueError):
+            break
+        for b in liaisons:
+            n, site = (b.get("n") or {}).get("value"), (b.get("s") or {}).get("value")
+            if n and site and str(site).startswith("http"):
+                out.setdefault(str(n), str(site))
+    return out
 
 
 def du_secteur(
@@ -262,8 +313,21 @@ def importer(n: int = 300, tous_secteurs: bool = False, dry: bool = False) -> di
     f = None if tous_secteurs else filtre(familles_du_profil())
     lus = wikidata(iso)
     if iso == "fr":
+        from jobhunter.scoring import zones
+
+        sections = f[1] if f else ""
+        deps = zones.departements_vises()
         time.sleep(PAUSE)
-        lus = sirene(f[1] if f else "") + lus
+        # The profile's departments first: gardes[:n] keeps the order.
+        francais = (sirene(sections, departements=deps) if deps else []) + sirene(sections)
+        uniques: dict[str, dict[str, Any]] = {}
+        for e in francais:  # a local employer is also in the national list
+            uniques.setdefault(e["nom"], e)
+        francais = list(uniques.values())
+        sites = sites_par_siren([e["siren"] for e in francais])
+        for e in francais:
+            e["site_web"] = sites.get(e["siren"], "")
+        lus = francais + lus
     gardes = du_secteur(lus, f)[:n]
     if dry:
         reg = companies.charger(_commun.QUEUE)
