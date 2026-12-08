@@ -107,11 +107,9 @@ ATS_SLUGS = {
     ],
     "smartrecruiters": [
         "SycomoreAssetManagement",
-        "BNPParibas",
-        "AXA",
-        "SocieteGenerale",
-        "Natixis",
-        "Amundi",
+        # BNPParibas, AXA, SocieteGenerale, Natixis, Amundi: removed 2026-12-08, 0 posting
+        # on SmartRecruiters since 22/10 (totalFound 0). Société Générale is read from its
+        # sitemap, Amundi from Talentsoft; BNP Paribas and AXA have no open feed yet.
         "rolandberger",
         "ecovadis",
         "capza",  # Capza (private debt and equity, Paris)
@@ -709,6 +707,13 @@ AUTRES_FLUX = [
     ("icims", "careers-ricardo.icims.com", "Ricardo"),
     ("sitemap", "https://www.sia-partners.com/sitemap.xml|/en/career/", "Sia Partners"),
     ("sitemap", "https://carbone4.com/jobs-sitemap.xml|/en/jobs/", "Carbone 4"),
+    # Société Générale (2026-12-08): followed on SmartRecruiters, 0 offer since 22/10;
+    # its own site lists ~400 offers of 60 days in its sitemap (French addresses).
+    (
+        "sitemap",
+        "https://careers.societegenerale.com/sitemap.xml|/offres-d-emploi/",
+        "Société Générale",
+    ),
     ("csod", "afd.csod.com|5", "AFD / Proparco"),
     ("csod", "worldbankgroup.csod.com|1", "Banque mondiale / IFC"),
     # International (2026-10-08).
