@@ -170,9 +170,23 @@ class BienvenueApi:
                 "parcours": str(prop.get("parcours") or ""),
                 "word": pdf and len(texte.strip()) >= welcome.PEU_DE_TEXTE,
             },
+            # The trade recognised from the titles: the form shows it, to confirm or change.
+            "metier": first_launch.metier_reconnu(str(prop.get("metiers") or "")),
             "secteurs": [[s, str(zones.CATALOGUE[s].get("libelle") or s)] for s in zones.CATALOGUE],
             "pays": zones._ISO_PAYS.get(str(prop.get("pays") or "fr"), "ton pays"),
         }
+
+    def metier_reconnu(self, metiers: str, rome: str = "") -> dict[str, Any]:
+        """The trade the target jobs name, again after the person edits them."""
+        from jobhunter.programs import first_launch
+
+        return dict(first_launch.metier_reconnu(str(metiers or ""), str(rome or "")))
+
+    def chercher_metiers(self, q: str) -> list[dict[str, str]]:
+        """Jobs of the ROME for what the person types, to choose their trade."""
+        from jobhunter.programs import rome_catalog
+
+        return [{"code": c, "libelle": lib} for c, lib in rome_catalog.chercher(str(q or ""))]
 
     def apercu_word(self, cv: str) -> dict[str, Any]:
         """Opens the Word version JobHunter would make of a PDF CV."""

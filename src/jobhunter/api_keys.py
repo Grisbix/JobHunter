@@ -43,6 +43,16 @@ class Cle:
     champs: tuple[str, ...]
     secrets: tuple[str, ...]  # fields masked during entry
     obtenir: str  # official page where the key is created
+    # What the form shows: one readable label per field (the site's own name for it in
+    # brackets), and the three steps to get the key. Shown in the app's language
+    # (web.texts), so French here.
+    etiquettes: tuple[str, ...] = ()
+    etapes: tuple[str, ...] = ()
+
+    def etiquette(self, champ: str) -> str:
+        """The form's label of `champ`, its raw name when none is written."""
+        i = self.champs.index(champ)
+        return self.etiquettes[i] if i < len(self.etiquettes) else champ
 
 
 CLES = {
@@ -55,6 +65,12 @@ CLES = {
             ("client_id", "client_secret"),
             ("client_secret",),
             "https://francetravail.io",
+            ("Identifiant client (client_id)", "Clé secrète (client_secret)"),
+            (
+                "Crée un compte sur francetravail.io, puis « Mes applications » → « Créer une application ».",
+                "Abonne l'application à l'API « Offres d'emploi v2 ».",
+                "Copie ici son identifiant client et sa clé secrète.",
+            ),
         ),
         Cle(
             "adzuna",
@@ -63,8 +79,27 @@ CLES = {
             ("app_id", "app_key"),
             ("app_key",),
             "https://developer.adzuna.com",
+            ("Identifiant (Application ID)", "Clé (Application Key)"),
+            (
+                "Crée un compte gratuit sur developer.adzuna.com (« Register »).",
+                "Ouvre « Dashboard » → « API Access Details ».",
+                "Copie ici l'Application ID et l'Application Key.",
+            ),
         ),
-        Cle("jooble", "Jooble", "jooble.json", ("key",), ("key",), "https://jooble.org/api/about"),
+        Cle(
+            "jooble",
+            "Jooble",
+            "jooble.json",
+            ("key",),
+            ("key",),
+            "https://jooble.org/api/about",
+            ("Clé API",),
+            (
+                "Remplis le formulaire de la page Jooble API.",
+                "La clé arrive par e-mail.",
+                "Colle-la ici.",
+            ),
+        ),
         Cle(
             "usajobs",
             "USAJOBS",
@@ -72,6 +107,12 @@ CLES = {
             ("email", "key"),
             ("key",),
             "https://developer.usajobs.gov/apirequest/",
+            ("E-mail de la demande", "Clé API"),
+            (
+                "Demande une clé sur developer.usajobs.gov avec ton e-mail.",
+                "La clé arrive par e-mail.",
+                "Saisis ici cet e-mail et la clé.",
+            ),
         ),
     )
 }
@@ -252,6 +293,24 @@ def conseillee(dossier: Path, pays: str) -> str | None:
     if nom is None or presente(dossier, nom):
         return None
     return nom
+
+
+def a_brancher(dossier: Path, pays: str) -> list[str]:
+    """The free keys that serve a profile in `pays` and are still missing, most useful first.
+
+    Each install plugs in its own: a key is personal, tied to its owner's account and
+    quota, and never shipped with the engine.
+    """
+    from jobhunter.sources.aggregators import ADZUNA_COUVERTS
+
+    pays = (pays or "fr").lower()
+    noms = [
+        *(["francetravail"] if pays == "fr" else []),
+        *(["usajobs"] if pays == "us" else []),
+        *(["adzuna"] if pays in ADZUNA_COUVERTS else []),
+        "jooble",
+    ]
+    return [n for n in noms if not presente(dossier, n)]
 
 
 def enregistrer(dossier: Path, nom: str, valeurs: dict[str, str]) -> Path:

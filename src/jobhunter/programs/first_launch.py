@@ -76,6 +76,7 @@ _EN = {
     "  faits du CV   : {} (vide)": "  CV facts      : {} (empty)",
     "  recherche     : {} mot(s)-cle(s)": "  search        : {} keyword(s)",
     " · listes d'entreprises finance/ESG videes": " · finance/ESG company lists emptied",
+    "  entreprises   : liste(s) cochee(s) : {}": "  companies     : list(s) ticked: {}",
     "\n4. A relire dans {}": "\n4. To read over in {}",
     "identite : champs « A COMPLETER »": "identite: fields « A COMPLETER »",
     "domaines[].parcours_fr : le paragraphe de parcours de tes lettres (3-4 phrases factuelles : formation, experiences, ce que tu apportes) — VIDE pour l'instant": "domaines[].parcours_fr: your letters' background paragraph (3-4 factual sentences: education, experience, what you bring) — EMPTY for now",
@@ -463,8 +464,12 @@ def competences_libres(texte, connues):
             continue
         if any(s in bas for s in synonymes if len(s) > 2) or bas in synonymes:
             continue
-        # Said in a sentence in lower case ("management d'équipe"), an acronym as it is.
-        dit = it if it[:2].isupper() else it[0].lower() + it[1:]
+        # Said in a sentence in lower case ("management d'équipe"); an acronym or a
+        # name with another capital as it is ("LinkedIn Recruiter", "Windows Server").
+        # "Permis C" is lowered: only a capital inside the first word or a second
+        # title-case word marks a name.
+        nom = it[:2].isupper() or re.match(r"^\w+[A-Z]|^\w+\s+[A-Z][a-zà-ÿ]", it)
+        dit = it if nom else it[0].lower() + it[1:]
         libres.setdefault(
             it[0].upper() + it[1:],
             {"synonymes": [bas], "en": it, "prose_fr": dit, "prose_en": dit, "libre": True},
@@ -735,6 +740,7 @@ _FEMININS = (
     (re.compile(r"(\w{3})euse\b"), r"\1eur"),  # vendeuse
     (re.compile(r"(\w{3})ienne\b"), r"\1ien"),  # technicienne
     (re.compile(r"(\w{3})ère\b"), r"\1er"),  # conseillère
+    (re.compile(r"(\w{4})ante\b"), r"\1ant"),  # assistante, consultante
 )
 _RX_FEMININ = re.compile(r"\b\w+(?:ée|eure|trice|euse|ienne|ère)\b", re.I)
 
@@ -752,7 +758,13 @@ def _radical(mot):
     The profile's words find what starts with them: the stem finds both forms.
     """
     mot = masculin(mot)
+    if mot in _INVARIABLES:
+        return mot
     return mot[:-1] if len(mot) > 4 and mot[-1] in "sx" and mot[-2] not in "su" else mot
+
+
+# Words ending in s or x in the singular: « poids » is not the plural of « poid ».
+_INVARIABLES = {"poids", "temps", "corps", "cours", "repas", "bras", "prix", "choix", "gaz"}
 
 
 # Words that say little alone: in a title filter, "gestion" lets in every "gestion de
@@ -775,6 +787,37 @@ _GENERIQUES = {
     "service",
     "client",
     "structure",
+    # Heads that name a rank, not a trade: « Aide-soignant » is a soignant, « Chef de
+    # rayon » a rayon. Alone, « aide » let in every « aide comptable » and gave them the
+    # core title's cap.
+    "aide",
+    "agent",
+    "chef",
+    "employé",
+    "employe",
+    "ouvrier",
+    "opérateur",
+    "operateur",
+    "conseiller",
+    "gestionnaire",
+    "adjoint",
+    "auxiliaire",
+    "manager",
+    "directeur",
+    "direction",
+    "équipe",
+    "equipe",
+    "polyvalent",
+    "principal",
+    "général",
+    "general",
+    "technique",
+    # Feminines that masculin() does not fold.
+    "assistante",
+    "cheffe",
+    "agente",
+    "adjointe",
+    "polyvalente",
 }
 
 
@@ -786,7 +829,9 @@ def _formes(mot):
     """
     masc = _radical(mot)
     formes = [masc]
-    tel = mot[:-1] if len(mot) > 4 and mot[-1] in "sx" and mot[-2] not in "su" else mot
+    tel = mot
+    if mot not in _INVARIABLES and len(mot) > 4 and mot[-1] in "sx" and mot[-2] not in "su":
+        tel = mot[:-1]
     if not tel.startswith(masc):
         formes.append(tel)
     elif re.search(r"(?:i|ll)er$", masc):
@@ -856,7 +901,19 @@ def filtre_metier(mots_cibles, mots_famille):
     return list(dict.fromkeys([" / ".join(tetes) + " + " + " / ".join(autres), *autres, *famille]))
 
 
+# What a title says besides its trade: dropped from the whole-title phrase, where the
+# articles stay (« auxiliaire de vie »).
+_HORS_PHRASE = {m for m in _VIDES if len(m) > 3 or "/" in m or "-" in m} | {"cdi", "cdd"}
+
+
 def mots_significatifs(titre):
+    # An acronym of two or three capitals names the trade (« RH », « BTP »), whole: a
+    # bare « rh » would find « Rhône ».
+    sigles = [
+        r"re:\b" + s.lower() + r"\b"
+        for s in re.findall(r"\b[A-Z]{2,3}\b", titre)
+        if s.lower() not in _VIDES
+    ]
     mots = re.findall(r"[a-zA-ZÀ-ÿ&+#.]+", titre.lower())
     tous = list(
         dict.fromkeys(
@@ -867,7 +924,17 @@ def mots_significatifs(titre):
             for t in _traductions(f)
         )
     )
-    return [m for m in tous if m not in _GENERIQUES] or tous
+    tous = list(dict.fromkeys(tous + sigles))
+    propres = [m for m in tous if m not in _GENERIQUES and masculin(m) not in _GENERIQUES]
+    if propres:
+        return propres
+    # Only generic words (« Auxiliaire de vie », « Chef de projet »): the whole title,
+    # in both genders, says the trade where « auxiliaire » alone says nothing.
+    garde = [w for w in titre.lower().split() if w not in _HORS_PHRASE]
+    if len(garde) < 2:
+        return tous  # one word (« Conseiller »): its two genders
+    phrase = " ".join(garde).strip(" -")
+    return list(dict.fromkeys(x for x in (masculin(phrase), phrase) if x)) or tous
 
 
 _NOMBRES = {
@@ -987,19 +1054,101 @@ _EXCLUS_DEFAUT = [
 ]
 
 
-def familles_visees(metiers, comps):
+# The ROME domains (code prefixes) where each hand-written family's jobs live.
+_DOMAINES_FAMILLE = {
+    "finance": ("C", "M12", "M13"),
+    "data": ("M18", "M14", "K24"),
+    "dev": ("M18", "E11", "E12", "E14"),
+    "marketing": ("E", "M17", "D14"),
+    "commercial": ("D", "M17", "C", "G13", "H11"),
+    "rh": ("M15", "K18"),
+    "juridique": ("K19", "M13", "C"),
+    "projet": ("M", "E", "F11", "H", "K14", "K18", "I11"),
+    "ingenierie": ("H", "I", "F11", "F12", "K24"),
+    "logistique": ("N", "M11"),
+    "rse": ("A12", "H13", "K14", "K18", "M14", "C13", "H27", "K23"),
+    "conseil": ("M", "C", "K14", "K18"),
+    "design": ("E", "B", "H12", "F11"),
+    "sante": ("J", "K11"),
+    "enseignement": ("K21", "K12"),
+}
+
+
+# The sector lists (sources/lists/*.json) a trade opens at first launch: its
+# hand-written family, else its ROME domain. Without them a profile outside finance
+# started with no followed company at all; the lists stay ticked in Sources.
+_LISTES_FAMILLE = {
+    "sante": ("sante",),
+    "data": ("tech",),
+    "dev": ("tech",),
+    "design": ("commerce", "tech"),
+    "marketing": ("commerce",),
+    "commercial": ("commerce",),
+    "ingenierie": ("industrie",),
+    "logistique": ("industrie",),
+}
+_LISTES_DOMAINE = (
+    ("M18", "tech"),
+    ("J", "sante"),
+    ("D", "commerce"),
+    ("G", "hotellerie"),
+    ("F", "btp"),
+    ("H", "industrie"),
+    ("I", "industrie"),
+)
+
+
+def listes_du_metier(ordre):
+    """The sector lists to tick for the first family of `ordre` (familles_visees)."""
+    if not ordre:
+        return []
+    f = ordre[0]
+    if f.startswith(rome_catalog.PREFIXE):
+        dom = f[len(rome_catalog.PREFIXE) :]
+        return [liste for p, liste in _LISTES_DOMAINE if dom.startswith(p)][:1]
+    return list(_LISTES_FAMILLE.get(f, ()))
+
+
+def _compatible(famille, domaine):
+    """Does a ROME domain (« F12 ») belong to a hand-written family?"""
+    return any(domaine.startswith(p) for p in _DOMAINES_FAMILLE.get(famille, ()))
+
+
+def _mot_present(mot, txt):
+    """A family word at the start of a word of `txt`; a short one (« ux », « rh ») whole.
+
+    A plain substring test put 687 ROME titles in the design family (« ux » in
+    « travaux », « auxiliaire ») and 156 in teaching (« formation » in « information »).
+    """
+    m = mot.lower()
+    corps = re.escape(m.strip())
+    entier = m.endswith(" ") or len(m.strip()) <= 3
+    return bool(re.search(r"(?<![^\W\d_])" + corps + (r"(?![^\W\d_])" if entier else ""), txt))
+
+
+def familles_visees(metiers, comps, rome=""):
     """Score per family: targeted titles (strong) + CV skills.
 
     The hand-written families first; when no title names one of them, the ROME's job
     for the titles ("rome:G1203", an animatrice's) is the family: without it, any trade
-    outside the 15 families had no core axis and no skill (rome_catalog).
+    outside the 15 families had no core axis and no skill (rome_catalog). `rome` is
+    the job the person chose on the welcome form, over the one the titles name.
     """
     score = {f: 0 for f in FAMILLES}
     txt = " " + " ".join(metiers).lower() + " "
     for f, (_lib, mots) in FAMILLES.items():
-        score[f] += 3 * sum(1 for m in mots if m.lower() in txt)
+        score[f] += 3 * sum(1 for m in mots if _mot_present(m, txt))
+    # A generic family word (« technicien », « contrôleur », « production ») must not
+    # pull a job the ROME names surely into another trade: « Contrôleur de culture »
+    # is farming, not finance. The hand family stays when its ROME domains hold the job.
+    surs = [rome] if rome else [c for c in map(rome_catalog.metier_sur, metiers) if c][:1]
+    if surs and any(score.values()):
+        dom = surs[0][:3]
+        if not any(score[f] and _compatible(f, dom) for f in FAMILLES):
+            score = {f: 0 for f in FAMILLES}
     if not any(score.values()):
-        for i, code in enumerate(rome_catalog.metiers_de(metiers)[:2]):
+        codes = [rome] if rome else rome_catalog.metiers_de(metiers)[:2]
+        for i, code in enumerate(codes):
             score[rome_catalog.PREFIXE + code] = 4 - i
     for v in comps.values():
         if v.get("famille"):
@@ -1014,6 +1163,25 @@ def mots_famille(f):
     return list(FAMILLES.get(f, ("", []))[1])
 
 
+def metier_reconnu(metiers, rome=""):
+    """What the welcome form says of the target jobs: {code, libelle, famille}.
+
+    `famille` is the hand-written family the titles name (« Finance »), which keeps the
+    priority; `code` and `libelle` the ROME job, chosen or found. All empty: not
+    recognised, the person is asked to choose (a profile without a trade has no core
+    axis).
+    """
+    titres = [m.strip() for m in (metiers or "").split(",") if m.strip()]
+    ordre, score = familles_visees(titres, {}, rome if rome_catalog.existe(rome) else "")
+    main = next((f for f in ordre if f in FAMILLES and score[f] >= 3), "")
+    code = rome if rome_catalog.existe(rome) else next(iter(rome_catalog.metiers_de(titres)), "")
+    return {
+        "code": code,
+        "libelle": rome_catalog.libelle(code),
+        "famille": FAMILLES[main][0] if main else "",
+    }
+
+
 def nom_axe(f, genre="m"):
     """An axis's name in the profile: the family's key, or the ROME job's title."""
     if not f.startswith(rome_catalog.PREFIXE):
@@ -1021,14 +1189,14 @@ def nom_axe(f, genre="m"):
     return rome_catalog.nom(f[len(rome_catalog.PREFIXE) :], genre) or f
 
 
-def competences_rome(cv_txt, metiers, comps, coeur):
+def competences_rome(cv_txt, metiers, comps, coeur, rome=""):
     """The ROME job's skills, for the first target title: the CV's and the others.
 
     Those the CV names join its skills in the core family (no posting skill is ever
     added that the CV does not carry); the others only feed the ATS %. One a catalogue
     skill already covers (same synonym) is left out.
     """
-    codes = rome_catalog.metiers_de(metiers[:1])
+    codes = [rome] if rome else rome_catalog.metiers_de(metiers[:1])
     if not codes:
         return {}, {}
     connus = {s for v in comps.values() for s in v.get("synonymes", ())}
@@ -1133,9 +1301,10 @@ def construire(cv_txt, cv_nom, rep):
             resume_en = parcours
         elif langue_du_cv(parcours) == "fr":
             resume_fr = parcours
-    ordre, score = familles_visees(metiers, comps)
+    rome = rep.get("rome") or ""
+    ordre, score = familles_visees(metiers, comps, rome)
     coeur = ordre[0] if ordre else ""
-    rome_cv, rome_ats = competences_rome(cv_txt, metiers, comps, coeur)
+    rome_cv, rome_ats = competences_rome(cv_txt, metiers, comps, coeur, rome)
     comps = {**comps, **rome_cv}
     mots_cibles = sorted({m for t in metiers for m in mots_significatifs(t)})
 
@@ -1217,6 +1386,11 @@ def construire(cv_txt, cv_nom, rep):
 
     # Masculine form too: postings write "Chargé(e)", "Chargé H/F".
     formes = list(dict.fromkeys(f for t in metiers for f in (t.lower(), masculin(t.lower()))))
+    # A ROME job is also searched under its usual titles: « aide-soignant » alone missed
+    # every « aide soignant » and « AS » posting the sites index apart.
+    if coeur.startswith(rome_catalog.PREFIXE):
+        courants = rome_catalog.intitules_courants(coeur[len(rome_catalog.PREFIXE) :])
+        formes = list(dict.fromkeys(formes + [c for c in courants if c not in formes]))
     mots_cles = list(
         dict.fromkeys(
             formes + ([f"{t} junior" for t in formes[:2] if "junior" not in t] if junior else [])
@@ -1479,6 +1653,9 @@ def main(argv=None):
         help="CV as PDF: rebuild a .docx adapted to each offer (o), or send it as is (n)",
     )
     ap.add_argument("--parcours", help="the letters' background paragraph (else read in the CV)")
+    ap.add_argument(
+        "--rome", default="", help="the ROME job code chosen (else found from the titles)"
+    )
     a = ap.parse_args(argv)
 
     sortie = Path(a.profil)
@@ -1666,7 +1843,8 @@ def main(argv=None):
         lieu["lieux"] = list(dict.fromkeys(noms))
         if lieu["cle"] not in [s.get("cle") for s in sec if isinstance(s, dict)]:
             sec.append(lieu)
-    ordre, _ = familles_visees(metiers, comps)
+    rome = a.rome if rome_catalog.existe(a.rome) else ""
+    ordre, _ = familles_visees(metiers, comps, rome)
     finance = bool(ordre) and ordre[0] in ("finance", "rse", "conseil")
     # Asked only of a finance profile: the default companies are banks and asset managers.
     garder = (
@@ -1692,6 +1870,7 @@ def main(argv=None):
         "secondaires": sec,
         "monde": monde,
         "parcours": a.parcours or "",
+        "rome": rome,
     }
 
     print(_t("\n3. Ecriture"))
@@ -1725,6 +1904,11 @@ def main(argv=None):
     os.environ["PROFIL_JOBHUNTER"] = str(sortie)
     _profil.recharger(sortie)
     profil["tri"]["metiers_exclus"] = familles_tri_a_exclure(metiers)
+    # The families this list was made against: a family added later is not mistaken
+    # for one the person kept (scoring.sorting._exclus_avec_design).
+    from jobhunter.scoring import sorting as _tri
+
+    profil["tri"]["familles_connues"] = list(_tri._METIERS_CATALOGUE)
     sortie.write_text(json.dumps(profil, ensure_ascii=False, indent=1), encoding="utf-8")
     print(_t("  profil        : {}").format(sortie.relative_to(RACINE).as_posix()))
 
@@ -1765,7 +1949,9 @@ def main(argv=None):
     if not garder:
         cfg["ats_slugs"], cfg["workday_flux"], cfg["autres_flux"] = {}, [], []
         # The sector lists (3.32) are ticked in the app: Sources → Entreprises suivies.
-        cfg["listes"] = []
+        # Outside finance the trade's own sector starts ticked; a finance profile that
+        # declined its ~90 companies starts with none.
+        cfg["listes"] = [] if finance else listes_du_metier(ordre)
     else:
         # A new profile starts from the main one's settings, whose lists may have been
         # emptied (a non-finance main profile): "keep" then gave a finance profile no
@@ -1782,6 +1968,8 @@ def main(argv=None):
         _t("  recherche     : {} mot(s)-cle(s)").format(len(cfg["keywords"]))
         + ("" if garder or not finance else _t(" · listes d'entreprises finance/ESG videes"))
     )
+    if not garder and cfg["listes"]:
+        print(_t("  entreprises   : liste(s) cochee(s) : {}").format(", ".join(cfg["listes"])))
 
     print(_t("\n4. A relire dans {}").format(sortie.relative_to(RACINE).as_posix()))
     manque = []

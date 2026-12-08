@@ -121,10 +121,35 @@ def metier_de(titre: str) -> str:
     containing it wins. Last, a title sharing the target's head noun
     (« Développeur Python » → a « Développeur informatique »).
     """
+    return next(iter(classement(titre)), "")
+
+
+def classement(titre: str) -> list[str]:
+    """The ROME codes close to a title, the best first (metier_de's order)."""
+    meilleur = _scores(titre)
+    return sorted(meilleur, key=lambda c: meilleur[c], reverse=True)
+
+
+def metier_sur(titre: str) -> str:
+    """The ROME code only when the title contains one of its titles whole, else "".
+
+    « Conducteur de travaux » contains « conducteur de travaux »: sure. « Analyste ESG »
+    only shares its head noun with ROME titles: a guess, which must not override a
+    hand-written family.
+    """
+    meilleur = _scores(titre)
+    if not meilleur:
+        return ""
+    code = max(meilleur, key=lambda c: meilleur[c])
+    return code if meilleur[code][0] >= 100 else ""
+
+
+def _scores(titre: str) -> dict[str, tuple[int, int]]:
+    """{code: (best match strength, number of matching titles)} for a title."""
     t = _mots(titre)
     tete = _tete(titre)
     if not t:
-        return ""
+        return {}
     meilleur: dict[str, tuple[int, int]] = {}
     for code, f, principal in _index():
         if f == t:
@@ -139,9 +164,38 @@ def metier_de(titre: str) -> str:
             continue
         fort, voix = meilleur.get(code, (0, 0))
         meilleur[code] = (max(fort, s), voix + 1)
-    if not meilleur:
-        return ""
-    return max(meilleur, key=lambda c: meilleur[c])
+    return meilleur
+
+
+@functools.cache
+def _titres_metiers() -> list[tuple[str, int, list[str]]]:
+    """(code, 0 for the job's own label else 1, the title's words) for the search."""
+    return [
+        (m["code"], i and 1, _cle(a).split())
+        for m in donnees()["metiers"]
+        for i, a in enumerate([m["libelle"], *m["appellations"]])
+    ]
+
+
+def chercher(q: str, n: int = 8) -> list[tuple[str, str]]:
+    """Jobs for what the person types (« anim », « aide soign »): [(code, label)].
+
+    Each typed word starts a word of a title; the job's own label before its other
+    titles, then the shortest title.
+    """
+    k = _cle(q).split()
+    if not k or len("".join(k)) < 2:
+        return []
+    rang: dict[str, tuple[int, int]] = {}
+    for code, autre, mots in _titres_metiers():
+        if all(any(m.startswith(x) for m in mots) for x in k):
+            r = (autre, len(mots))
+            rang[code] = min(rang.get(code, r), r)
+    return [(c, libelle(c)) for c in sorted(rang, key=lambda c: rang[c])[:n]]
+
+
+def existe(code: str) -> bool:
+    return code in _par_code()
 
 
 def metiers_de(titres: list[str]) -> list[str]:
@@ -171,6 +225,25 @@ def mots_titre(code: str) -> list[str]:
     out = [f for a in m["appellations"] or [m["libelle"]] for f in formes(a)]
     # Titles of five words and more are descriptions; no posting is titled that way.
     return list(dict.fromkeys(f for f in out if len(f.split()) <= 4))
+
+
+def intitules_courants(code: str, n: int = 2) -> list[str]:
+    """The job's usual titles to search with, lower case, masculine (postings write
+    « Aide-soignant H/F »): its principal title first, four words at most."""
+    m = _par_code().get(code)
+    if not m:
+        return []
+    out: list[str] = []
+    # The job's own label, then its shortest titles: the long ones are specialties
+    # (« aide-soignant en gériatrie »), the short ones what postings write.
+    autres = sorted(m["appellations"], key=lambda a: len(formes(a)[0].split()))
+    for a in [m["libelle"], *autres]:
+        masc = re.sub(r"\s*\([^)]*\)", "", formes(a)[0]).strip().lower()
+        if masc and len(masc.split()) <= 4 and masc not in out:
+            out.append(masc)
+        if len(out) == n:
+            break
+    return out
 
 
 def _diplome(savoir: str) -> bool:
@@ -208,22 +281,31 @@ def competences(code: str) -> dict[str, dict]:
     """{label: {famille, synonymes, en, rome}} for a job's knowledge items.
 
     The family is "rome:<code>": first_launch moves them into the core family.
-    No English label: the ROME is French, the English letter does not quote them.
+    `en` is the English label (translated, tools/rome_en.json.gz); a diploma keeps its
+    acronym. The English label is also searched (English CVs and postings) when it
+    has two words or more.
     """
     m = _par_code().get(code)
     if not m:
         return {}
     items = donnees()["items"]
+    anglais = donnees().get("items_en") or [""] * len(items)
     out = {}
     for i in m["savoirs"]:
         lab = items[i]
         syn = synonymes(lab)
         if not syn:
             continue
+        en = anglais[i]
         # A diploma is said by its acronym (« BPJEPS »), not its full name.
         if _diplome(lab):
-            lab = " / ".join(s.upper() for s in syn)
-        out[lab] = {"famille": PREFIXE + code, "synonymes": syn, "en": "", "rome": True}
+            lab = en = " / ".join(s.upper() for s in syn)
+        else:
+            # « Knowledge of educational games » is written « educational games » in a CV.
+            cherche = re.sub(r"^knowledge of (?:the )?", "", en.lower())
+            if len(cherche.split()) >= 2 and cherche not in syn:
+                syn = [*syn, cherche]
+        out[lab] = {"famille": PREFIXE + code, "synonymes": syn, "en": en, "rome": True}
     return out
 
 

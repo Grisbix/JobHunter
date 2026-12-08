@@ -202,7 +202,14 @@ ONGLETS_SOURCES.acces = async (vue) => {
   const d = await appel("acces");
   if (!d) return vue.replaceChildren(h("div", { class: "vide" }, HORS_APPLI));
   const recharger = () => ONGLETS_SOURCES.acces(vue);
+  // The free keys this profile's country can use and that are still missing: each
+  // install plugs in its own (api_keys.a_brancher).
+  const brancher = (d.a_brancher || []).length ? h("div", { class: "verre panneau large" },
+    h("div", { class: "titre-ligne" }, h("h2", {}, "Sources gratuites à brancher")),
+    h("div", { class: "sous", style: "margin:4px 0 12px" }, "Une clé gratuite par site, à ton nom : quelques minutes chacune, beaucoup plus d'offres."),
+    h("div", { class: "boutons" }, d.a_brancher.map((c) => bouton(`Brancher ${c.libelle}`, "cle", () => saisirCle(c.nom, recharger), "plein")))) : null;
   vue.replaceChildren(h("div", { class: "grille" },
+    brancher,
     h("div", { class: "verre panneau large" },
       h("div", { class: "titre-ligne" }, h("h2", {}, "Collecte des offres"),
         h("span", { class: "sous" }, "Appels d'API aujourd'hui (tous profils) : " + d.quotas.map((q) => `${q.nom} ${q.n}${q.plafond ? "/" + q.plafond : ""}`).join(" · "))),
@@ -239,14 +246,25 @@ ONGLETS_SOURCES.acces = async (vue) => {
 async function saisirCle(nom, apres) {
   const c = await ecrire("cle_champs", nom);
   if (!c) return;
-  const champs = c.champs.map((x) => [x.nom, h("input", { class: "champ-texte", type: x.secret ? "password" : "text", autocomplete: "off",
+  const champs = c.champs.map((x) => [x.nom, x.libelle || x.nom, h("input", { class: "champ-texte", type: x.secret ? "password" : "text", autocomplete: "off",
     placeholder: c.deja ? "laisser vide : garder la valeur enregistrée" : "" })]);
-  const valeurs = await dialogue(`Clé ${c.libelle}`, `${c.deja ? "Une clé est déjà enregistrée. " : ""}Crée-la sur ${c.obtenir}. Elle va dans son fichier, jamais ailleurs.`,
-    h("div", { class: "formulaire" }, champs.map(([n, e]) => h("label", { class: "champ-form" }, n, e))),
-    [["Enregistrer", "plein", () => Object.fromEntries(champs.map(([n, e]) => [n, e.value]))]]);
-  champs.forEach(([, e]) => { e.value = ""; });
+  // The three steps to get it, and its page one click away: the address alone, as
+  // text, left the person to copy it into a browser.
+  const guide = h("div", {},
+    (c.etapes || []).length ? h("ol", { style: "margin:0 0 10px 18px;padding:0" }, c.etapes.map((t) => h("li", {}, t))) : null,
+    h("div", { class: "boutons", style: "margin-bottom:10px" }, bouton("Ouvrir la page de la clé", "sortie", () => ecrire("ouvrir_lien", c.obtenir))));
+  const valeurs = await dialogue(`Clé ${c.libelle}`, `${c.deja ? "Une clé est déjà enregistrée. " : ""}Elle va dans son fichier, chiffrée, jamais ailleurs.`,
+    h("div", {}, guide, h("div", { class: "formulaire" }, champs.map(([, l, e]) => h("label", { class: "champ-form" }, l, e)))),
+    [["Enregistrer", "plein", () => Object.fromEntries(champs.map(([n, , e]) => [n, e.value]))]]);
+  champs.forEach(([, , e]) => { e.value = ""; });
   if (!valeurs) return;
-  if (await ecrire("saisir_cle", nom, valeurs)) { toast(`Clé ${c.libelle} enregistrée.`); apres && apres(); }
+  if (!await ecrire("saisir_cle", nom, valeurs)) return;
+  toast(`Clé ${c.libelle} enregistrée. Test en cours…`);
+  // Tested at once: a wrong copy or an API not subscribed shows now, not at the
+  // next morning's collection.
+  const r = await ecrire("tester_cle", nom);
+  if (r) toast(r.message, !r.reussi);
+  apres && apres();
 }
 
 // --- Statistics (the desktop's Stats panel) -----------------------------------------

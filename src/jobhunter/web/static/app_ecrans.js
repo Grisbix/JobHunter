@@ -266,7 +266,7 @@ async function choisirColonnes() {
 }
 
 async function enregistrerVue() {
-  const champ = h("input", { class: "champ-texte", placeholder: "par exemple : ESG à Paris, 8+" });
+  const champ = h("input", { class: "champ-texte", placeholder: "par exemple : Paris, 8 et plus" });
   const nom = await dialogue("Enregistrer la vue", "Garde les filtres et le tri de l'écran sous un nom (même nom : remplacée).",
     champ, [["Enregistrer", "plein", () => champ.value.trim() || undefined]]);
   if (!nom) return;

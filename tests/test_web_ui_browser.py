@@ -124,3 +124,44 @@ def test_la_fenetre_ouverte_revoit_les_mises_a_jour_toutes_les_6_heures(page, fe
     p.wait_for_function("window.__appels.filter((a) => a[0] === 'annonce_maj').length === 2")
     p.clock.run_for(6 * 3600 * 1000)
     p.wait_for_function("window.__appels.filter((a) => a[0] === 'annonce_maj').length === 3")
+
+
+def test_metier_reconnu_puis_change(fenetre, tmp_path):
+    lu = {
+        "ok": True,
+        "cv": "C:/cv.pdf",
+        "nom": "cv.pdf",
+        "peu": "",
+        "pdf": False,
+        "a_completer": "A COMPLETER",
+        "propositions": {
+            "prenom": "Léa",
+            "metiers": "Fée des goûters",
+            "genre": "f",
+            "prioritaires": [],
+            "entreprises": False,
+            "annees": 2,
+        },
+        "secteurs": [],
+        "pays": "France",
+        "metier": {"code": "", "libelle": "", "famille": ""},
+    }
+    p = fenetre(
+        bienvenue={"profil": False},
+        lire_cv=lu,
+        chercher_metiers=[{"code": "G1203", "libelle": "Animateur / Animatrice jeunesse"}],
+        creer_mon_profil={"ok": False, "erreur": "arrêt du test"},
+    )
+    p.get_by_text("Dépose ton CV ici").wait_for()
+    p.evaluate("cvDepose('C:/cv.pdf')")
+    # Nothing recognised: said loudly; the finance companies are not offered.
+    p.get_by_text("Métier pas reconnu").wait_for()
+    assert p.get_by_text("entreprises de finance").count() == 0
+    p.get_by_role("button", name="Changer").click()
+    p.get_by_placeholder("Cherche ton métier…").fill("anim")
+    p.get_by_role("button", name="Animateur / Animatrice jeunesse").click()
+    p.get_by_text("Métier reconnu :").wait_for()
+    p.screenshot(path=str(tmp_path / "metier.png"), full_page=True)
+    p.get_by_role("button", name="Créer mon profil").click()
+    p.get_by_text("arrêt du test").wait_for()
+    assert appels(p, "creer_mon_profil")[0][1]["rome"] == "G1203"

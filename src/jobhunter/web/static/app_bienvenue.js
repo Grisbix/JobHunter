@@ -85,6 +85,33 @@ async function formulaireProfil(cv) {
       onchange: (e) => { rep[cle] = e.target.checked ? [...rep[cle], code] : rep[cle].filter((x) => x !== code); } }), lib)));
   const coche = (cle, lib) => h("label", { class: "case-colonne" },
     h("input", { type: "checkbox", checked: !!rep[cle], onchange: (e) => { rep[cle] = e.target.checked; } }), lib);
+  // The trade the titles name (ROME 4.0), to confirm or change: without one, a job
+  // outside the hand-written families had a profile with no skill of its trade.
+  rep.rome = (l.metier && l.metier.code) || "";
+  let choisi = false;  // picked in the list: no longer follows the titles
+  const metier = h("div", { class: "metier-reconnu" });
+  const resultats = h("div", { class: "resultats-metier" });
+  const recherche = h("input", { placeholder: "Cherche ton métier…", hidden: true, oninput: async (e) => {
+    const r = await appel("chercher_metiers", e.target.value);
+    resultats.replaceChildren(...(r && r.length ? r.map((m) => bouton(m.libelle, "", () => {
+      rep.rome = m.code; choisi = true;
+      recherche.hidden = true; recherche.value = ""; resultats.replaceChildren();
+      dessinerMetier({ code: m.code, libelle: m.libelle });
+    })) : [h("span", { class: "sous" }, "Aucun métier trouvé.")]));
+  } });
+  const dessinerMetier = (m) => metier.replaceChildren(
+    m.libelle
+      ? h("span", { class: "sous" }, "Métier reconnu :", " ", h("strong", { translate: "no" }, m.libelle))
+      : h("span", { class: "erreur-texte" }, "Métier pas reconnu : choisis-le, sinon ton profil n'aura pas les compétences de ton métier."),
+    bouton("Changer", "", () => { recherche.hidden = false; recherche.focus(); }));
+  dessinerMetier(l.metier || {});
+  const champMetiers = h("label", { class: "champ-form" }, h("span", {}, "Métiers visés"),
+    h("input", { value: rep.metiers ?? "", oninput: (e) => { rep.metiers = e.target.value; },
+      onchange: async () => {
+        if (choisi) return;
+        const m = await appel("metier_reconnu", rep.metiers);
+        if (m) { rep.rome = m.code || ""; dessinerMetier(m); }
+      } }));
   const pays = h("label", { class: "champ-form", hidden: true }, h("span", {}, "Pays ou régions"),
     h("input", { placeholder: "ex. : Suisse, Belgique, Europe, monde", oninput: (e) => { rep.pays_etrangers = e.target.value; } }));
   const ou = h("div", { class: "ou" });
@@ -128,15 +155,17 @@ async function formulaireProfil(cv) {
     h("p", { class: "sous" }, "Vérifie et complète : rien n'est écrit tant que tu n'as pas validé."),
     h("div", { class: "formulaire" },
       champ("prenom", "Prénom"), champ("nom", "Nom"), champ("email", "Email"), champ("telephone", "Téléphone"),
-      champ("ville", "Ville"), champ("metiers", "Métiers visés"), champ("annees", "Années d'expérience", "number"),
+      champ("ville", "Ville"), champMetiers, champ("annees", "Années d'expérience", "number"),
       h("div", { class: "champ-form" }, h("span", {}, "Accords"), genre)),
     h("p", { class: "sous" }, "Métiers séparés par des virgules ; années d'expérience stages compris ; les accords sont ceux de tes lettres."),
+    metier, recherche, resultats,
     sousTitre("Secteurs prioritaires"), coches("prioritaires"),
     sousTitre("Secteurs secondaires (facultatif)"), coches("secondaires"),
     h("label", { class: "champ-form" }, h("span", {}, "Autres villes"),
       h("input", { placeholder: "facultatif, séparées par des virgules", oninput: (e) => { rep.villes = e.target.value; } })),
     sousTitre("Où chercher"), ou, pays,
-    coche("entreprises", "Suivre les ~90 entreprises de finance / ESG proposées"),
+    // Banks and asset managers: offered to a finance profile only.
+    p.entreprises ? coche("entreprises", "Suivre les ~90 entreprises de finance / ESG proposées") : null,
     sousTitre("Ton CV et tes lettres"), ...word,
     h("p", { class: "sous" }, "Le paragraphe de parcours de tes lettres"), parcours,
     h("div", { class: "boutons" }, bouton("Reprendre celui de ma lettre…", "", async () => {
