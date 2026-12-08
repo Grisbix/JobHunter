@@ -28,6 +28,28 @@ import jobhunter.locales  # noqa: E402
 
 jobhunter.locales.systeme = lambda: "fr"
 
+# The variables that point the engine at a user's data folder. A test run started from
+# a shell that exported them (the real-data bench of docs/tests.md, or a terminal left
+# that way) ran the whole suite on that user's files: on 06/12/2026 one run wrote a
+# test's « update to 1.3.0 expected » into the real folder, and eight tests read the
+# real profile's seventeen keywords instead of their own. Only the tests marked
+# `donnees_reelles`, run on purpose with `-m donnees_reelles`, may see them.
+VARIABLES_DONNEES = ("JOBHUNTER_RACINE", "JOBHUNTER_PRINCIPALE")
+
+
+def donnees_reelles_demandees(markexpr: str) -> bool:
+    """True when the -m expression selects the real-data tests (and not their negation)."""
+    m = " ".join((markexpr or "").split())
+    return "donnees_reelles" in m and "not donnees_reelles" not in m
+
+
+def pytest_configure(config):
+    # Runs after this file loads and before any test module imports the engine, whose
+    # modules fix their paths at import.
+    if not donnees_reelles_demandees(config.getoption("markexpr", "")):
+        for nom in VARIABLES_DONNEES:
+            os.environ.pop(nom, None)
+
 
 class Reponse:
     """Minimal HTTP response, matching what the engine reads."""
