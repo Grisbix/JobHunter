@@ -481,6 +481,56 @@ ICIMS_PAGES = 15
 
 SITEMAP_JOURS = 60
 
+# Mode « jsonld »: offer pages read per feed and per pass, newest first, and the pause
+# between two. The rest waits for the next pass; pages already in the queue are skipped.
+SITEMAP_PAGES = 40
+SITEMAP_PAUSE = 1.0
+
+_CONNUES: set[str] | None = None
+
+
+def _connues() -> set[str]:
+    """Normalised URLs of the queue, read once per process (« jsonld » feeds skip them)."""
+    global _CONNUES
+    if _CONNUES is None:
+        from jobhunter.storage import queue as queue_io
+
+        try:
+            _CONNUES = {
+                _commun._norm_url(x.get("url"))
+                for x in queue_io.charger(_commun.QUEUE, descriptions=False)
+                if x.get("url")
+            }
+        except Exception:  # noqa: BLE001
+            _CONNUES = set()
+    return _CONNUES
+
+
+def _offre_jsonld(httpx: Any, loc: str, date: str, nom: str, source: str) -> dict[str, Any] | None:
+    """The offer of a page from its JobPosting block; None if refused, closed or absent."""
+    from jobhunter.programs.scrape_jobs import robots_autorise
+    from jobhunter.sources import jobposting
+
+    if not robots_autorise(loc):
+        return None
+    p = _commun._get_borne(httpx, loc, timeout=20, headers=UA, follow_redirects=True)
+    jp = jobposting.extraire(p.text) if p.status_code == 200 else None
+    if not jp or not jobposting.ouverte(jp):
+        return None
+    titre = html.unescape(str(jp.get("title") or "")).strip()
+    if not titre:
+        return None
+    return _mk(
+        titre,
+        loc,
+        jobposting.employeur(jp) or nom,
+        jobposting.lieu(jp),
+        str(jp.get("datePosted") or date)[:10],
+        source,
+        _strip_html(html.unescape(str(jp.get("description") or "")))[:30000],
+    )
+
+
 _RX_SM_INDEX = re.compile(r"<sitemap>\s*<loc>([^<]+)</loc>")
 
 _RX_SM_URL = re.compile(r"<url>\s*<loc>([^<]+)</loc>(.*?)</url>", re.S)
@@ -623,6 +673,9 @@ def fetch_autre(kind: str, cle: str, nom: str) -> list[dict[str, Any]]:
             # offer page displays "Offres d'emploi" in <h1>, not the title.
             # "root|path|h1": the address only carries an identifier (KBC),
             # the title is then read in the <h1> of each page.
+            # "root|path|jsonld": each page's JobPosting block gives title, place, date
+            # and description (in-house career sites, sources.jobposting); the address
+            # only says whether the page is worth a request.
             racine, chemin, *mode = cle.split("|")
             limite = (datetime.date.today() - datetime.timedelta(days=SITEMAP_JOURS)).isoformat()
             r = _commun._get_borne(httpx, racine, timeout=20, headers=UA, follow_redirects=True)
@@ -636,6 +689,7 @@ def fetch_autre(kind: str, cle: str, nom: str) -> list[dict[str, Any]]:
                 if re_.status_code == 200:
                     xml.append(re_.text)
             vus = set()
+            a_lire: list[tuple[str, str, str]] = []  # mode jsonld: (date, loc, title)
             for x in xml:
                 for loc, reste in _RX_SM_URL.findall(x):
                     loc = html.unescape(loc)
@@ -649,6 +703,13 @@ def fetch_autre(kind: str, cle: str, nom: str) -> list[dict[str, Any]]:
                     titre = re.sub(r"[-_]+", " ", unquote(slug)).strip()
                     # "7827/senior-esg-risk-analyst" (ABN AMRO): the leading identifier drops.
                     titre = _RX_SM_ID.sub("", _RX_SM_NUM.sub("", titre)).capitalize()
+                    if mode == ["jsonld"]:
+                        mots = re.findall(r"[^\W\d_]{2,}", titre)
+                        if len(mots) >= 2 and not title_ok(titre):
+                            continue
+                        if _commun._norm_url(loc) not in _connues():
+                            a_lire.append((date, loc, titre))
+                        continue
                     if mode == ["h1"]:
                         p = _commun._get_borne(
                             httpx, loc, timeout=20, headers=UA, follow_redirects=True
@@ -659,6 +720,12 @@ def fetch_autre(kind: str, cle: str, nom: str) -> list[dict[str, Any]]:
                         titre = html.unescape(re.sub(r"<[^>]+>", "", h1.group(1))).strip()
                         time.sleep(_workday.WORKDAY_PAUSE)
                     out.append(_mk(titre, loc, nom, "", date, f"sitemap:{urlparse(racine).netloc}"))
+            # Newest first: a pass that stops at SITEMAP_PAGES has read the freshest.
+            for date, loc, _titre in sorted(a_lire, reverse=True)[:SITEMAP_PAGES]:
+                o = _offre_jsonld(httpx, loc, date, nom, f"sitemap:{urlparse(racine).netloc}")
+                if o:
+                    out.append(o)
+                time.sleep(SITEMAP_PAUSE)
         elif kind == "peoplesoft":
             # PeopleSoft Fluid (EIB): the server-rendered search page
             # lists all the open offers, fields indexed by row ($0, $1...).
