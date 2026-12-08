@@ -113,6 +113,11 @@ _NUTS_FR = {
 # Overseas department -> NUTS code. A search across France drowns them (255
 # nursing offers in La Réunion, none in the first page of « infirmier »): a
 # profile that targets one gets one more search per keyword, filtered on it.
+# Pages read for a search filtered on an overseas department: 102 nursing offers
+# in La Réunion over a week, 50 per page (2026-12-08). Few requests: one search per
+# keyword and department, and it stops on the first short page.
+EURES_PAGES_OUTRE_MER = 3
+
 _NUTS_OUTRE_MER = {"971": "fry1", "972": "fry2", "973": "fry3", "974": "fry4", "976": "fry5"}
 
 
@@ -261,7 +266,7 @@ def scan_eures(
             (m, (n,)) for n in nuts_outre_mer() for m in cherches
         ]
         for mot, lieux in recherches:
-            for page in range(1, pages + 1):
+            for page in range(1, (max(pages, EURES_PAGES_OUTRE_MER) if lieux else pages) + 1):
                 if n_req:
                     time.sleep(EURES_DELAI)  # crawl-delay: 10
                 n_req += 1

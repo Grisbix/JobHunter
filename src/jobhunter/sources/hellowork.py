@@ -53,6 +53,13 @@ UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.3
 HELLOWORK_PAUSE = 2.0  # seconds between two pages
 HELLOWORK_METIERS = 15  # jobs whose pages are read per pass at most
 HELLOWORK_PAGES = 40  # listing pages read per pass at most (job, city, contract)
+# A profile in an overseas department: its city pages are followed page after page
+# (?p=2…) while they bring offers not seen in this pass, within their own budget,
+# and their offers are read within their own budget too. The island's market is
+# small: page 1 of two cities left out most of it (vendeur, 2026-12-08: 198
+# offers on 10 pages in La Réunion, 52 collected).
+HELLOWORK_PAGES_OUTRE_MER = 30
+HELLOWORK_FICHES_OUTRE_MER = 60
 METIERS_JOURS = 30  # age of the job-name list before it is read again
 METIERS_FICHIER = "_hellowork_metiers.json"
 
@@ -248,6 +255,7 @@ def scan_hellowork(limite: int = 30) -> list[dict[str, Any]]:
             lues = 0
 
             devant: set[str] = set()  # offers of a priority overseas page: read first
+            cartes_vues: set[str] = set()  # every card of this pass, kept or not
 
             def lire_liste(url: str, prioritaire: bool = False) -> Any:
                 nonlocal lues
@@ -257,6 +265,7 @@ def scan_hellowork(limite: int = 30) -> list[dict[str, Any]]:
                 if r is None:
                     return None  # no such page for this job
                 for offre, titre in cartes(r.text):
+                    cartes_vues.add(offre)
                     if (
                         title_ok(titre)
                         and contrat_du_titre(titre) not in _EX
@@ -278,17 +287,30 @@ def scan_hellowork(limite: int = 30) -> list[dict[str, Any]]:
                 if r is not None:
                     outre_mer += pages_outre_mer(m)
                     suites += pages_villes(r.text, m) + pages_contrats(m, _EX)
-            # Overseas pages first: the page budget would end on mainland cities.
-            for url in outre_mer + suites:
-                if lues >= HELLOWORK_PAGES:
+            # Overseas pages first, followed page after page while they bring new
+            # cards; then the mainland city and contract pages.
+            lues_om = 0
+            for url in outre_mer:
+                for page in range(1, HELLOWORK_PAGES_OUTRE_MER + 1):
+                    if lues_om >= HELLOWORK_PAGES_OUTRE_MER:
+                        break
+                    avant = len(cartes_vues)
+                    lues_om += 1
+                    r = lire_liste(url + (f"?p={page}" if page > 1 else ""), True)
+                    if r is None or len(cartes_vues) == avant:
+                        break
+            for url in suites:
+                if lues >= HELLOWORK_PAGES + lues_om:
                     break
-                lire_liste(url, url in outre_mer)
+                lire_liste(url)
+            ordre = [u for u in cibles if u in devant][:HELLOWORK_FICHES_OUTRE_MER] + [
+                u for u in cibles if u not in devant
+            ][:limite]
             _log.info(
                 f"  HelloWork : {len(cibles)} offres nouvelles au filtre du titre "
-                f"— {min(len(cibles), limite)} lue(s) cette passe"
+                f"— {len(ordre)} lue(s) cette passe"
             )
-            ordre = [u for u in cibles if u in devant] + [u for u in cibles if u not in devant]
-            for url in ordre[:limite]:
+            for url in ordre:
                 r = _lire(client, url)
                 time.sleep(HELLOWORK_PAUSE)
                 jp = fiche(r.text) if r is not None else None

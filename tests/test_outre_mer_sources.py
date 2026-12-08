@@ -131,8 +131,8 @@ def test_hellowork_lit_l_outre_mer_d_abord(monkeypatch, tmp_path):
     offres = H.scan_hellowork(limite=1)
     listes = [u for u in appels if "/emploi/" in u]
     assert listes[1] == f"{BASE}/fr-fr/emploi/metier_analyste-isr-ville_saint-denis-97400.html"
-    # One posting read this pass: the overseas one, though found second.
-    assert [o["location"] for o in offres] == ["Saint-Denis 97400 FR"]
+    # The overseas posting is read first, though found second.
+    assert [o["location"] for o in offres] == ["Saint-Denis 97400 FR", "Paris FR"]
 
 
 def test_le_code_postal_departage_les_villes_homonymes():
@@ -166,3 +166,57 @@ def test_a_fit_egal_la_zone_prioritaire_est_equipee_d_abord():
         "Meaux",
         "Réunion fit 9",
     ]
+
+
+def test_eures_lit_plusieurs_pages_dans_l_outre_mer(monkeypatch):
+    pages: list[tuple[list, int]] = []
+
+    def post(_client, _url, json=None, **_kw):  # noqa: A002 — httpx's own name
+        pages.append((json["locationCodes"], json["page"]))
+        # Full pages: the national search stops at its one page, the overseas one at 3.
+        jvs = [{"id": f"{json['locationCodes']}-{json['page']}-{i}"} for i in range(50)]
+        return Reponse({"jvs": jvs})
+
+    monkeypatch.setattr(J, "_post_borne", post)
+    monkeypatch.setattr(E, "EURES_DELAI", 0)
+    monkeypatch.setattr(Z, "departements_outre_mer", lambda: ["974"])
+    E.scan_eures(mots=["infirmier"])
+    assert pages == [([], 1), (["fry4"], 1), (["fry4"], 2), (["fry4"], 3)]
+
+
+def test_hellowork_suit_les_pages_d_outre_mer_tant_qu_elles_apportent(monkeypatch, tmp_path):
+    (tmp_path / H.METIERS_FICHIER).write_text(
+        json.dumps({"le": datetime.date.today().isoformat(), "metiers": ["analyste-isr"]}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(J, "HERE", tmp_path)
+    monkeypatch.setattr(J, "QUEUE", tmp_path / "apply_queue.json")
+    monkeypatch.setattr(J, "KEYWORDS", ["analyste isr"])
+    monkeypatch.setattr(J, "contrats_exclus", lambda: {"Stage", "Alternance"})
+    monkeypatch.setattr(H, "HELLOWORK_PAUSE", 0)
+    monkeypatch.setattr(Z, "departements_outre_mer", lambda: ["974"])
+    denis = {
+        "": _carte(11, "Analyste ISR H/F"),
+        "?p=2": _carte(12, "Analyste ISR H/F"),
+        # Page 3 repeats page 2: nothing new, the pages stop there.
+        "?p=3": _carte(12, "Analyste ISR H/F"),
+    }
+    appels: list[str] = []
+
+    def envoi(_client, url, **_kw):
+        appels.append(url)
+        if "metier_analyste-isr.html" in url:
+            return Reponse("")
+        if "saint-denis-97400" in url:
+            suffixe = url[url.index(".html") + 5 :]
+            return Reponse(denis.get(suffixe, ""))
+        if "/emplois/" in url:
+            return Reponse(_offre("Saint-Denis 97400"))
+        return Reponse("", 404)
+
+    monkeypatch.setattr(J, "_get_borne", envoi)
+    offres = H.scan_hellowork(limite=0)
+    denis_lues = [u for u in appels if "saint-denis" in u]
+    assert [u[u.index(".html") + 5 :] for u in denis_lues] == ["", "?p=2", "?p=3"]
+    # Overseas offers have their own budget: read even with limite=0.
+    assert len(offres) == 2
