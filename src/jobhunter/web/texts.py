@@ -822,6 +822,11 @@ TEXTES: dict[str, tuple[str, str, str]] = {
     ),
     "{n} par page": ("{n} per page", "{n} pro Seite", "{n} por página"),
     "Replier le menu": ("Fold the menu", "Menü einklappen", "Plegar el menú"),
+    "Garder le menu ouvert": (
+        "Keep the menu open",
+        "Menü geöffnet lassen",
+        "Mantener el menú abierto",
+    ),
     "Replier ou déplier le menu": (
         "Fold or unfold the menu",
         "Menü ein- oder ausklappen",

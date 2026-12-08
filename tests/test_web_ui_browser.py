@@ -248,3 +248,26 @@ def test_choix_des_lieux_du_premier_lancement(fenetre):
     assert cv == "C:/cv.pdf"
     assert rep["zones"] == {"prioritaires": [pessac, landes, londres], "secondaires": []}
     assert (rep["etranger"], rep["pays_etrangers"]) == (True, "Royaume-Uni")
+
+
+def test_menu_replie_s_ouvre_au_survol(fenetre):
+    """Folded by hand, the menu opens over the screen under the mouse, folds back after."""
+    p = fenetre(bienvenue={"profil": True})
+    p.wait_for_function("window.__appels.some((a) => a[0] === 'annonce_maj')")
+    p.get_by_role("button", name="Replier le menu").click()
+    p.mouse.move(900, 400)  # off the menu
+    p.wait_for_function("!document.body.classList.contains('menu-survol')")
+    colonne = p.evaluate("getComputedStyle(document.querySelector('.fenetre')).gridTemplateColumns")
+    p.hover("#menu .groupe >> nth=0")
+    p.wait_for_function("document.body.classList.contains('menu-survol')")
+    p.get_by_role("button", name="Garder le menu ouvert").wait_for()
+    assert p.evaluate("document.querySelector('#menu').getBoundingClientRect().width") > 200
+    # Over the screen: the column did not move.
+    assert (
+        p.evaluate("getComputedStyle(document.querySelector('.fenetre')).gridTemplateColumns")
+        == colonne
+    )
+    p.mouse.move(900, 400)
+    p.wait_for_function("!document.body.classList.contains('menu-survol')")
+    assert p.evaluate("document.body.classList.contains('menu-replie')")  # still folded
+    assert appels(p, "regler") == [] or all(a[0]["menu"] == "etroit" for a in appels(p, "regler"))

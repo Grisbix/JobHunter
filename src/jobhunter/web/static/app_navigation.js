@@ -7,6 +7,7 @@ function appliquerReglages(r) {
   if (!r) return;
   reglagesCourants = r;
   document.body.classList.toggle("menu-replie", r.menu === "etroit");
+  libelleMenu();
   if (r.par_page) filtresOffres.par_page = r.par_page;
   document.body.style.setProperty("--t", String(r.verre / 100));
   document.body.classList.toggle("sans-fond", r.fond === "aucun");
@@ -27,7 +28,26 @@ async function garderReglage(maj) {
 // The side menu folded to its icons, for more room (the user, 2026-10-27).
 function basculerMenu() {
   const replie = document.body.classList.toggle("menu-replie");
+  document.body.classList.remove("menu-survol");
+  libelleMenu();
   garderReglage({ menu: replie ? "etroit" : "large" });
+}
+
+// The button says what a click does: fold the menu, or keep it open.
+function libelleMenu() {
+  const s = document.querySelector(".menu .replier span");
+  if (s) s.textContent = document.body.classList.contains("menu-replie") ? "Garder le menu ouvert" : "Replier le menu";
+}
+
+// Folded, the menu opens over the screen while the mouse is on it and folds back when
+// it leaves (the user, 2026-12-08); the setting stays « étroit ». A short delay on each
+// side: crossing the menu on the way to the window's edge does not open it.
+let survolMenu = 0;
+function survolerMenu(ouvert) {
+  clearTimeout(survolMenu);
+  survolMenu = setTimeout(() => {
+    document.body.classList.toggle("menu-survol", ouvert && document.body.classList.contains("menu-replie"));
+  }, ouvert ? 150 : 250);
 }
 
 // Light or dark: "auto" follows Windows (WebView2 passes its setting to the page).
@@ -396,6 +416,9 @@ async function demarrer() {
   marqueProfil();
   $("menu").append(h("button", { class: "replier", title: "Replier ou déplier le menu", onclick: basculerMenu },
     svg("panneau"), h("span", {}, "Replier le menu")));
+  libelleMenu();
+  $("menu").addEventListener("mouseenter", () => survolerMenu(true));
+  $("menu").addEventListener("mouseleave", () => survolerMenu(false));
   $("voile").addEventListener("click", fermerTiroir);
   $("fermer-tiroir").addEventListener("click", fermerTiroir);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") fermerTiroir(); });

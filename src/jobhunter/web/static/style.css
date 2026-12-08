@@ -664,13 +664,23 @@ body.leger .fond i { display: none; }
 }
 /* The menu folded by hand (Replier le menu): the narrow window's menu, at any width. */
 body.menu-replie .fenetre { grid-template-columns: 64px minmax(0, 1fr); }
-body.menu-replie .menu a { font-size: 0; justify-content: center; gap: 0; }
-body.menu-replie .menu .replier { justify-content: center; padding: 0; }
-body.menu-replie .menu .replier span { display: none; }
-body.menu-replie .marque, body.menu-replie .groupe { font-size: 0; }
-body.menu-replie .menu .nom-profil { display: none; }
-body.menu-replie button.marque { padding: 0; justify-content: center; }
+body.menu-replie:not(.menu-survol) .menu a { font-size: 0; justify-content: center; gap: 0; }
+body.menu-replie:not(.menu-survol) .menu .replier { justify-content: center; padding: 0; }
+body.menu-replie:not(.menu-survol) .menu .replier span { display: none; }
+body.menu-replie:not(.menu-survol) .marque, body.menu-replie:not(.menu-survol) .groupe { font-size: 0; }
+body.menu-replie:not(.menu-survol) .menu .nom-profil { display: none; }
+body.menu-replie:not(.menu-survol) button.marque { padding: 0; justify-content: center; }
 body.menu-replie .menu-profils { right: auto; width: 250px; }
+/* Hovered, the folded menu opens OVER the screen: the column stays 64 px, nothing moves
+   beside it, and the icons keep their place (centred in 64 px folded). */
+body.menu-replie.menu-survol .menu {
+  z-index: 30; width: 224px; margin: -12px 0 12px -12px; padding: 12px 12px 20px 24px;
+  border-radius: var(--r-carte); background: var(--verre-fort); border: 1px solid var(--filet);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .14); backdrop-filter: blur(24px);
+  animation: menu-ouvre .12s ease-out;
+}
+body.menu-replie.menu-survol .marque { margin-left: -13px; }  /* the logo stays where it was */
+@keyframes menu-ouvre { from { opacity: .6; transform: translateX(-6px); } }
 
 /* Settings screen. */
 .reglage { display: grid; gap: 12px; padding: 16px 0; border-top: 1px solid rgba(28, 25, 23, .06); }
