@@ -333,8 +333,14 @@ def main(argv=None):
         return n
 
     if args.api_seul:
+        from jobhunter.sources import workday as _workday
+
         ok = 0
         for i, x in enumerate(targets, 1):
+            if _workday.RYTHME.ferme:
+                # Workday refused three times in a row: every next request would be refused too.
+                print(f"Workday : refus répétés, arrêt après {i - 1}/{len(targets)} offres.")
+                break
             try:
                 r = fetch_api(x.get("url") or "")
             except Exception:  # noqa: BLE001

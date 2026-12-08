@@ -569,7 +569,9 @@ def _executer(a, journal):
         code, n, _ = etape(
             "3b/5 Descriptions Workday (API)",
             ["-m", "jobhunter.programs.scrape_desc", "--all", "--api-seul"]
-            + (lim or ["--limit", "800"]),
+            # 200: one Workday request every 8 s (the hosts' shared per-IP limit, 3.92)
+            # is ~27 min, within the step's 30.
+            + (lim or ["--limit", "200"]),
             "desc_ats",
             timeout=1800,
         )

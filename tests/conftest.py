@@ -207,6 +207,21 @@ def _compteur_api_jetable(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _rythme_workday_neuf(monkeypatch):
+    """Workday's shared rhythm (3.92): fresh for every test, no interval between requests.
+
+    Its state is process-wide: a test that closed it (three 429s) would leave every
+    later Workday call returning None. test_workday_429 sets the interval back itself.
+    """
+    from jobhunter.sources import workday
+
+    monkeypatch.setattr(workday, "WORKDAY_INTERVALLE", 0)
+    workday.RYTHME.reinitialiser()
+    yield
+    workday.RYTHME.reinitialiser()
+
+
+@pytest.fixture(autouse=True)
 def _curseur_linkedin_jetable(tmp_path_factory, monkeypatch):
     """LinkedIn's cursor (3.79) in a throwaway folder: a test never resumes another's."""
     from jobhunter.sources import linkedin
