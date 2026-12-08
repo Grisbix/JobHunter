@@ -515,8 +515,8 @@ def _executer(a, journal):
             # 24/09); APEC and Glassdoor on 2026-10-21 (DataDome, Cloudflare: refused at
             # every collection). Adzuna and Jooble, official APIs, cover their pool.
             (
-                "1d/5 Collecte — France Travail, Adzuna, Jooble, USAJOBS, freehire",
-                ["--ft", "--adzuna", "--jooble", "--freehire"]
+                "1d/5 Collecte — France Travail, Adzuna, Jooble, USAJOBS, freehire, alertes",
+                ["--ft", "--adzuna", "--jooble", "--freehire", "--alertes-email"]
                 + (["--usajobs"] if _pays_usajobs() else []),
                 2700,
             ),

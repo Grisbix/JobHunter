@@ -446,3 +446,12 @@ def test_page_fermee_toutes_langues(page):
 )
 def test_page_ouverte_pas_fermee(page):
     assert a.texte_ferme(page) is None
+
+
+def test_alerte_indeed_jamais_controlee():
+    """An offer from an Indeed alert email: its page refuses programs, never opened."""
+    j = datetime.date(2026, 10, 2)
+    alerte = offre(1, url="https://fr.indeed.com/viewjob?jk=0123456789abcdef", fit=8)
+    alerte["source"] = "alerte-indeed"
+    lien = offre(2, url=L + "1000013", source="alerte-linkedin", fit=8)
+    assert [o["entreprise"] for o in a.choisir_cibles([alerte, lien], {}, {}, j)] == ["E2"]

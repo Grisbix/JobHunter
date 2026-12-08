@@ -542,6 +542,11 @@ def _fit(o):
         return 0
 
 
+# Offers read from a job-alert email of a site that refuses programs (sources.mail_alerts):
+# checking them would mean opening the page the alert was used to avoid.
+SANS_CONTROLE = ("alerte-indeed", "alerte-apec", "alerte-bpce")
+
+
 def choisir_cibles(q, etat, suivi, j, frais=0):
     """The offers to check today, the most important first.
 
@@ -579,6 +584,8 @@ def choisir_cibles(q, etat, suivi, j, frais=0):
         if oid in suivi or o.get("url_type") == "RECHERCHE":
             continue
         if not str(o.get("url") or "").startswith("http"):
+            continue
+        if str(o.get("source") or "").startswith(SANS_CONTROLE):
             continue
         # SEEN AGAIN BY THE COLLECTION = OPEN. If a source served the offer again in the
         # last two days (vu_le, set at merge), it is online: checking

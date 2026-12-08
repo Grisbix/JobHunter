@@ -28,6 +28,7 @@ PORTEE = "https://www.googleapis.com/auth/gmail.readonly"
 CLIENT = "gmail_client.json"
 JETON = "gmail_token.json"
 _LIMITE_CORPS = 20000
+_LIMITE_HTML = 400_000  # a job alert's HTML: its links are the offers (sources.mail_alerts)
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,7 @@ class Courriel:
     sujet: str
     le: str  # YYYY-MM-DD; "" if the date is unreadable
     corps: str  # texte brut
+    html: str = ""  # the HTML part as received, links included ("" for a plain-text email)
 
 
 def _texte_html(h: str) -> str:
@@ -46,8 +48,8 @@ def _texte_html(h: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", " ", h))
 
 
-def _corps(m: Message) -> str:
-    """The message text: the text/plain part, otherwise the HTML reduced to text."""
+def _parties(m: Message) -> tuple[list[str], list[str]]:
+    """(text/plain parts, text/html parts) of the message, attachments left out."""
     simple: list[str] = []
     riche: list[str] = []
     for partie in m.walk() if m.is_multipart() else [m]:
@@ -64,6 +66,12 @@ def _corps(m: Message) -> str:
         except LookupError:  # unknown character set
             texte = octets.decode("utf-8", "replace")
         (simple if type_ == "text/plain" else riche).append(texte)
+    return simple, riche
+
+
+def _corps(m: Message) -> str:
+    """The message text: the text/plain part, otherwise the HTML reduced to text."""
+    simple, riche = _parties(m)
     texte = "\n".join(simple) if simple else _texte_html("\n".join(riche))
     return " ".join(texte.split())[:_LIMITE_CORPS]
 
@@ -83,6 +91,7 @@ def depuis_message(m: Message) -> Courriel:
         sujet=" ".join(str(m.get("Subject") or "").split()),
         le=_date(m.get("Date")),
         corps=_corps(m),
+        html="\n".join(_parties(m)[1])[:_LIMITE_HTML],
     )
 
 
@@ -110,16 +119,27 @@ def depuis_eml(dossier: Path) -> Iterator[Courriel]:
         yield depuis_octets(p.read_bytes())
 
 
-def depuis_gmail(scripts: Path, jours: int = 60, maximum: int = 500) -> Iterator[Courriel]:
+def depuis_gmail(
+    scripts: Path,
+    jours: int = 60,
+    maximum: int = 500,
+    requete: str = "",
+    interactif: bool = True,
+) -> Iterator[Courriel]:
     """The emails received over the last `jours` days, through the Gmail API, read-only.
 
     Args:
         scripts: the `Scripts/` folder (OAuth client and token).
         jours: maximum age.
         maximum: maximum number of emails read.
+        requete: more Gmail search terms (`from:(indeed OR apec)`).
+        interactif: False in a collection: no browser is ever opened; without a
+            valid token, PermissionError.
 
     Raises:
         FileNotFoundError: no `gmail_client.json` (see the module header).
+        PermissionError: consent needed and `interactif` is False, or a token
+            carrying more than read-only rights.
         ImportError: `google-auth-oauthlib` missing.
     """
     client = scripts / CLIENT
@@ -136,6 +156,11 @@ def depuis_gmail(scripts: Path, jours: int = 60, maximum: int = 500) -> Iterator
     cred = Credentials.from_authorized_user_file(str(jeton), [PORTEE]) if jeton.exists() else None
     if cred and cred.expired and cred.refresh_token:
         cred.refresh(Request())
+    if (not cred or not cred.valid) and not interactif:
+        raise PermissionError(
+            "accès Gmail jamais accordé ou expiré : ouvre « Statuts depuis mes courriels » "
+            "une fois dans l'application pour donner l'accès en lecture"
+        )
     if not cred or not cred.valid:
         # The user's browser opens on Google's page: it is the user who
         # consents, to reading only.
@@ -149,7 +174,8 @@ def depuis_gmail(scripts: Path, jours: int = 60, maximum: int = 500) -> Iterator
     base = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
     page, lus = None, 0
     while lus < maximum:
-        params = {"q": f"newer_than:{int(jours)}d -in:sent", "maxResults": "100"}
+        q = f"newer_than:{int(jours)}d -in:sent" + (f" {requete}" if requete else "")
+        params = {"q": q, "maxResults": "100"}
         if page:
             params["pageToken"] = page
         r = s.get(base, params=params, timeout=30)

@@ -30,6 +30,7 @@ from jobhunter.sources.glassdoor import scan_glassdoor
 from jobhunter.sources.hellowork import scan_hellowork
 from jobhunter.sources.indeed import scan_indeed
 from jobhunter.sources.linkedin import scan_linkedin
+from jobhunter.sources.mail_alerts import scan_alertes_email
 from jobhunter.sources.makesense import scan_makesense
 from jobhunter.sources.merge import merge_into_queue
 from jobhunter.sources.talent import scan_talent
@@ -148,6 +149,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--freehire",
         action="store_true",
         help="freehire.me (API publique sans cle, sites carrieres des entreprises)",
+    )
+    ap.add_argument(
+        "--alertes-email",
+        action="store_true",
+        help="offres des alertes e-mail (Indeed, LinkedIn, Apec, BPCE), Gmail en lecture seule",
+    )
+    ap.add_argument(
+        "--alertes-mbox",
+        default="",
+        metavar="CHEMIN",
+        help="alertes lues dans un .mbox ou un dossier de .eml au lieu de Gmail",
     )
     ap.add_argument(
         "--entreprises-vues",
@@ -309,6 +321,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         or a.adzuna
         or a.jooble
         or a.freehire
+        or a.alertes_email
+        or a.alertes_mbox
         or a.usajobs
         or a.arbeitsagentur
         or a.entreprises_vues
@@ -485,6 +499,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         etapes.append(("── USAJOBS (API officielle, États-Unis) ──", "usajobs", scan_usajobs, {}))
     if a.all or a.freehire:
         etapes.append(("── freehire (API publique) ──", "freehire", scan_freehire, {}))
+    if a.all or a.alertes_email or a.alertes_mbox:
+        etapes.append(
+            (
+                "── Alertes e-mail (Indeed, LinkedIn, Apec, BPCE) ──",
+                "alertes-email",
+                scan_alertes_email,
+                dict(mbox=a.alertes_mbox),
+            )
+        )
     if a.all or a.entreprises_vues:
         etapes.append(
             (
