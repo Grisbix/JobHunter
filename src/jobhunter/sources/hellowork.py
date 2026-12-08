@@ -124,6 +124,34 @@ def pages_villes(texte: str, metier: str) -> list[str]:
     return list(dict.fromkeys(sortie))
 
 
+# The job's page links only to large cities of mainland France: an overseas
+# department is never reached that way (0 offer in La Réunion for four test
+# profiles there, 2026-12-08). These city pages exist for every job and serve
+# offers of the whole department (checked 2026-12-08; Saint-Paul 97460 is a 404).
+VILLES_OUTRE_MER = {
+    "971": ("pointe-a-pitre-97110", "baie-mahault-97122"),
+    "972": ("fort-de-france-97200", "le-lamentin-97232"),
+    "973": ("cayenne-97300", "kourou-97310"),
+    "974": ("saint-denis-97400", "saint-pierre-97410"),
+    "976": ("mamoudzou-97600",),
+}
+
+
+def pages_outre_mer(metier: str) -> list[str]:
+    """City pages of `metier` in the overseas departments the profile targets."""
+    from jobhunter.scoring import zones as _zones
+
+    try:
+        deps = _zones.departements_outre_mer()
+    except Exception:  # noqa: BLE001 — a missing profile never stops the source
+        return []
+    return [
+        f"{BASE}/fr-fr/emploi/metier_{metier}-ville_{v}.html"
+        for d in deps
+        for v in VILLES_OUTRE_MER.get(d, ())
+    ]
+
+
 def pages_contrats(metier: str, exclus: set[str]) -> list[str]:
     """The internship and work-study pages of `metier`, unless the profile excludes them."""
     return [
@@ -219,7 +247,9 @@ def scan_hellowork(limite: int = 30) -> list[dict[str, Any]]:
             _log.info(f"  HelloWork : {len(metiers)} métier(s) au filtre du titre")
             lues = 0
 
-            def lire_liste(url: str) -> Any:
+            devant: set[str] = set()  # offers of a priority overseas page: read first
+
+            def lire_liste(url: str, prioritaire: bool = False) -> Any:
                 nonlocal lues
                 lues += 1
                 r = _lire(client, url)
@@ -233,26 +263,32 @@ def scan_hellowork(limite: int = 30) -> list[dict[str, Any]]:
                         and _norm_url(offre) not in connues
                     ):
                         cibles.setdefault(offre, titre)
+                        if prioritaire:
+                            devant.add(offre)
                 return r
 
             # Each job's own page first, so that every job is seen once before the
             # page budget goes to the city and contract pages.
             suites: list[str] = []
+            outre_mer: list[str] = []
             for m in metiers[:HELLOWORK_METIERS]:
                 if lues >= HELLOWORK_PAGES:
                     break
                 r = lire_liste(f"{BASE}/fr-fr/emploi/metier_{m}.html")
                 if r is not None:
+                    outre_mer += pages_outre_mer(m)
                     suites += pages_villes(r.text, m) + pages_contrats(m, _EX)
-            for url in suites:
+            # Overseas pages first: the page budget would end on mainland cities.
+            for url in outre_mer + suites:
                 if lues >= HELLOWORK_PAGES:
                     break
-                lire_liste(url)
+                lire_liste(url, url in outre_mer)
             _log.info(
                 f"  HelloWork : {len(cibles)} offres nouvelles au filtre du titre "
                 f"— {min(len(cibles), limite)} lue(s) cette passe"
             )
-            for url in list(cibles)[:limite]:
+            ordre = [u for u in cibles if u in devant] + [u for u in cibles if u not in devant]
+            for url in ordre[:limite]:
                 r = _lire(client, url)
                 time.sleep(HELLOWORK_PAUSE)
                 jp = fiche(r.text) if r is not None else None

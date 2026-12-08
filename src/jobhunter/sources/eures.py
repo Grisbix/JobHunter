@@ -84,6 +84,65 @@ _EURES_PAYS = {
     "CH": "Switzerland",
 }
 
+# The French region of a posting, from its NUTS code (EURES `locationMap`, e.g.
+# {"FR": ["FRY40"]}). Before 2026-12-08 only the country was kept: every French
+# offer read « France », zone « inconnu », and an offer in La Réunion could not
+# count as the priority zone of a profile there. NUTS 2021, by prefix: the
+# longest one that matches wins (FRY4 before FRY).
+_NUTS_FR = {
+    "FR1": "Île-de-France",
+    "FRB": "Centre-Val de Loire",
+    "FRC": "Bourgogne-Franche-Comté",
+    "FRD": "Normandie",
+    "FRE": "Hauts-de-France",
+    "FRF": "Grand Est",
+    "FRG": "Pays de la Loire",
+    "FRH": "Bretagne",
+    "FRI": "Nouvelle-Aquitaine",
+    "FRJ": "Occitanie",
+    "FRK": "Auvergne-Rhône-Alpes",
+    "FRL": "Provence-Alpes-Côte d'Azur",
+    "FRM": "Corse",
+    "FRY1": "Guadeloupe",
+    "FRY2": "Martinique",
+    "FRY3": "Guyane",
+    "FRY4": "La Réunion",
+    "FRY5": "Mayotte",
+}
+
+# Overseas department -> NUTS code. A search across France drowns them (255
+# nursing offers in La Réunion, none in the first page of « infirmier »): a
+# profile that targets one gets one more search per keyword, filtered on it.
+_NUTS_OUTRE_MER = {"971": "fry1", "972": "fry2", "973": "fry3", "974": "fry4", "976": "fry5"}
+
+
+def _lieu_eures(loc: Any) -> str:
+    """The place of a posting: its French region when the NUTS code says it, else its country."""
+    if not isinstance(loc, dict) or not loc:
+        return ""
+    pays, codes = next(iter(loc.items()))
+    pays = str(pays).upper()
+    nom = _EURES_PAYS.get(pays, pays)
+    if pays == "FR":
+        for code in codes if isinstance(codes, list) else []:
+            c = str(code).upper()
+            region = _NUTS_FR.get(c[:4]) or _NUTS_FR.get(c[:3])
+            if region:
+                return f"{region}, {nom}"
+    return nom
+
+
+def nuts_outre_mer() -> list[str]:
+    """The NUTS codes of the overseas departments the profile targets."""
+    from jobhunter.scoring import zones as _zones
+
+    try:
+        deps = _zones.departements_outre_mer()
+    except Exception:  # noqa: BLE001 — a missing profile never stops the source
+        return []
+    return [_NUTS_OUTRE_MER[d] for d in deps if d in _NUTS_OUTRE_MER]
+
+
 # In German, "ESG" is also safety glass (Einscheiben-
 # Sicherheitsglas) : « Produktionsmitarbeiter ESG-Herstellung » remontait.
 _RX_EURES_VERRE = re.compile(r"\bESG-?(?:fertigung|herstellung|glas)|einscheiben", re.I)
@@ -107,7 +166,7 @@ _RX_EURES_ANONYME = re.compile(
 )
 
 
-def _eures_corps(mot: str, page: int, par_page: int) -> dict[str, Any]:
+def _eures_corps(mot: str, page: int, par_page: int, lieux: tuple[str, ...] = ()) -> dict[str, Any]:
     return {
         "resultsPerPage": par_page,
         "page": page,
@@ -121,7 +180,7 @@ def _eures_corps(mot: str, page: int, par_page: int) -> dict[str, Any]:
         "sectorCodes": [],
         "educationAndQualificationLevelCodes": [],
         "positionOfferingCodes": [],
-        "locationCodes": [],
+        "locationCodes": list(lieux),
         "euresFlagCodes": [],
         "otherBenefitsCodes": [],
         "requiredLanguages": [],
@@ -164,9 +223,7 @@ def _eures_offre(j: Any, _EX: Any, mots: list[str] | None = None) -> dict[str, A
         return None
     if contrat_du_titre(titre) in _EX:
         return None
-    loc = j.get("locationMap") or {}
-    code = next(iter(loc), "") if isinstance(loc, dict) else ""
-    lieu = _EURES_PAYS.get(code.upper(), code)
+    lieu = _lieu_eures(j.get("locationMap") or {})
     soc = str((j.get("employer") or {}).get("name") or "").strip()
     if _RX_EURES_ANONYME.search(soc):
         soc = "Employeur non précisé (EURES)"
@@ -200,7 +257,10 @@ def scan_eures(
         cherches = mots or _mots.mots("eures", EURES_MOTS, len(EURES_MOTS))
         # The strict ESG title filter belongs to the module's own words (measured 2026-09-24).
         du_profil = [m.lower() for m in cherches] != [m.lower() for m in EURES_MOTS]
-        for mot in cherches:
+        recherches = [(m, ()) for m in cherches] + [
+            (m, (n,)) for n in nuts_outre_mer() for m in cherches
+        ]
+        for mot, lieux in recherches:
             for page in range(1, pages + 1):
                 if n_req:
                     time.sleep(EURES_DELAI)  # crawl-delay: 10
@@ -209,7 +269,7 @@ def scan_eures(
                     r = _commun._post_borne(
                         client,
                         EURES_URL,
-                        json=_eures_corps(mot, page, par_page),
+                        json=_eures_corps(mot, page, par_page, lieux),
                         headers={
                             **UA,
                             "Content-Type": "application/json",
@@ -242,7 +302,8 @@ def scan_eures(
                     if o:
                         offers.append(o)
                         garde += 1
-                _log.info(f"    « {mot} » p{page} : {len(jvs)} lues, {garde} retenues")
+                ou = f" ({lieux[0].upper()})" if lieux else ""
+                _log.info(f"    « {mot} »{ou} p{page} : {len(jvs)} lues, {garde} retenues")
                 if len(jvs) < par_page:
                     break
     _log.info(f"  ✓ EURES → {len(offers)} offres (avec description)")
