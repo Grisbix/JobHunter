@@ -4,6 +4,20 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.91.0 — 2026-12-08
+
+Any trade, not only finance; the places you choose are the only ones searched; La Réunion and the other overseas departments get their own offers.
+
+- **Any trade is recognised.** At first launch, the job titles of your CV are matched against France Travail's ROME 4.0 catalogue (1,923 trades). The form shows the trade found, and you can change it. A nurse, a site manager or a salesperson gets the skills, title words and letters of their trade. The finance/ESG defaults (company lists, skills) now go to finance profiles only.
+- **Where you want to work, ticked from your CV.** One list, from the country down to the town, comes ticked from your CV's « Mobilité » line or your town. Untick, or add any place.
+- **The places you choose are the only ones.** Choose La Réunion and offers from the mainland are no longer added; those already in your list leave the « à traiter » view. Nothing is deleted, and an application is never hidden. Choose nothing and the whole country counts, as before.
+- **Overseas departments find their offers.** EURES and HelloWork now search inside La Réunion, Guadeloupe, Martinique, Guyane and Mayotte, with their postcodes. On a real test in La Réunion, four trades went from 0 offers on the island to 4–142.
+- **Fewer wasted requests.** Workday's « too many requests » answers are waited out, not repeated. Company career sites check the job title before anything else. A source that brought nothing for two weeks runs once a week, a poor one every three days (not in quick mode).
+- **More companies to follow.** The Companies panel knows 50,186 companies on the recruiting tools JobHunter can follow, up from about 3,600, and its search answers in about 20 ms.
+- **The activity panel folds into a small pill** and explains each step in words instead of showing program output.
+- Letters: a CV's own brand name keeps its capital (« Windows Server »), and nothing else gets one in the middle of a sentence.
+- Tests never touch your data folder unless asked.
+
 ## 3.90.0 — 2026-12-06
 
 Your applications copied off the disk, places abroad no longer read as French, and a faster morning collection.
