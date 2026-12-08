@@ -208,7 +208,7 @@ _METIERS_CATALOGUE = {  # all the known families
         r"|technicien\s+(?:informatique|support|helpdesk)|support\s+technique"
         r"|scrum\s+master|product\s+owner|tech\s+lead"
         r"|sap\b|salesforce|servicenow|sharepoint|oracle\s+erp"
-        r"|webmaster|int[ée]grateur\s+web|ui\s?/?\s?ux|designer)\b",
+        r"|webmaster|int[ée]grateur\s+web)\b",
         re.I,
     ),
     # Sales. "commercial" alone is too wide — "banque commerciale",
@@ -238,8 +238,13 @@ _METIERS_CATALOGUE = {  # all the known families
     ),
     "marketing": re.compile(
         r"\b(?:marketing|community\s+manager|social\s+media|seo\b|sea\b|growth\s+hack"
-        r"|brand\s+(?:manager|content)|content\s+(?:manager|writer)|r[ée]dacteur"
-        r"|graphiste|infographiste|motion\s+design)\b",
+        r"|brand\s+(?:manager|content)|content\s+(?:manager|writer)|r[ée]dacteur)\b",
+        re.I,
+    ),
+    # Its own family since 3.91: inside « informatique », a graphic designer's profile
+    # removed every « Designer » posting (that family was not hers).
+    "design": re.compile(
+        r"\b(?:ui\s?/?\s?ux|designer|graphiste|infographiste|motion\s+design)\b",
         re.I,
     ),
     "rh": re.compile(
@@ -359,8 +364,26 @@ _PARESSEUX["_EXCLUS"] = lambda: _ici._TRI.get("metiers_exclus")
 _PARESSEUX["_METIERS"] = lambda: (
     dict(_METIERS_CATALOGUE)
     if _ici._EXCLUS is None
-    else {k: v for k, v in _METIERS_CATALOGUE.items() if k in set(_ici._EXCLUS)}
+    else {
+        k: v
+        for k, v in _METIERS_CATALOGUE.items()
+        if k in _exclus_avec_design(_ici._EXCLUS, _ici._TRI.get("familles_connues"))
+    }
 )
+
+
+def _exclus_avec_design(exclus: list[str], connues: list[str] | None) -> set[str]:
+    """The families removed, design included where an old profile excluded it.
+
+    A profile written before the design family (its `familles_connues` lacks it)
+    excluded those words with informatique or marketing, where they lived: it keeps
+    excluding them.
+    """
+    s = set(exclus)
+    if "design" not in (connues or ()) and s & {"informatique", "marketing"}:
+        s.add("design")
+    return s
+
 
 # ── 2 bis. TROP D'OUTILS DE DEVELOPPEMENT ───────────────────────────────────
 # "Keep AI engineer, but when too many technical tools are needed to code,
