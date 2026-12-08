@@ -109,7 +109,7 @@ ATS_SLUGS = {
         "SycomoreAssetManagement",
         # BNPParibas, AXA, SocieteGenerale, Natixis, Amundi: removed 2026-12-08, 0 posting
         # on SmartRecruiters since 22/10 (totalFound 0). Société Générale is read from its
-        # sitemap, Amundi from Talentsoft; BNP Paribas and AXA have no open feed yet.
+        # sitemap, AXA from Jibe, Amundi from Talentsoft; BNP Paribas has no open feed yet.
         "rolandberger",
         "ecovadis",
         "capza",  # Capza (private debt and equity, Paris)
@@ -723,6 +723,7 @@ AUTRES_FLUX = [
     # Shop window in 403, public ATS next to it (2026-10-08): UNDP on Oracle Quantum.
     ("oracle", "estm.fa.em2.oraclecloud.com|CX_1", "PNUD (UNDP)"),
     ("jibe", "careers.se.com", "Schneider Electric"),
+    ("jibe", "careers.axa.com", "AXA"),  # 2026-12-08: was on SmartRecruiters, empty
     ("sfrss", "careers.swissre.com", "Swiss Re"),
     ("sfrss", "careers.acwapower.com", "ACWA Power"),
     ("sfrss", "careers.isdb.org", "Banque islamique de développement"),
