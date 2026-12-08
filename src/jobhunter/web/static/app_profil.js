@@ -41,7 +41,7 @@ function editeurPuces(liste, sale, placeholder = "Ajouter…") {
 }
 
 // Places: chips of {entree, libelle}, and a field that suggests places as you type.
-const GENRES_LIEU = { ville: "ville et alentours", region: "région" };
+const GENRES_LIEU = { ville: "ville et alentours", region: "région", departement: "département", commune: "commune seule", pays: "pays" };
 function editeurLieux(liste, sale) {
   // A region holds its cities, a city does not hold its region: each choice says which.
   const genre = (x) => (GENRES_LIEU[x.genre] ? h("span", { class: "genre-lieu" }, GENRES_LIEU[x.genre]) : null);
@@ -143,8 +143,8 @@ ECRANS.profil = {
       h("div", { class: "deux-colonnes" },
         h("div", {},
           sousTitre(`Mots-clés de collecte · ${r.mots_cles.length}`, "0 0 8px"), editeurPuces(r.mots_cles, bR.sale, "nouveau mot-clé…"),
-          Object.assign(sousTitre("Zones prioritaires"), { id: "zones-profil" }), editeurLieux(r.prioritaires, bR.sale),
-          sousTitre("Zones secondaires"), editeurLieux(r.secondaires, bR.sale)),
+          Object.assign(sousTitre("Lieux où chercher (seulement ceux-là)"), { id: "zones-profil" }), editeurLieux(r.prioritaires, bR.sale),
+          sousTitre("Autres lieux gardés"), editeurLieux(r.secondaires, bR.sale)),
         h("div", {},
           sousTitre("Intitulés à garder (un mot du titre suffit)", "0 0 8px"), editeurPuces(r.garder, bR.sale, "mot d'intitulé…"),
           sousTitre("Intitulés à écarter"), editeurPuces(r.ecarter, bR.sale, "mot à écarter…"))),
