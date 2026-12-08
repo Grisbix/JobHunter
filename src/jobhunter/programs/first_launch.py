@@ -47,7 +47,7 @@ A_COMPLETER = "A COMPLETER"
 _EN = {
     "Chercher aussi hors de {} ? (o/n)": "Also search outside {}? (y/n)",
     "Quels pays ou régions ? (ex. : Suisse, Belgique, Europe, monde)": "Which countries or regions? (e.g. Switzerland, Belgium, Europe, world)",
-    "Villes ou secteurs de préférence (séparés par des virgules)": "Preferred cities or areas (comma-separated)",
+    "Seuls lieux où chercher, villes ou secteurs (séparés par des virgules)": "Only places to search, cities or areas (comma-separated)",
     "\n5. Plus d'offres : la clé {} (gratuite, 5 minutes)": "\n5. More offers: the {} key (free, 5 minutes)",
     "  créer un compte et une application sur {}, puis :": "  create an account and an application on {}, then:",
     "  app : Sources → Accès et clés → Saisir la clé": "  app: Sources → Access and keys → Enter the key",
@@ -1718,7 +1718,7 @@ def main(argv=None):
     prio = [
         x.strip()
         for x in demander(
-            _t("Villes ou secteurs de préférence (séparés par des virgules)"),
+            _t("Seuls lieux où chercher, villes ou secteurs (séparés par des virgules)"),
             # Nothing found: the whole country (zones._pays_entier), never one region
             # chosen for the user (it was Île-de-France until 3.91).
             secteur_ville,

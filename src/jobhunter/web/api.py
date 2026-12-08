@@ -345,11 +345,18 @@ def offres(
     pays_ = _choix(pays) & proposes if regions else _choix(pays)
     par_page = _par_page(par_page)
     depuis = (date.today() - timedelta(days=int(jours))).isoformat() if int(jours or 0) > 0 else ""
+    # Places chosen: only those. The offers of the queue from elsewhere (collected
+    # before the choice) leave the list to handle; an application is never hidden.
+    from jobhunter.scoring import zones as _zones
+
+    seulement = _zones.lieux_choisis()
     gardees = []
     for o in offres:
         st = str(o.get("statut") or "")
         k = _oid(o)
         if statut == "à traiter" and (not _RX_SCAN.match(st) or k in suivi):
+            continue
+        if statut == "à traiter" and seulement and o.get("zone") == _zones.AILLEURS:
             continue
         if statut == "postulées" and (suivi.get(k) or {}).get("s") not in EN_ATTENTE:
             continue
