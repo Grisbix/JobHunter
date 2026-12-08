@@ -26,8 +26,8 @@ BASE = "https://www.hellowork.com"
     [
         ({"FR": ["FRY40"]}, "La Réunion, France"),
         ({"FR": ["FRY10"]}, "Guadeloupe, France"),
-        ({"FR": ["FRH03"]}, "Bretagne, France"),
-        ({"FR": ["FR101"]}, "Île-de-France, France"),
+        ({"FR": ["FRH03"]}, "Ille-et-Vilaine, Bretagne, France"),
+        ({"FR": ["FR101"]}, "Paris, Île-de-France, France"),
         ({"FR": []}, "France"),
         ({"AT": ["AT312"]}, "Austria"),
         ({}, ""),
@@ -51,7 +51,7 @@ def _eures(monkeypatch, deps):
 
     monkeypatch.setattr(J, "_post_borne", post)
     monkeypatch.setattr(E, "EURES_DELAI", 0)
-    monkeypatch.setattr(Z, "departements_outre_mer", lambda: deps)
+    monkeypatch.setattr(Z, "departements_vises", lambda: deps)
     E.scan_eures(mots=["infirmier", "soins"])
     return [(c["keywords"][0]["keyword"], c["locationCodes"]) for c in corps]
 
@@ -109,7 +109,7 @@ def test_hellowork_lit_l_outre_mer_d_abord(monkeypatch, tmp_path):
     monkeypatch.setattr(J, "KEYWORDS", ["analyste isr"])
     monkeypatch.setattr(J, "contrats_exclus", lambda: {"Stage", "Alternance"})
     monkeypatch.setattr(H, "HELLOWORK_PAUSE", 0)
-    monkeypatch.setattr(Z, "departements_outre_mer", lambda: ["974"])
+    monkeypatch.setattr(Z, "departements_vises", lambda: ["974"])
     routes = {
         # The job's page: a mainland offer, and a link to a mainland city.
         "emploi/metier_analyste-isr.html": Reponse(
@@ -179,7 +179,7 @@ def test_eures_lit_plusieurs_pages_dans_l_outre_mer(monkeypatch):
 
     monkeypatch.setattr(J, "_post_borne", post)
     monkeypatch.setattr(E, "EURES_DELAI", 0)
-    monkeypatch.setattr(Z, "departements_outre_mer", lambda: ["974"])
+    monkeypatch.setattr(Z, "departements_vises", lambda: ["974"])
     E.scan_eures(mots=["infirmier"])
     assert pages == [([], 1), (["fry4"], 1), (["fry4"], 2), (["fry4"], 3)]
 
@@ -194,7 +194,7 @@ def test_hellowork_suit_les_pages_d_outre_mer_tant_qu_elles_apportent(monkeypatc
     monkeypatch.setattr(J, "KEYWORDS", ["analyste isr"])
     monkeypatch.setattr(J, "contrats_exclus", lambda: {"Stage", "Alternance"})
     monkeypatch.setattr(H, "HELLOWORK_PAUSE", 0)
-    monkeypatch.setattr(Z, "departements_outre_mer", lambda: ["974"])
+    monkeypatch.setattr(Z, "departements_vises", lambda: ["974"])
     denis = {
         "": _carte(11, "Analyste ISR H/F"),
         "?p=2": _carte(12, "Analyste ISR H/F"),

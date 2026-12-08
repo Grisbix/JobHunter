@@ -1414,6 +1414,25 @@ def departements_outre_mer() -> list[str]:
     return list(dict.fromkeys(deps))
 
 
+def departements_vises() -> list[str]:
+    """Every department of the places the profile chose, priority zones first, in capitals.
+
+    A national search drowns a small department: on 2026-12-08, the HelloWork page of
+    « infirmier » showed 20 of 29,000 offers, none in the Creuse, while the Creuse page
+    had 25; EURES read 50 offers for all of Europe, its search on the region found 47 in
+    the Creuse. A commune counts by its department (« commune-pessac-33 »); the old
+    Corsican code « 20 » is dropped, 2A and 2B say it.
+    """
+    deps: list[str] = []
+    for s in (*_ici.SECTEURS_PRIORITAIRES, *_ici.SECTEURS_SECONDAIRES):
+        propres = sorted(str(d).upper() for d in s["departements"])
+        cle = str(s.get("cle") or "")
+        if not propres and cle.startswith(("commune-", "dep-")):
+            propres = [cle.rsplit("-", 1)[-1].upper()]
+        deps += [d for d in propres if d != "20"]
+    return list(dict.fromkeys(deps))
+
+
 # A FRENCH PLACE NEEDS A FRENCH CLUE (3.90). Until then, any place recognised neither
 # as foreign nor as a target was « the rest of France », and « prioritaire » for a
 # profile searching the whole country: on 06/12/2026, 1,325 offers of a real queue
