@@ -1363,6 +1363,22 @@ def zone_lieu(lieu: str | None) -> str:
     return PRIORITAIRE if _pays_entier() else AILLEURS
 
 
+def hors_des_lieux(lieu: str | None) -> bool:
+    """Is this place clearly outside the places the profile chose? Then the offer is not kept.
+
+    The places chosen are the only ones searched, not the first ones (the user,
+    2026-12-08: « je veux pas un "d'abord", je veux un seulement »). A profile that
+    chose none keeps its whole country. A vague place (« France », nothing) is kept:
+    an offer of La Réunion labelled « France » would be lost otherwise.
+    """
+    return lieux_choisis() and zone_lieu(lieu) == AILLEURS
+
+
+def lieux_choisis() -> bool:
+    """Did the profile choose places? Then only those are searched and shown."""
+    return bool(_ici.SECTEURS_PRIORITAIRES or _ici.SECTEURS_SECONDAIRES)
+
+
 def _vise(s: Secteur, t: str, dep: str) -> bool:
     """Does the sector `s` target the overseas place `t` of department `dep`?
 

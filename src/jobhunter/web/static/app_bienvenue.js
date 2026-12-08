@@ -166,8 +166,9 @@ function choixLieux(l) {
       : connus.filter((v) => !etranger(v));
     const ailleurs = [...paysVus, ...connus.filter((v) => etranger(v))];
     const rien = !prio.some((v) => !etranger(v));
-    resume.textContent = rien ? `Rien de coché : toutes les offres de ${l.pays} comptent pareil.` : "";
-    resume.hidden = !rien;
+    // Places ticked: only those (the user, 2026-12-08: « je veux un seulement »).
+    resume.textContent = rien ? `Rien de coché : offres de tout le pays (${l.pays}).`
+      : "Seulement ces lieux : les offres d'ailleurs ne sont pas gardées.";
     arbre.replaceChildren(...[
       h("div", { class: "pays-lieu" }, l.pays),
       metropole.length ? h("div", { class: "regions" }, metropole.map(region)) : null,
@@ -190,7 +191,7 @@ function choixLieux(l) {
     elements: [
       sousTitre("Où veux-tu travailler ?"),
       lu ? h("p", { class: "sous" }, lu) : null,
-      h("p", { class: "sous" }, "Décoche ce qui ne va pas, ajoute ce qui manque."),
+      h("p", { class: "sous" }, "Garde seulement les lieux où tu veux travailler, ajoute ce qui manque."),
       h("div", { class: "lieux-boite" }, h("div", { class: "puces-edit lieux" }, champ), suggestions),
       arbre,
     ],

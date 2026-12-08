@@ -62,15 +62,20 @@ TEXTES: dict[str, tuple[str, str, str]] = {
         "Nach deinem Wohnort angekreuzt: {p}.",
         "Marcado según tu ciudad: {p}.",
     ),
-    "Décoche ce qui ne va pas, ajoute ce qui manque.": (
-        "Untick what is wrong, add what is missing.",
-        "Entferne, was nicht passt, füge hinzu, was fehlt.",
-        "Desmarca lo que no sirve, añade lo que falta.",
+    "Garde seulement les lieux où tu veux travailler, ajoute ce qui manque.": (
+        "Keep only the places where you want to work, add what is missing.",
+        "Behalte nur die Orte, an denen du arbeiten willst, füge hinzu, was fehlt.",
+        "Deja solo los lugares donde quieres trabajar, añade lo que falta.",
     ),
-    "Rien de coché : toutes les offres de {p} comptent pareil.": (
-        "Nothing ticked: every offer in {p} counts the same.",
-        "Nichts angekreuzt: jedes Angebot in {p} zählt gleich.",
-        "Nada marcado: todas las ofertas de {p} cuentan igual.",
+    "Rien de coché : offres de tout le pays ({p}).": (
+        "Nothing ticked: offers from the whole country ({p}).",
+        "Nichts angekreuzt: Angebote aus dem ganzen Land ({p}).",
+        "Nada marcado: ofertas de todo el país ({p}).",
+    ),
+    "Seulement ces lieux : les offres d'ailleurs ne sont pas gardées.": (
+        "Only these places: offers from elsewhere are not kept.",
+        "Nur diese Orte: Angebote von anderswo werden nicht behalten.",
+        "Solo estos lugares: las ofertas de otros sitios no se guardan.",
     ),
     "Partout dans le monde": (
         "Anywhere in the world",
@@ -901,8 +906,16 @@ TEXTES: dict[str, tuple[str, str, str]] = {
         "Palabras clave de recogida · {n}",
     ),
     "nouveau mot-clé…": ("new keyword…", "neues Schlüsselwort…", "nueva palabra clave…"),
-    "Zones prioritaires": ("Priority areas", "Vorrangige Zonen", "Zonas prioritarias"),
-    "Zones secondaires": ("Secondary areas", "Nachrangige Zonen", "Zonas secundarias"),
+    "Lieux où chercher (seulement ceux-là)": (
+        "Where to search (only these places)",
+        "Wo suchen (nur diese Orte)",
+        "Dónde buscar (solo estos lugares)",
+    ),
+    "Autres lieux gardés": (
+        "Other places kept",
+        "Weitere behaltene Orte",
+        "Otros lugares guardados",
+    ),
     "ville et alentours": ("city and surroundings", "Stadt und Umland", "ciudad y alrededores"),
     "région": ("region", "Region", "región"),
     "pays": ("country", "Land", "país"),
