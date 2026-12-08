@@ -524,8 +524,13 @@ def _executer(a, journal):
             ("1f/5 Collecte — sites carrières des entreprises vues", ["--entreprises-vues"], 2400),
         ]
     ajoutees = 0
+    # The morning collection spaces the sources that bring nothing to this profile
+    # (source_yield.espacees); a source asked by hand always runs.
+    espacer = [] if a.rapide else ["--espacer"]
     for nom, drapeaux, duree in collectes:
-        code, n, _ = etape(nom, ["-m", "jobhunter.sources", *drapeaux], "scan", timeout=duree)
+        code, n, _ = etape(
+            nom, ["-m", "jobhunter.sources", *drapeaux, *espacer], "scan", timeout=duree
+        )
         bilan.append(("collecte " + nom[1] if not a.rapide else "collecte", code, n))
         if code == 3:
             # Lock taken elsewhere: the following steps would fail the same way.

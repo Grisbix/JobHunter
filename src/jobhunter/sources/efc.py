@@ -198,9 +198,12 @@ def _efc_lieu(jp: Any) -> str:
         return ""
     ad = loc.get("address") or {}
     # Empty parts skipped: a missing region gave "Paris  FR", two spaces.
+    # The postcode tells the towns of the same name apart: HelloWork wrote
+    # « Saint-Pierre Outre Mer FR » for Saint-Pierre 97410, read as « ailleurs »
+    # by a profile in La Réunion (2026-12-08).
     return " ".join(
         str(ad.get(k)).strip()
-        for k in ("addressLocality", "addressRegion", "addressCountry")
+        for k in ("addressLocality", "postalCode", "addressRegion", "addressCountry")
         if ad.get(k) and str(ad.get(k)).strip()
     )
 

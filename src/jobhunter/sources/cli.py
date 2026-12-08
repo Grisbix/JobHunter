@@ -232,6 +232,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=_rendement.VIDES,
         help="arrete ces sources apres N fiches de suite sans offre nouvelle ; 0 = jamais",
     )
+    ap.add_argument(
+        "--espacer",
+        action="store_true",
+        help="saute les sources qui n'ont rien apporte a CE profil depuis 14 collectes"
+        " (une fois par semaine) ou tres peu (tous les 3 jours) ; la collecte quotidienne"
+        " le passe, un lancement a la main ne l'a pas",
+    )
     a = ap.parse_args(argv)
     _rendement.MESURES.clear()  # one measurement per collection, even if called several times
     _rendement.BUDGET, _rendement.VIDES = a.budget_source, a.arret_vides
@@ -507,11 +514,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
 
     try:
-        durees = _rendement.durees_habituelles(
-            _rendement.lire_journal(_racine.dans(_commun.HERE, "_rendement.jsonl"))
-        )
+        journal = _rendement.lire_journal(_racine.dans(_commun.HERE, "_rendement.jsonl"))
     except Exception:  # an estimate never stops a collection  # noqa: BLE001
-        durees = {}
+        journal = []
+    durees = _rendement.durees_habituelles(journal)
+    if a.espacer:
+        # Only the daily pipeline asks for it: a source asked by hand (the
+        # Collect button, a command) always runs.
+        sautees = _rendement.espacees(journal)
+        for _t, nom, _f, _k in etapes:
+            if nom in sautees:
+                jours, raison = sautees[nom]
+                print(f"── {nom} espacée (une fois tous les {jours} jours) : {raison} ──")  # noqa: T201
+        etapes = [e for e in etapes if e[1] not in sautees]
     _rendement.plan([nom for _t, nom, _f, _k in etapes], durees)
     fresh = []
     for titre, nom, fn, kw in etapes:

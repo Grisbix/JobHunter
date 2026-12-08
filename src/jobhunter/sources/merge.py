@@ -259,6 +259,11 @@ def _merge_into_queue(
         if not en_france(o.get("location")):
             hors_zone += 1
             continue
+        # OUTSIDE THE PLACES CHOSEN: the profile's places are the only ones, not the
+        # first ones. A nurse who chose La Réunion does not want Meaux in her list.
+        if _zones.hors_des_lieux(o.get("location")):
+            hors_zone += 1
+            continue
         # EXCLUDED COUNTRIES. See pays_exclus(): a purge of the queue does not hold,
         # the scan re-adds the next day what was deleted the day before.
         #

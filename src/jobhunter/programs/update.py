@@ -179,7 +179,12 @@ def version_locale():
     # user's data.
     base = Path(getattr(sys, "_MEIPASS", RACINE)) if _gele.est_gele() else RACINE
     p = base / "VERSION"
-    return p.read_text(encoding="utf-8").strip() if p.exists() else "0"
+    if p.exists():
+        return p.read_text(encoding="utf-8").strip()
+    # A pip package keeps no VERSION in the data folder: its version is the package's
+    # metadata. Without this, a pending update read at start (confirmer_demarrage)
+    # compared against "0" and announced a failed update (06/12/2026).
+    return "0" if _gele.est_gele() else version_paquet()
 
 
 def _cle_version(v):

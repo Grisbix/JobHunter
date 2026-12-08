@@ -140,6 +140,16 @@ def fetch_ats(kind: str, slug: str) -> list[dict[str, Any]]:
     import httpx
 
     out = []
+    # The title is judged BEFORE the description is cleaned: _strip_html on
+    # every posting of a 500-offer board was most of the work, for offers
+    # title_ok then threw away. `bruts` still counts the whole board (feeds.brut).
+    bruts = 0
+
+    def retenu(titre: str) -> bool:
+        nonlocal bruts
+        bruts += 1
+        return title_ok(titre)
+
     try:
         if kind == "greenhouse":
             # ?content=true → HTML description included in the list
@@ -152,6 +162,8 @@ def fetch_ats(kind: str, slug: str) -> list[dict[str, Any]]:
             if _ats_ko(kind, slug, r):
                 return []
             for j in r.json().get("jobs", []):
+                if not retenu(j.get("title", "")):
+                    continue
                 out.append(
                     _mk(
                         j.get("title", ""),
@@ -184,6 +196,8 @@ def fetch_ats(kind: str, slug: str) -> list[dict[str, Any]]:
             if _ats_ko(kind, slug, r):
                 return []
             for j in r.json():
+                if not retenu(j.get("text", "")):
+                    continue
                 out.append(
                     _mk(
                         j.get("text", ""),
@@ -205,6 +219,8 @@ def fetch_ats(kind: str, slug: str) -> list[dict[str, Any]]:
             if _ats_ko(kind, slug, r):
                 return []
             for j in r.json().get("jobs", []):
+                if not retenu(j.get("title", "")):
+                    continue
                 out.append(
                     _mk(
                         j.get("title", ""),
@@ -229,6 +245,8 @@ def fetch_ats(kind: str, slug: str) -> list[dict[str, Any]]:
             if _ats_ko(kind, slug, r):
                 return []
             for j in r.json().get("offers", []):
+                if not retenu(j.get("title", "")):
+                    continue
                 out.append(
                     _mk(
                         j.get("title", ""),
@@ -247,6 +265,8 @@ def fetch_ats(kind: str, slug: str) -> list[dict[str, Any]]:
             if _ats_ko(kind, slug, r):
                 return []
             for it in _RX_TT_ITEM.findall(r.text):
+                if not retenu(_tt("title", it)):
+                    continue
                 lieu = ", ".join(x for x in (_tt("tt:city", it), _tt("tt:country", it)) if x)
                 out.append(
                     _mk(
@@ -269,6 +289,8 @@ def fetch_ats(kind: str, slug: str) -> list[dict[str, Any]]:
             if _ats_ko(kind, slug, r):
                 return []
             for j in r.json().get("content", []):
+                if not retenu(j.get("name", "")):
+                    continue
                 o = _mk(
                     j.get("name", ""),
                     f"https://jobs.smartrecruiters.com/{slug}/{j.get('id', '')}",
@@ -302,13 +324,13 @@ def fetch_ats(kind: str, slug: str) -> list[dict[str, Any]]:
                 time.sleep(0.4)  # detail call per offer: we do not machine-gun
             # Same guard as the normal output: an offer without a URL is not
             # usable, it must not get in through this branch either.
-            _feeds.brut(kind, slug, len(out))
+            _feeds.brut(kind, slug, bruts)
             return [o for o in kept if o["titre"] and o["url"]]
     except Exception as e:  # noqa: BLE001
         _incident(kind, type(e).__name__)
         return []
-    _feeds.brut(kind, slug, len(out))
-    return [o for o in out if o["titre"] and o["url"] and title_ok(o["titre"])]
+    _feeds.brut(kind, slug, bruts)
+    return [o for o in out if o["titre"] and o["url"]]
 
 
 ATS_PAUSE = 0.5  # between two slugs: 40 calls in a row, better space them out

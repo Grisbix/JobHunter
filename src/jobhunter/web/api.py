@@ -345,11 +345,18 @@ def offres(
     pays_ = _choix(pays) & proposes if regions else _choix(pays)
     par_page = _par_page(par_page)
     depuis = (date.today() - timedelta(days=int(jours))).isoformat() if int(jours or 0) > 0 else ""
+    # Places chosen: only those. The offers of the queue from elsewhere (collected
+    # before the choice) leave the list to handle; an application is never hidden.
+    from jobhunter.scoring import zones as _zones
+
+    seulement = _zones.lieux_choisis()
     gardees = []
     for o in offres:
         st = str(o.get("statut") or "")
         k = _oid(o)
         if statut == "à traiter" and (not _RX_SCAN.match(st) or k in suivi):
+            continue
+        if statut == "à traiter" and seulement and o.get("zone") == _zones.AILLEURS:
             continue
         if statut == "postulées" and (suivi.get(k) or {}).get("s") not in EN_ATTENTE:
             continue
@@ -832,15 +839,9 @@ def _entrees(v: Any) -> list[str]:
 
 def _lieu(e: Any) -> Any:
     """A zone entry the page sent back: a catalogue key, or a declared sector; else None."""
-    if isinstance(e, str) and e.strip():
-        return e.strip().lower()
-    if isinstance(e, Mapping) and str(e.get("cle") or "").strip():
-        return {
-            "cle": str(e["cle"]).strip(),
-            "libelle": str(e.get("libelle") or e["cle"]).strip(),
-            "lieux": _textes(e.get("lieux")) or [str(e.get("libelle") or e["cle"]).strip()],
-        }
-    return None
+    from jobhunter import search_settings as rs
+
+    return rs.entree_lieu(e)
 
 
 _GARDEES = "Ces offres ont une candidature : elles restent dans la file avec leur annonce."
@@ -1680,10 +1681,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
         """Places matching what is typed: the catalogue, then the text as a free place."""
         from jobhunter import search_settings as rs
 
-        return [
-            {"entree": e, "libelle": lib, "genre": rs.genre_lieu(e)}
-            for e, lib in rs.chercher_lieux(str(texte or ""))
-        ]
+        return [rs.vue_lieu(e, lib) for e, lib in rs.chercher_lieux(str(texte or ""))]
 
     def enregistrer_recherche(self, d: dict[str, Any]) -> dict[str, Any]:
         """Saves the search (profile + sources_config keywords); new places re-zone the queue."""

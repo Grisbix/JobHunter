@@ -1093,6 +1093,17 @@ body.sans-profil .fenetre { grid-template-columns: minmax(0, 1fr); grid-template
 .secteurs .case-colonne { font-size: var(--t-m); }
 /* The trade recognised (ROME), with its change button and the search results. */
 .metier-reconnu, .resultats-metier { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.arbre-lieux { margin-top: 8px; padding: 12px 16px; border-radius: var(--r-carte); background: var(--surface); }
+.pays-lieu { font-weight: 600; margin: 4px 0 8px; }
+.pays-lieu ~ .pays-lieu { margin-top: 16px; }
+.arbre-lieux .regions { columns: 2 260px; column-gap: 16px; }
+.arbre-lieux .autres-lieux { margin-top: 8px; }
+.arbre-lieux .case-colonne { font-size: var(--t-m); }
+.region-lieu { break-inside: avoid; padding: 2px 0; }
+.ligne-region { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ligne-region .lien { font-size: var(--t-s); white-space: nowrap; }
+.deps-lieu { padding: 4px 0 8px 24px; }
+.villes-lieu { padding-left: 24px; }
 .reprises { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .reprise { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .reprise .coupe { min-width: 0; overflow-wrap: anywhere; }

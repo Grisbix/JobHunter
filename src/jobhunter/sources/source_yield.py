@@ -117,6 +117,64 @@ def durees_habituelles(lignes: Iterable[dict[str, Any]], n: int = 5) -> dict[str
     return sortie
 
 
+# Spacing of sources that bring nothing to THIS profile (--espacer, daily pipeline).
+# The log is per profile folder, so a source dead for one job stays daily for another.
+# Decided on the last ESPACE_FENETRE measured runs of the source, never fewer:
+#   no pertinent offer at all                 -> once every ESPACE_NUL days;
+#   over ESPACE_COUT s of collection per one  -> once every ESPACE_FAIBLE days.
+# A spaced source that finds something again goes back to daily by itself: its
+# window then holds a pertinent offer. LinkedIn searches "since the last search,
+# 7 days at most": three days apart, it still sees every offer, only later.
+ESPACE_FENETRE = 14
+ESPACE_NUL = 7
+ESPACE_FAIBLE = 3
+ESPACE_COUT = 1800.0
+
+
+def espacees(
+    lignes: Iterable[dict[str, Any]], aujourd_hui: datetime.date | None = None
+) -> dict[str, tuple[int, str]]:
+    """The sources to skip today: {name: (days between two runs, reason)}.
+
+    Only runs that carry `pertinentes` count (older log lines lack it: they
+    would read as zero). A source not run for `days` days is not skipped.
+    """
+    jour = aujourd_hui or datetime.date.today()
+    vues: dict[str, list[tuple[str, int, float]]] = {}
+    for ligne in lignes:
+        le = str(ligne.get("le") or "")[:10]
+        for nom, m in (ligne.get("sources") or {}).items():
+            if not isinstance(m, dict) or "pertinentes" not in m:
+                continue
+            try:
+                vues.setdefault(nom, []).append(
+                    (le, int(m["pertinentes"] or 0), float(m.get("duree") or 0))
+                )
+            except (TypeError, ValueError):
+                continue
+    sortie: dict[str, tuple[int, str]] = {}
+    for nom, v in vues.items():
+        if len(v) < ESPACE_FENETRE:
+            continue
+        fenetre = v[-ESPACE_FENETRE:]
+        pert = sum(p for _l, p, _d in fenetre)
+        duree = sum(d for _l, _p, d in fenetre)
+        if pert == 0:
+            jours, raison = ESPACE_NUL, f"aucune offre pertinente sur {len(fenetre)} collectes"
+        elif duree / pert > ESPACE_COUT:
+            jours = ESPACE_FAIBLE
+            raison = f"{pert} offre(s) pertinente(s) pour {duree / 60:.0f} min sur {len(fenetre)} collectes"
+        else:
+            continue
+        try:
+            derniere = datetime.date.fromisoformat(fenetre[-1][0])
+        except ValueError:
+            continue
+        if (jour - derniere).days < jours:
+            sortie[nom] = (jours, raison)
+    return sortie
+
+
 def plan(noms: Iterable[str], durees: dict[str, float]) -> None:
     """Announces the sources of the run, each with its usual duration when known."""
     morceaux = [f"{n}:{durees[n]:.1f}" if n in durees else n for n in noms]

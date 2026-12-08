@@ -8,6 +8,7 @@ Run: python JobHunter.pyw documents --top 30        # top fit without docs
 
 import argparse
 import sys
+from typing import Any
 
 from jobhunter import root as _racine
 
@@ -21,6 +22,23 @@ from jobhunter.programs import util as jutil
 from jobhunter.programs.util import chemin_de as _p  # helpers partages (voir util.py)
 from jobhunter.programs.util import url_de as _u
 from jobhunter.scoring import ranking as _ranking
+
+
+def ordre(x: dict[str, Any]) -> tuple[int, int, float]:
+    """Sort key of the offers to equip: best first.
+
+    Within the same integer fit, the profile's priority zone comes first, then the
+    rank (fit_fin, reposts, contract). Without the zone, a nurse in La Réunion got
+    her three letters for Meaux and Paris, ahead of fit-10 offers on the island
+    (2026-12-08): the zone was only a filter of the offers screen.
+    """
+    from jobhunter.scoring import zones as _zones
+
+    return (
+        -int(x.get("fit") or 0),
+        _zones.ORDRE.get(str(x.get("zone") or ""), _zones.ORDRE[_zones.INCONNU]),
+        -_ranking.rang(x),
+    )
 
 
 def main(argv=None):
@@ -241,8 +259,7 @@ def main(argv=None):
         selecteur = needs
     if selecteur is not None:
         todo = [x for x in q if _visible(x) and selecteur(x)]
-    # Within the same integer fit, the rank (fit_fin, reposts, contract) decides.
-    todo.sort(key=lambda x: (-(int(x.get("fit") or 0)), -_ranking.rang(x)))
+    todo.sort(key=ordre)
     if not a.all:
         todo = todo[: a.top]
     print(f"{len(todo)} offre(s) sans CV/lettre valides{' (top fit)' if not a.all else ''}")

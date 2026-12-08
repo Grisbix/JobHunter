@@ -39,6 +39,9 @@ def maison():
     """
 
     def poser(pays, prio=(), sec=()):
+        # Values derived from the sectors (_DEP_PRIORITAIRE…) computed by an earlier
+        # test would outlive the sectors set here.
+        lazy.oublier()
         zones.PAYS_MAISON = pays
         zones.SECTEURS_PRIORITAIRES = [zones._secteur(x) for x in prio]
         zones.SECTEURS_SECONDAIRES = [zones._secteur(x) for x in sec]
