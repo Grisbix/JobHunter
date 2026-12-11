@@ -1,16 +1,30 @@
 """Workday: the public API of large groups.
 
 Part of jobhunter.sources (formerly Scripts/job_sources.py, phase 3.4).
+
+ONE RHYTHM FOR EVERY TENANT. Every `*.myworkdayjobs.com` host sits behind the same
+Cloudflare front, which counts requests per client IP across all tenants. Six
+tenants read in parallel, ~40 requests each, got 120 of 131 feeds refused (HTTP 429,
+no Retry-After) from mid-November 2026; probes on 2026-12-08 refused 10 of 20
+tenants hit one second apart, while a single request after a pause passed. So every
+Workday request of the process goes through `RYTHME`: a minimum interval, a pause
+for everyone on a 429, and no more Workday for the process after a few refusals in
+a row. A pass has a request budget, and the next pass resumes at the first tenant
+not read (`_workday_rotation.json` next to the queue). A 429 is waited, never
+worked around (ADR 0004).
 """
 
+import datetime
+import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 from jobhunter import log as _journal
 from jobhunter import network as _reseau
 from jobhunter.sources import common as _commun
 from jobhunter.sources import keywords as _mots
-from jobhunter.sources.common import INCIDENTS, UA, _mk, _strip_html, title_ok
+from jobhunter.sources.common import INCIDENTS, UA, _mk, _norm_url, _strip_html, title_ok
 
 _log = _journal.journal(__name__)
 
@@ -29,52 +43,138 @@ WORKDAY_MOTS = [
     "risque",
 ]
 
-WORKDAY_PAGES = 2  # pages of 20 per keyword
+WORKDAY_PAGES = 2  # pages of 20 per keyword; the 2nd only when the 1st is full
 
-WORKDAY_PAUSE = 0.6
+WORKDAY_PAUSE = 0.6  # kept for the other ATS readers that borrow it
 
-WORKDAY_DETAILS = 25  # detailed postings per feed, at most
+WORKDAY_DETAILS = 10  # detailed postings per feed in the collection (new offers only);
+# step 3b of the pipeline (scrape_desc --api-seul) reads the others
 
-# A 429 means "come back later" (ADR 0004): we wait what the tenant asks, bounded,
-# try once more, then leave that tenant alone for the rest of the pass. Before
-# 2026-12-08 the 429 only ended the current keyword: the next keywords hit the
-# same tenant at once, ~176 refusals per tenant in the yield log.
-WORKDAY_ATTENTE_429 = 30.0  # seconds, when the tenant gives no Retry-After
-WORKDAY_ATTENTE_MAX = 120.0  # never longer: a pass has a time cap
+# A catalogue of this many offers or fewer is read whole (5 requests at most) and
+# filtered here, instead of one search per keyword (8 requests or more).
+WORKDAY_TOUT_LIRE = 100
 
-WORKDAY_PARALLELE = (
-    6  # feeds read at the same time (one tenant = one site); 42 feeds as of 2026-10-08
-)
+# The shared rhythm, measured on 2026-12-08 from one IP: one request every ~7 s
+# passed 24 times in a row; every ~5 s, 7 passed then 429 for ~60 s; every ~2 s
+# (the parallel scan sent several a second), 22 refusals in 115 requests.
+# The window is not a plain per-minute count: after bursts, 3 requests 6 s apart were
+# refused. Hence 8 s, doubled on every 429 (up to 30 s) for the rest of the process.
+WORKDAY_INTERVALLE = 8.0  # seconds between two Workday requests of the whole process
+WORKDAY_INTERVALLE_MAX = 30.0
+# A 429 means "come back later" (ADR 0004): everybody waits what the host asks,
+# bounded. Cloudflare sends no Retry-After here, hence the default.
+WORKDAY_ATTENTE_429 = 60.0  # seconds, when the host gives no Retry-After
+WORKDAY_ATTENTE_MAX = 300.0  # never longer: a pass has a time cap
+WORKDAY_REFUS_MAX = 3  # 429s in a row, all tenants together: Workday closed for the process
+
+WORKDAY_BUDGET = 100  # requests per scan pass (~14 min of pass 1a); the rotation does the rest
+ROTATION = "_workday_rotation.json"
 
 
-def _attendre_429(r: Any) -> None:
-    """Sleep as long as the tenant asks in Retry-After, within WORKDAY_ATTENTE_MAX."""
-    entete = (getattr(r, "headers", None) or {}).get("Retry-After")
-    time.sleep(_reseau.retry_after(entete, WORKDAY_ATTENTE_429, WORKDAY_ATTENTE_MAX))
+class Rythme:
+    """Minimum interval + shared pause + closing, for every Workday request.
+
+    Thread-safe: `ats_liveness` and the company-site checks may call from threads.
+    `budget` is None outside a scan pass (no request cap).
+    """
+
+    def __init__(self) -> None:
+        """A fresh rhythm: no pause, no budget."""
+        self._verrou = threading.Lock()
+        self.reinitialiser()
+
+    def reinitialiser(self, budget: int | None = None) -> None:
+        """Start over (a new scan pass), with `budget` requests at most."""
+        with self._verrou:
+            self.prochain = 0.0  # time.monotonic() before which no request leaves
+            self.refus_de_suite = 0
+            self.ferme = False
+            self.budget = budget
+            self.envoyees = 0
+            self.intervalle = WORKDAY_INTERVALLE
+
+    def tour(self) -> bool:
+        """Wait for our turn. False: Workday is closed or the pass budget is spent."""
+        with self._verrou:
+            if self.ferme or (self.budget is not None and self.envoyees >= self.budget):
+                return False
+            maintenant = time.monotonic()
+            depart = max(maintenant, self.prochain)
+            self.prochain = depart + self.intervalle
+            self.envoyees += 1
+        if depart > maintenant:
+            time.sleep(depart - maintenant)
+        return True
+
+    def noter(self, r: Any) -> bool:
+        """Record an answer. True if it was a 429 (then everybody pauses)."""
+        if getattr(r, "status_code", None) != 429:
+            with self._verrou:
+                self.refus_de_suite = 0
+            return False
+        entete = (getattr(r, "headers", None) or {}).get("Retry-After")
+        pause = _reseau.retry_after(entete, WORKDAY_ATTENTE_429, WORKDAY_ATTENTE_MAX)
+        with self._verrou:
+            self.refus_de_suite += 1
+            # Slower for the rest of the process: the host told us we went too fast.
+            self.intervalle = min(self.intervalle * 2, WORKDAY_INTERVALLE_MAX)
+            if self.refus_de_suite >= WORKDAY_REFUS_MAX:
+                if not self.ferme:
+                    _log.warning(
+                        f"  ⏸ Workday : {self.refus_de_suite} refus 429 de suite, "
+                        "plus de requête Workday pour ce passage"
+                    )
+                self.ferme = True
+            else:
+                self.prochain = max(self.prochain, time.monotonic() + pause)
+        return True
+
+    @property
+    def epuise(self) -> bool:
+        """No request will leave any more: closed, or budget spent."""
+        return self.ferme or (self.budget is not None and self.envoyees >= self.budget)
+
+
+RYTHME = Rythme()
+
+
+def appel(faire: Callable[[], Any]) -> Any | None:
+    """One Workday request at the shared rhythm; None when Workday is closed.
+
+    For the callers outside this module (final site, liveness, discovery): they
+    treat None like a network failure.
+    """
+    if not RYTHME.tour():
+        return None
+    r = faire()
+    RYTHME.noter(r)
+    return r
 
 
 def _workday_detail(httpx: Any, base: str, tenant: str, site: str, chemin: str) -> dict[str, Any]:
     """An offer's posting: description, real date, country, working time.
 
-    `{"limite": True}` when the tenant answers 429: the caller stops asking.
+    `{"limite": True}` on a second 429 in a row or when Workday is closed: the caller
+    stops asking. GET first: the posting answered POST with 400 every time on
+    2026-12-08 (Eiffage), which cost two requests per posting.
     """
+    url = f"{base}/wday/cxs/{tenant}/{site}{chemin}"
+    entetes = {**UA, "Accept": "application/json"}
+
+    def demander() -> Any:
+        return appel(lambda: _commun._get_borne(httpx, url, timeout=15, headers=entetes))
+
     try:
-        r = _commun._post_borne(
-            httpx,
-            f"{base}/wday/cxs/{tenant}/{site}{chemin}",
-            timeout=15,
-            headers={**UA, "Accept": "application/json"},
-        )
-        if r.status_code == 429:
+        r = demander()
+        if r is not None and r.status_code == 429:
+            INCIDENTS[f"workday:{tenant}"]["HTTP 429"] += 1
+            r = demander()  # after the shared pause
+        if r is not None and r.status_code not in (200, 429):
+            r = appel(lambda: _commun._post_borne(httpx, url, timeout=15, headers=entetes))
+        if r is None:
             return {"limite": True}
-        if r.status_code != 200:
-            r = _commun._get_borne(
-                httpx,
-                f"{base}/wday/cxs/{tenant}/{site}{chemin}",
-                timeout=15,
-                headers={**UA, "Accept": "application/json"},
-            )
         if r.status_code == 429:
+            INCIDENTS[f"workday:{tenant}"]["HTTP 429"] += 1
             return {"limite": True}
         if r.status_code != 200:
             return {}
@@ -93,117 +193,217 @@ def _workday_detail(httpx: Any, base: str, tenant: str, site: str, chemin: str) 
     }
 
 
-def fetch_workday(tenant: str, host: str, site: str, nom: str) -> list[dict[str, Any]]:
-    """The offers of a Workday feed that pass title_ok, descriptions included.
+def lire_tenant(
+    tenant: str, host: str, site: str, nom: str, connues: set[str] | None = None
+) -> tuple[list[dict[str, Any]], bool]:
+    """(offers that pass title_ok, read to the end?) for one Workday feed.
 
-    A 429 is waited once (Retry-After, bounded), then ends the tenant's pass:
-    no further keyword and no detailed posting. What was found so far is kept.
+    A 429 is waited (by everybody, see `Rythme`) and the request made again; a
+    second 429 in a row ends the tenant's pass. `connues`: normalised URLs already
+    in the queue, whose posting is not asked again. Read to the end = every
+    keyword searched, no refusal, budget not spent: the rotation moves on.
     """
     import httpx
 
     base = f"https://{tenant}.{host}.myworkdayjobs.com"
     vus, retenues = set(), []
-    limite = False
+    coupe = False
+    connues = connues or set()
 
     def chercher(mot: str, page: int) -> Any:
-        return _commun._post_borne(
-            httpx,
-            f"{base}/wday/cxs/{tenant}/{site}/jobs",
-            json={"appliedFacets": {}, "limit": 20, "offset": page * 20, "searchText": mot},
-            timeout=20,
-            headers={
-                **UA,
-                "Accept": "application/json",
-                "Content-Type": "application/json",
-            },
+        return appel(
+            lambda: _commun._post_borne(
+                httpx,
+                f"{base}/wday/cxs/{tenant}/{site}/jobs",
+                json={"appliedFacets": {}, "limit": 20, "offset": page * 20, "searchText": mot},
+                timeout=20,
+                headers={
+                    **UA,
+                    "Accept": "application/json",
+                    "Content-Type": "application/json",
+                },
+            )
         )
 
+    def page_de(mot: str, page: int) -> tuple[list[dict[str, Any]] | None, int]:
+        """(postings, total). None: cut (refused twice, closed, budget); [] on an HTTP error."""
+        nonlocal coupe
+        r = chercher(mot, page)
+        if r is not None and r.status_code == 429:
+            INCIDENTS[f"workday:{tenant}"]["HTTP 429"] += 1
+            r = chercher(mot, page)  # after the shared pause
+            if r is not None and r.status_code == 429:
+                INCIDENTS[f"workday:{tenant}"]["HTTP 429"] += 1
+                r = None
+        if r is None:  # refused twice, closed, or budget spent
+            coupe = True
+            return None, 0
+        if r.status_code != 200:
+            INCIDENTS[f"workday:{tenant}"][f"HTTP {r.status_code}"] += 1
+            return [], 0
+        corps = r.json() or {}
+        return corps.get("jobPostings") or [], int(corps.get("total") or 0)
+
+    def garder(postes: list[dict[str, Any]]) -> None:
+        for j in postes:
+            chemin = j.get("externalPath") or ""
+            if not chemin or chemin in vus:
+                continue
+            vus.add(chemin)
+            titre = (j.get("title") or "").strip()
+            if titre and title_ok(titre):
+                retenues.append((titre, chemin, j.get("locationsText") or ""))
+
     try:
-        for mot in _mots.mots("workday", WORKDAY_MOTS, len(WORKDAY_MOTS)):
-            for page in range(WORKDAY_PAGES):
-                r = chercher(mot, page)
-                if r.status_code == 429:
-                    INCIDENTS[f"workday:{tenant}"]["HTTP 429"] += 1
-                    _attendre_429(r)
-                    r = chercher(mot, page)
-                    if r.status_code == 429:
-                        INCIDENTS[f"workday:{tenant}"]["HTTP 429"] += 1
-                        limite = True
+        # First the whole catalogue's first page: its `total` says whether reading
+        # everything costs less than searching keyword by keyword.
+        postes, total = page_de("", 0)
+        if postes:
+            garder(postes)
+            if total <= WORKDAY_TOUT_LIRE:
+                page = 1
+                while page * 20 < total and postes:
+                    postes, _ = page_de("", page)
+                    garder(postes or [])
+                    page += 1
+            else:
+                for mot in _mots.mots("workday", WORKDAY_MOTS, len(WORKDAY_MOTS)):
+                    for page in range(WORKDAY_PAGES):
+                        postes, _ = page_de(mot, page)
+                        garder(postes or [])
+                        if not postes or len(postes) < 20:  # last page
+                            break
+                    if coupe:
                         break
-                if r.status_code != 200:
-                    INCIDENTS[f"workday:{tenant}"][f"HTTP {r.status_code}"] += 1
-                    break
-                postes = (r.json() or {}).get("jobPostings") or []
-                if not postes:
-                    break
-                for j in postes:
-                    chemin = j.get("externalPath") or ""
-                    if not chemin or chemin in vus:
-                        continue
-                    vus.add(chemin)
-                    titre = (j.get("title") or "").strip()
-                    if titre and title_ok(titre):
-                        retenues.append((titre, chemin, j.get("locationsText") or ""))
-                time.sleep(WORKDAY_PAUSE)
-            if limite:
-                break
     except Exception as e:  # noqa: BLE001
         INCIDENTS[f"workday:{tenant}"][type(e).__name__] += 1
 
     out = []
-    detaillees = 0 if limite else min(WORKDAY_DETAILS, len(retenues))
-    for i, (titre, chemin, lieu) in enumerate(retenues[:detaillees]):
+    a_detailler = (
+        [] if coupe else [x for x in retenues if _norm_url(f"{base}/{site}{x[1]}") not in connues]
+    )
+    a_detailler = a_detailler[:WORKDAY_DETAILS]
+    detaillees = set()
+    for titre, chemin, lieu in a_detailler:
         d = _workday_detail(httpx, base, tenant, site, chemin)
         if d.get("limite"):
-            INCIDENTS[f"workday:{tenant}"]["HTTP 429"] += 1
-            detaillees = i
+            coupe = True
             break
         # The COUNTRY is served in clear by the API. It is safer than guessing
         # from a city name, and en_france() can read "France".
         lieu_final = ", ".join(x for x in (d.get("location") or lieu, d.get("pays")) if x)
-        o = _mk(
-            titre,
-            f"{base}/{site}{chemin}",
-            nom,
-            lieu_final,
-            d.get("date", ""),
-            f"workday:{tenant}",
-            d.get("description", ""),
+        out.append(
+            _mk(
+                titre,
+                f"{base}/{site}{chemin}",
+                nom,
+                lieu_final,
+                d.get("date", ""),
+                f"workday:{tenant}",
+                d.get("description", ""),
+            )
         )
-        out.append(o)
-        time.sleep(WORKDAY_PAUSE)
+        detaillees.add(chemin)
     # Offers without a detailed posting get in anyway: the title and the link
     # are enough to make them exist, auto-enrichment will do the rest.
-    for titre, chemin, lieu in retenues[detaillees:]:
-        out.append(_mk(titre, f"{base}/{site}{chemin}", nom, lieu, "", f"workday:{tenant}"))
-    return [o for o in out if o["titre"] and o["url"]]
+    for titre, chemin, lieu in retenues:
+        if chemin not in detaillees:
+            out.append(_mk(titre, f"{base}/{site}{chemin}", nom, lieu, "", f"workday:{tenant}"))
+    return [o for o in out if o["titre"] and o["url"]], not coupe
+
+
+def fetch_workday(tenant: str, host: str, site: str, nom: str) -> list[dict[str, Any]]:
+    """The offers of a Workday feed that pass title_ok, descriptions included."""
+    return lire_tenant(tenant, host, site, nom)[0]
+
+
+def _ordre[T: tuple[str, ...]](flux: list[T], suivant: str | None) -> list[T]:
+    """The feeds starting at `suivant` (the first one not read last time), then the others."""
+    noms = [f[0] for f in flux]
+    i = noms.index(suivant) if suivant in noms else 0
+    return flux[i:] + flux[:i]
+
+
+def _rotation() -> Any:
+    from jobhunter import root as _racine
+
+    return _racine.dans(_commun.HERE, ROTATION)
+
+
+def _lire_rotation() -> str | None:
+    import json
+
+    try:
+        suivant = json.loads(_rotation().read_text(encoding="utf-8")).get("suivant")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return suivant if isinstance(suivant, str) else None
+
+
+def _ecrire_rotation(suivant: str | None) -> None:
+    from jobhunter.storage import atomic as _atomique
+
+    try:
+        _atomique.ecrire_json(
+            _rotation(),
+            {"suivant": suivant, "date": datetime.datetime.now().isoformat(timespec="seconds")},
+        )
+    except OSError as e:
+        _log.warning(f"  Workday : rotation non enregistrée ({e})")
 
 
 def scan_workday() -> list[dict[str, Any]]:
-    """The feeds in parallel, WORKDAY_PARALLELE at a time.
+    """The feeds ONE AT A TIME, within WORKDAY_BUDGET requests, from where the last pass stopped.
 
-    Each tenant is a distinct site: the per-feed pause still holds, none is
-    hit faster than before. In series, 27 feeds at ~70 s exceeded the 30
-    min cap of pass 1a (2026-10-08).
+    The pass resumes at the first tenant not read (or read only in part) for lack of
+    budget, or because Workday closed.
+
+    In parallel (6 at a time, 2026-10-08 to 2026-12-08) the tenants were distinct
+    sites but one Cloudflare front: 120 of 131 feeds ended in 429 and brought nothing.
     """
-    import concurrent.futures as cf
-
     from jobhunter.sources import feeds as _flux
+    from jobhunter.storage import queue as queue_io
 
-    offres = []
     suspendus = _flux.suspendus()
     flux = [f for f in _commun.WORKDAY_FLUX if _flux.cle("workday", f[0]) not in suspendus]
-    with cf.ThreadPoolExecutor(max_workers=WORKDAY_PARALLELE) as ex:
-        # Each tenant counts its incidents under its own key: no mixing in parallel.
-        avant = {f[0]: _flux.instantane(f"workday:{f[0]}") for f in flux}
-        futs = [(f[0], ex.submit(fetch_workday, *f)) for f in flux]
-        for tenant, fut in futs:
-            got = fut.result()
-            _flux.noter(
-                _flux.cle("workday", tenant),
-                len(got),
-                _flux.nouveaux(f"workday:{tenant}", avant[tenant]),
-            )
-            _log.info(f"  ✓ workday:{tenant} → {len(got)} offres retenues")
-            offres.extend(got)
+    if not flux:
+        return []
+    try:
+        connues = {
+            _norm_url(x.get("url"))
+            for x in queue_io.charger(_commun.QUEUE, descriptions=False)
+            if x.get("url")
+        }
+    except Exception:  # noqa: BLE001
+        connues = set()
+
+    RYTHME.reinitialiser(budget=WORKDAY_BUDGET)
+    ordre = _ordre(flux, _lire_rotation())
+    offres: list[dict[str, Any]] = []
+    suivant: str | None = None
+    lus = 0
+    for tenant, host, site, nom in ordre:
+        if RYTHME.epuise:
+            suivant = tenant
+            break
+        avant = _flux.instantane(f"workday:{tenant}")
+        got, complet = lire_tenant(tenant, host, site, nom, connues)
+        _flux.noter(
+            _flux.cle("workday", tenant), len(got), _flux.nouveaux(f"workday:{tenant}", avant)
+        )
+        _log.info(f"  ✓ workday:{tenant} → {len(got)} offres retenues")
+        offres.extend(got)
+        if complet:
+            lus += 1
+        elif RYTHME.epuise:
+            suivant = tenant  # the budget ran out inside it: resumed first next time
+            break
+        # Cut by refusals but Workday still open: the next tenant gets its turn, this
+        # one comes back at the next round.
+    _ecrire_rotation(suivant)
+    _log.info(
+        f"  Workday : {lus}/{len(flux)} flux lus en entier, {RYTHME.envoyees} requêtes"
+        + (f", reprise à {suivant}" if suivant else ", tour complet")
+    )
+    RYTHME.reinitialiser()
     return offres

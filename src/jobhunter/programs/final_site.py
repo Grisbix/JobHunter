@@ -224,12 +224,17 @@ def _wd_jobs(tenant, hote, site, texte="", limite=20):
     """Raw response of the Workday search, or None if the network fails."""
     import httpx
 
+    from jobhunter.sources import workday as _workday
+
     try:
-        return httpx.post(
-            f"https://{tenant}.{hote}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs",
-            json={"appliedFacets": {}, "limit": limite, "offset": 0, "searchText": texte},
-            timeout=15,
-            headers=_WD_JSON,
+        # One per-IP limit for every Workday host: the shared rhythm (None: closed).
+        return _workday.appel(
+            lambda: httpx.post(
+                f"https://{tenant}.{hote}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs",
+                json={"appliedFacets": {}, "limit": limite, "offset": 0, "searchText": texte},
+                timeout=15,
+                headers=_WD_JSON,
+            )
         )
     except Exception:  # noqa: BLE001
         return None
@@ -245,18 +250,24 @@ def _wd_vitrine(tenant, hote, site):
     us" banner and the name served by its first offer. "" if unreadable."""
     import httpx
 
+    from jobhunter.sources import workday as _workday
+
+    def lire(url):
+        r = _workday.appel(lambda: httpx.get(url, timeout=15, headers=_WD_JSON))
+        return r.json() if r is not None and r.status_code == 200 else None
+
     base = f"https://{tenant}.{hote}.myworkdayjobs.com/wday/cxs/{tenant}/{site}"
     morceaux = []
     try:
         # The TEXTS only: the image addresses ("/wday/cxs/erm/...")
         # contain the tenant and would confirm any site.
-        for bloc in httpx.get(base + "/sidebar", timeout=15, headers=_WD_JSON).json() or []:
+        for bloc in lire(base + "/sidebar") or []:
             morceaux += [str(bloc.get(k) or "") for k in ("title", "text", "altText")]
     except Exception:  # noqa: BLE001
         pass
     try:
         chemin = _wd_jobs(tenant, hote, site, limite=1).json()["jobPostings"][0]["externalPath"]
-        d = httpx.get(base + chemin, timeout=15, headers=_WD_JSON).json()
+        d = lire(base + chemin) or {}
         morceaux.append((d.get("hiringOrganization") or {}).get("name") or "")
     except Exception:  # noqa: BLE001
         pass

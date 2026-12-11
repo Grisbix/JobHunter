@@ -147,6 +147,13 @@ REFUS_ENTREE = {401, 403, 999}  # anti-bot: we do not loop
 FIT_FAIBLE = 4
 JOURS_FAIBLE = 20
 
+# Workday offers checked per pass. Every Workday host shares one per-IP limit, so the
+# shared rhythm (sources.workday.RYTHME) spaces its requests 8 s or more apart: the
+# 3289 Workday offers of 2026-12-11 would take over seven hours, and the pipeline's
+# timer would kill the step before any deletion. The best fits first; the rest wait
+# for the next pass (their state is not touched, so they stay due).
+WORKDAY_PAR_PASSE = 100
+
 # Pause between two LinkedIn requests, in seconds: doubled after each isolated 429,
 # shortened again while LinkedIn answers. With a fixed 0.5 s, 250 checks took 29 min
 # (2026-11-03): one request in a few was a 429 and cost 30 s, unseen in the log.
@@ -197,6 +204,10 @@ def controle_autre(url):
     )
     if v:
         return v
+    # Not for Workday: its page proves nothing (same shell, open or closed) and sits
+    # behind the same per-IP limit — reading it would skip the shared rhythm.
+    if est_workday(url):
+        return None, "workday: API muette (limite)"
     try:
         r = job_sources._get_borne(client, url, timeout=20, headers=UA, follow_redirects=True)
     except Exception as e:  # noqa: BLE001
@@ -211,6 +222,38 @@ def controle_autre(url):
     if m and not _RX_URL_GENERIQUE.match(url):
         return "FERMEE_TEXTE", m
     return "OK", "200"
+
+
+def est_workday(url):
+    from jobhunter import ats_liveness
+
+    return bool(ats_liveness._WORKDAY.match(str(url or "")))
+
+
+def borner_workday(cibles, n=WORKDAY_PAR_PASSE):
+    """The targets, with at most `n` Workday offers (the first ones: best fits)."""
+    garde, vus = [], 0
+    for o in cibles:
+        if est_workday(o.get("url")):
+            vus += 1
+            if vus > n:
+                continue
+        garde.append(o)
+    return garde, max(0, vus - n)
+
+
+def purger_etat(etat, oids, aujourd_hui, jours=60):
+    """Forgets the checks of offers no longer in the queue, older than `jours` days.
+
+    The state kept every offer ever checked: 11953 of 34683 entries on 2026-12-11
+    were offers gone from the queue. A recent one stays: a reposted offer reuses it."""
+    seuil = (datetime.date.fromisoformat(aujourd_hui) - datetime.timedelta(days=jours)).isoformat()
+    vieux = [
+        k for k, v in etat.items() if k not in oids and not (len(v) > 3 and str(v[3]) >= seuil)
+    ]
+    for k in vieux:
+        del etat[k]
+    return len(vieux)
 
 
 def _progres(fait, total, fermees, fin=None):
@@ -232,15 +275,28 @@ def verifier(cibles, etat, pauses_max, aujourd_hui, fin=None):
 
     ats_liveness.oublier_tableaux()
     li = [o for o in cibles if _RX_LI_ID.search(o["url"])]
-    autres = [o for o in cibles if not _RX_LI_ID.search(o["url"])]
+    autres, reportees = borner_workday([o for o in cibles if not _RX_LI_ID.search(o["url"])])
     print(f"{len(li)} LinkedIn, {len(autres)} autres sites a controler")
+    if reportees:
+        print(f"  Workday : {reportees} offre(s) reportee(s) a la prochaine passe (rythme commun)")
     total = len(autres) + len(li)
     _progres(0, total, 0, fin)
 
     c = collections.Counter()
+    hors_temps = object()
+
+    def un(o):
+        # The duration counts here too: with Workday's shared rhythm this pass
+        # alone could outlast the step (only the LinkedIn loop watched it).
+        return hors_temps if temps_ecoule() else controle_autre(o["url"])
+
     with ThreadPoolExecutor(8) as ex:
-        resultats = ex.map(lambda o: controle_autre(o["url"]), autres)
-        for n, (o, (st, note)) in enumerate(zip(autres, resultats), 1):
+        resultats = ex.map(un, autres)
+        for n, (o, res) in enumerate(zip(autres, resultats), 1):
+            if res is hors_temps:
+                c["non fait (duree)"] += 1
+                continue
+            st, note = res
             etat[queue_io.oid(o)] = [st, note, o["url"], aujourd_hui]
             c[st or "invérifiable"] += 1
             if n % 20 == 0:
@@ -248,6 +304,9 @@ def verifier(cibles, etat, pauses_max, aujourd_hui, fin=None):
     sauver_etat(etat)
     print(f"  autres sites : {dict(c)}")
     fermees = c["FERMEE"]
+    if c["non fait (duree)"]:
+        print("  ⏱ duree ecoulee pendant les autres sites — LinkedIn a la prochaine relance")
+        return False
     _progres(len(autres), total, fermees, fin)
 
     c = collections.Counter()
@@ -658,6 +717,9 @@ def main(argv=None):
     aujourd_hui = datetime.date.today().isoformat()
     suivi = suivi_io.charger()
     q = queue_io.charger(descriptions=False)
+    oublies = purger_etat(etat, {queue_io.oid(o) for o in q}, aujourd_hui)
+    if oublies:
+        print(f"etat : {oublies} controle(s) d'offres sorties de la file oublie(s)")
     cibles = choisir_cibles(q, etat, suivi, datetime.date.today(), a.frais)
     limite = (datetime.date.today() - datetime.timedelta(days=a.frais or 5)).isoformat()
     if a.limite:

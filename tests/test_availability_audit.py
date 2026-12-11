@@ -446,3 +446,63 @@ def test_page_fermee_toutes_langues(page):
 )
 def test_page_ouverte_pas_fermee(page):
     assert a.texte_ferme(page) is None
+
+
+# ── Workday: shared rhythm, a budget per pass, never its page ────────────────
+WD = "https://acme.wd3.myworkdayjobs.com/fr-FR/Careers/job/Paris/Analyst_R{}"
+
+
+def test_workday_borne_par_passe():
+    cibles = [offre(i, url=WD.format(i)) for i in range(5)] + [offre(9, url="https://x.fr/o/9")]
+    garde, reportees = a.borner_workday(cibles, n=2)
+    assert [o["url"] for o in garde] == [WD.format(0), WD.format(1), "https://x.fr/o/9"]
+    assert reportees == 3
+
+
+def test_workday_reportees_sans_etat(pauses, monkeypatch):
+    """The offers over the budget are not marked: they stay due for the next pass."""
+    vrai = a.borner_workday
+    monkeypatch.setattr(a, "borner_workday", lambda c: vrai(c, n=1))
+    monkeypatch.setattr(a, "controle_autre", lambda url: ("OK", "200"))
+    etat = {}
+    a.verifier([offre(i, url=WD.format(i)) for i in range(3)], etat, 4, JOUR)
+    assert len(etat) == 1
+
+
+def test_workday_api_muette_pas_de_page(monkeypatch):
+    """Workday's page is the same shell open or closed, behind the same limit:
+    when its API proves nothing, the page is not read."""
+    from jobhunter import ats_liveness
+
+    pages = []
+    monkeypatch.setattr(ats_liveness, "controle", lambda url, get: None)
+    monkeypatch.setattr(job_sources, "_get_borne", lambda *a_, **k: pages.append(1) or R(200))
+    st, note = a.controle_autre(WD.format(1))
+    assert st is None and "workday" in note and not pages
+
+
+def test_autre_site_lit_toujours_sa_page(monkeypatch):
+    from jobhunter import ats_liveness
+
+    monkeypatch.setattr(ats_liveness, "controle", lambda url, get: None)
+    monkeypatch.setattr(job_sources, "_get_borne", lambda *a_, **k: R(404))
+    assert a.controle_autre("https://x.fr/offre/1") == ("FERMEE", "HTTP 404")
+
+
+def test_duree_compte_aussi_pour_les_autres_sites(pauses, monkeypatch):
+    """With the shared Workday rhythm, the other sites alone could outlast the step."""
+    appels = []
+    monkeypatch.setattr(a, "controle_autre", lambda url: appels.append(url) or ("OK", "200"))
+    etat = {}
+    fini = a.verifier([offre(i, url=f"https://x.fr/o/{i}") for i in range(3)], etat, 4, JOUR, fin=0)
+    assert not fini and etat == {} and not appels
+
+
+def test_etat_oublie_les_vieilles_offres_sorties():
+    etat = {
+        "dans|file": ["OK", "", "u", "2026-01-01"],
+        "sortie|vieille": ["FERMEE", "", "u", "2026-08-01"],
+        "sortie|recente": ["FERMEE", "", "u", "2026-09-20"],
+    }
+    assert a.purger_etat(etat, {"dans|file"}, JOUR) == 1
+    assert set(etat) == {"dans|file", "sortie|recente"}
