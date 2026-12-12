@@ -4,6 +4,14 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.93.0 — 2026-12-12
+
+Closed offers are found sooner, without a long check once a week.
+
+- **A small LinkedIn check every morning.** LinkedIn stops answering after about a hundred checks in a row, so the big Sunday check never got far. Every other day, the morning run now checks 80 LinkedIn offers, the best first, and stops as soon as LinkedIn asks to slow down.
+- **Checked right before the CV and the letter.** The offers about to get documents are checked on the spot; a closed one is skipped and the next one takes its place.
+- **Fewer useless checks.** When untouched offers are archived after a while (Settings → retention), an offer with a low score that you never touched is no longer checked: it leaves with the archive.
+
 ## 3.92.0 — 2026-12-12
 
 Your CVs keep the facts that matter, and follow your fact bank by themselves; Workday, closed offers and big French employers are handled better.
