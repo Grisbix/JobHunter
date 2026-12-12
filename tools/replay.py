@@ -41,6 +41,12 @@ RACINE = Path(__file__).resolve().parent.parent
 CASSETTES = RACINE / "tests" / "reponses"
 MAX_ELEMENTS = 5
 
+
+def _tout_titre(_titre: str) -> bool:
+    """Every title passes: which postings get detailed must not depend on the profile."""
+    return True
+
+
 # name: (module, function, arguments, settings {module:NAME -> value})
 SCENARIOS: dict[str, tuple[str, str, list[Any], dict[str, Any]]] = {
     "greenhouse": ("jobhunter.sources.ats", "fetch_ats", ["greenhouse", "forvismazars"], {}),
@@ -55,6 +61,9 @@ SCENARIOS: dict[str, tuple[str, str, list[Any], dict[str, Any]]] = {
             "jobhunter.sources.workday:WORKDAY_PAGES": 1,
             "jobhunter.sources.workday:WORKDAY_DETAILS": 2,
             "jobhunter.sources.workday:WORKDAY_PAUSE": 0,
+            # Workday reads the catalogue's first page (3.92): the profile's title filter
+            # would pick other postings to detail than at recording time.
+            "jobhunter.sources.workday:title_ok": _tout_titre,
         },
     ),
     "linkedin": (

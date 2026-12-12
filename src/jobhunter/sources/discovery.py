@@ -199,14 +199,25 @@ def offres_ouvertes(trouve: tuple[str, Any]) -> int | None:
     outil, cle = trouve
     try:
         if outil == "workday":
+            from jobhunter.sources import workday as _workday
+
             tenant, wd, site = cle
-            r = _commun._post_borne(
-                httpx,
-                f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs",
-                json={"appliedFacets": {}, "limit": 1, "offset": 0, "searchText": ""},
-                timeout=20,
-                headers={**UA, "Accept": "application/json", "Content-Type": "application/json"},
+            r = _workday.appel(
+                lambda: _commun._post_borne(
+                    httpx,
+                    f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs",
+                    json={"appliedFacets": {}, "limit": 1, "offset": 0, "searchText": ""},
+                    timeout=20,
+                    headers={
+                        **UA,
+                        "Accept": "application/json",
+                        "Content-Type": "application/json",
+                    },
+                )
             )
+            # Refused or closed proves nothing about the feed: unchecked, not empty.
+            if r is None or r.status_code == 429:
+                return None
             return int((r.json() or {}).get("total") or 0) if r.status_code == 200 else 0
         if outil not in _API_COMPTE:
             return None
