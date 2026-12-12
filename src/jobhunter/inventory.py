@@ -265,8 +265,9 @@ DRAPEAUX_COLLECTE = {
     "hellowork": "--hellowork",
 }
 
-# A refused source is not retried before this delay (ADR 0004).
-ATTENTE_REFUS_JOURS = 30
+# A refused source is not retried before this delay (ADR 0004): 30 days by default,
+# `collecte.attente_refus_jours` in the profile (collect_policy).
+ATTENTE_REFUS_JOURS = 30  # the default; kept for the callers that import it
 
 
 @dataclass(frozen=True)
@@ -279,7 +280,7 @@ class EtatSource:
     etat: str  # verdict lisible
     le: str  # date of the last measured collection, or ""
     gravite: str  # "ok", "ko", "ancien" or "" (row colour)
-    bloque: bool = False  # refused less than 30 days ago: no new attempt
+    bloque: bool = False  # refused less than the profile's wait ago: no new attempt
 
 
 def etat_sources(
@@ -294,7 +295,10 @@ def etat_sources(
         cle_presente: says whether the key file exists; it is never opened.
         aujourd_hui: for the tests.
     """
+    from jobhunter import collect_policy
+
     jour = aujourd_hui or datetime.date.today()
+    attente = collect_policy.attente_refus_jours()
     dernier: dict[str, tuple[str, dict[str, Any]]] = {}
     for ligne in journal:
         le = str(ligne.get("le") or "")
@@ -318,14 +322,12 @@ def etat_sources(
             etat = f"ok — {n} offre{'s' if n > 1 else ''}"
         elif verdict == "refusé" and fichier:
             # An official API that refuses (401/403) refuses OUR key: it is not an
-            # anti-bot. We fix the key and try again, without waiting 30 days.
+            # anti-bot. We fix the key and try again, without waiting for the refusal delay.
             etat, gravite = "clé refusée — vérifie-la", "ko"
         elif verdict == "refusé":
             gravite = "ko"
             try:
-                reprise = datetime.date.fromisoformat(le[:10]) + datetime.timedelta(
-                    days=ATTENTE_REFUS_JOURS
-                )
+                reprise = datetime.date.fromisoformat(le[:10]) + datetime.timedelta(days=attente)
                 if reprise > jour:
                     etat = f"refusé — pas avant le {reprise:%d/%m}"
                     sortie.append(EtatSource(nom, libelle, acces, etat, le[:10], gravite, True))
