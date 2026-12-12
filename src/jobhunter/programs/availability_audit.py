@@ -77,6 +77,7 @@ HERE = _racine.scripts()
 from jobhunter.storage import applications as suivi_io  # noqa: E402
 from jobhunter.storage import atomic as _atomique  # noqa: E402
 from jobhunter.storage import queue as queue_io  # noqa: E402
+from jobhunter.storage import retention  # noqa: E402
 
 ETAT = _racine.dans(HERE, "_audit_dispo.json")
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
@@ -264,6 +265,91 @@ def controle_autre(url):
     if m and not _RX_URL_GENERIQUE.match(url):
         return "FERMEE_TEXTE", m
     return "OK", "200"
+
+
+def statut_linkedin(r):
+    """(status, note) from the LinkedIn guest API's answer to one posting."""
+    if r.status_code == 404:
+        return "FERMEE", "guest 404"
+    if r.status_code == 200 and len(r.text) >= 400:
+        if _RX_LI_FERME.search(r.text):
+            return "FERMEE", "no longer accepting"
+        return "OK", "ouverte"
+    return None, f"HTTP {r.status_code}"
+
+
+def controle_linkedin(url, client):
+    """One LinkedIn offer through the guest API: (status, note), None when unknown."""
+    m = _RX_LI_ID.search(url or "")
+    if not m:
+        return None, "pas une offre LinkedIn"
+    api = f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{m.group(1)}"
+    try:
+        r = client.get(api)
+    except Exception as e:  # noqa: BLE001
+        return None, type(e).__name__
+    return statut_linkedin(r)
+
+
+# ── RIGHT BEFORE THE DOCUMENTS ────────────────────────────────────────────────
+# A CV and a letter cost work and are read by the user: the offers about to get them
+# are checked on the spot (when not checked for FRAIS_AVANT_DOCS days), the closed
+# ones skipped. A few dozen requests a day, on the offers that matter.
+FRAIS_AVANT_DOCS = 2
+
+
+def garder_ouvertes(offres, n, aujourd_hui=None, frais=FRAIS_AVANT_DOCS, pause=1.0):
+    """The first `n` offers of `offres` (already in order) that are not closed.
+
+    Each one not checked for `frais` days is checked now: LinkedIn through its guest
+    API, the other sites as the weekly check does; Workday is left to its own shared
+    rhythm. Unknown (403, 429, error) = kept: only a proven closure removes an offer
+    from today's documents. LinkedIn stops at its first rate limit or refusal, for
+    this pass. The verdicts go to the shared state (the next check removes the closed
+    offers from the queue), merged into a fresh read: another program may have written
+    it meanwhile.
+
+    Returns:
+        (kept, closed): the offers to make documents for, and those found closed.
+    """
+    import httpx
+
+    aujourd_hui = aujourd_hui or datetime.date.today().isoformat()
+    seuil = (datetime.date.fromisoformat(aujourd_hui) - datetime.timedelta(days=frais)).isoformat()
+    etat = charger_etat()
+    nouveaux = {}
+    gardees, fermees = [], []
+    linkedin_ok = True
+    with httpx.Client(timeout=15, headers=UA, follow_redirects=True) as cl:
+        for o in offres:
+            if len(gardees) >= n:
+                break
+            oid = queue_io.oid(o)
+            url = str(o.get("url") or "")
+            v = etat.get(oid)
+            recent = bool(v and len(v) > 3 and str(v[3]) >= seuil)
+            st = v[0] if recent else None
+            if not recent and url.startswith("http") and not est_workday(url):
+                if _RX_LI_ID.search(url):
+                    if linkedin_ok:
+                        st, note = controle_linkedin(url, cl)
+                        if note in (f"HTTP {c}" for c in REFUS_DEBIT | REFUS_ENTREE):
+                            linkedin_ok = False  # a limit: the rest waits for tomorrow
+                        else:
+                            nouveaux[oid] = [st, note, url, aujourd_hui]
+                        time.sleep(pause)
+                else:
+                    st, note = controle_autre(url)
+                    nouveaux[oid] = [st, note, url, aujourd_hui]
+            if st in ("FERMEE", "FERMEE_TEXTE"):
+                fermees.append(o)
+            else:
+                gardees.append(o)
+    if nouveaux:
+        frais_lu = charger_etat()
+        frais_lu.update(nouveaux)
+        sauver_etat(frais_lu)
+    return gardees, fermees
 
 
 def est_workday(url):
@@ -474,16 +560,7 @@ def _verifier_reste(li, autres, etat, pauses_max, aujourd_hui, fin):
         if r.status_code in REFUS_ENTREE:
             print(f"  ✋ LinkedIn refuse l'entree (HTTP {r.status_code}) — arret, pas de boucle")
             break
-        if r.status_code == 404:
-            st, note = "FERMEE", "guest 404"
-        elif r.status_code == 200 and len(r.text) >= 400:
-            st, note = (
-                ("FERMEE", "no longer accepting")
-                if _RX_LI_FERME.search(r.text)
-                else ("OK", "ouverte")
-            )
-        else:
-            st, note = None, f"HTTP {r.status_code}"
+        st, note = statut_linkedin(r)
         _noter(etat, oid, [st, note, o["url"], aujourd_hui])
         c[st or "invérifiable"] += 1
         fermees += st == "FERMEE"
@@ -728,7 +805,7 @@ def _fit(o):
         return 0
 
 
-def choisir_cibles(q, etat, suivi, j, frais=0):
+def choisir_cibles(q, etat, suivi, j, frais=0, sans_faibles=False):
     """The offers to check today, the most important first.
 
     Sets in passing, in `etat`, "OK" for those that a source has just served again:
@@ -767,6 +844,13 @@ def choisir_cibles(q, etat, suivi, j, frais=0):
         if oid in suivi or o.get("url_type") == "RECHERCHE":
             continue
         if not str(o.get("url") or "").startswith("http"):
+            continue
+        # A LOW FIT IS NOT CHECKED. Nobody applies to it: a request for nothing, and
+        # LinkedIn's limit spent on it is missing for the good offers. Untouched, it
+        # leaves the queue with the retention (storage.retention, 90 days unseen) —
+        # so only when a retention is set (`sans_faibles`), or it would stay forever.
+        # One with a CV, a letter or an action is still checked.
+        if sans_faibles and _fit(o) <= FIT_FAIBLE and retention.intacte(o):
             continue
         # SEEN AGAIN BY THE COLLECTION = OPEN. If a source served the offer again in the
         # last two days (vu_le, set at merge), it is online: checking
@@ -856,6 +940,13 @@ def main(argv=None):
         help="ne controle que les offres Workday (passe quotidienne courte du pipeline)",
     )
     ap.add_argument(
+        "--linkedin",
+        type=int,
+        default=0,
+        help="LinkedIn : N offres au plus, les meilleures d'abord (avec --workday-seul : "
+        "Workday + ce lot ; 0 = sans plafond, ou aucune avec --workday-seul)",
+    )
+    ap.add_argument(
         "--sans-source",
         action="store_true",
         help="ne pas retrouver les invérifiables par leur canal (APEC, WTJ)",
@@ -872,9 +963,25 @@ def main(argv=None):
     oublies = purger_etat(etat, {queue_io.oid(o) for o in q}, aujourd_hui)
     if oublies:
         print(f"etat : {oublies} controle(s) d'offres sorties de la file oublie(s)")
-    cibles = choisir_cibles(q, etat, suivi, datetime.date.today(), a.frais)
-    if a.workday_seul:
-        cibles = [o for o in cibles if est_workday(o.get("url"))]
+    from jobhunter import app_settings
+
+    cibles = choisir_cibles(
+        q,
+        etat,
+        suivi,
+        datetime.date.today(),
+        a.frais,
+        sans_faibles=bool(app_settings.retention_jours()),
+    )
+    if a.workday_seul or a.linkedin:
+        li = [o for o in cibles if _RX_LI_ID.search(str(o.get("url") or ""))]
+        if a.linkedin:
+            li = li[: a.linkedin]
+        reste = [o for o in cibles if not _RX_LI_ID.search(str(o.get("url") or ""))]
+        if a.workday_seul:
+            reste = [o for o in reste if est_workday(o.get("url"))]
+            li = li if a.linkedin else []
+        cibles = reste + li
     limite = (datetime.date.today() - datetime.timedelta(days=a.frais or 5)).isoformat()
     if a.limite:
         cibles = cibles[: a.limite]

@@ -61,7 +61,7 @@ found again by the scan tomorrow; a lost application never comes back.
 | `enrich_homepages.py` | Finds the home page of companies without an offer URL. |
 | `link_check.py` | Checks the URLs (live / dead / soft-404). Module. |
 | `recheck_dead.py` | Soft-404s rendered in JavaScript (HTTP 200 but empty body). |
-| `availability_audit.py` | Checks the whole queue without a browser and removes closed offers; Workday, Ashby and Greenhouse through their public API first (`ats_liveness.py`, their pages are the same JavaScript shell open or closed); waits and resumes on 429; `--duree` stops it by itself before removing. Step 4b of the pipeline, on Sunday. |
+| `availability_audit.py` | Checks the whole queue without a browser and removes closed offers; Workday, Ashby and Greenhouse through their public API first (`ats_liveness.py`, their pages are the same JavaScript shell open or closed); waits and resumes on 429; `--duree` stops it by itself before removing. Step 4b of the pipeline: everything on Sunday; the other days Workday and a LinkedIn batch (`--linkedin 80`, the best first, stopped at the first 429). A low fit nobody touched is not checked when a retention is set: the retention archives it. `garder_ouvertes` checks the offers about to get documents, on the spot. |
 | `reposts.py` | « Signal » column: knock-out conditions first (`scoring.knockouts`: licence, nationality, right to work, clearance; profile section `eliminatoires`), an offer back under a new address on the same site (history `_offres_vues.json`, 90 days; count in `republiee`, used by the rank), and the same text under another company (64-bit SimHash, agencies and job boards). Observations only. Step 4a. Limit: two identical titles opened in parallel at one company look like a repost. |
 | `archive_postings.py` | A copy of the posting of every application (PDF + .txt in `Letters/Postings/`, engine `jobhunter.postings`), written once from the queue's text, never rewritten. Also done by the app at the « postulé » click. Step 4a2. `jobhunter postings`. |
 | `restore.py` | Puts the queue back as it was in a backup (daily, before the audit, before the sort): `--liste`, then a name; inspection by default, `--appliquer` writes. Never restores the tracker, keeps the tracked offers, loses no description, and copies the state before so the restoration can be undone. `jobhunter restore`. |
@@ -120,7 +120,7 @@ Added by the audit of 2026-11-03: 23 programs were missing from this page.
 
 | Program | Role |
 |---|---|
-| `daily_pipeline.py` | **The morning scan**, one entry point: backup, collection in five merged passes, descriptions, sort, reposts and postings (4a, 4a2), availability (4b, Sunday), documents, checks. |
+| `daily_pipeline.py` | **The morning scan**, one entry point: backup, collection in five merged passes, descriptions, sort, reposts and postings (4a, 4a2), availability (4b: all on Sunday, Workday + a LinkedIn batch the other days), documents, checks. |
 | `sort_rejections.py` | The offers the sort removed, remembered 30 days so the collection does not take them back; keeps the excerpt that decided an « experience » removal. |
 | `exclusions.py` | The offers the user set aside, and why: blocks their return, and the reasons correct the scoring. |
 | `recipes.py` | Replays the cleanup recipes (`_recettes.json`) on the queue; preview by default, `--appliquer` writes under the lock. Spares tracked offers. |
@@ -321,3 +321,10 @@ matched best (0 of 5 lines kept, two real offers out of ten tried). It now drops
 by one, lowest `priorite` first, before the generic CV (`essais_une_page`). Two `ajoute_apres`
 on one anchor also came out upside down (each goes right under the anchor): they are now
 applied least important first.
+
+**A big weekly block never reaches the end of LinkedIn.** The guest API takes ~70-100
+checks in a row, then answers 429 for longer than a 15-minute pause: on 12/12/2026 the
+weekly check stopped at 105 of 6,856 LinkedIn offers, and the next week would have
+started again from the same best offers. A small daily batch, stopped at the first
+429, goes further over a week than one big block; the offers about to get a CV are
+checked right before (`generate_docs` → `garder_ouvertes`).

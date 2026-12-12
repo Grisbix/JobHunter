@@ -260,7 +260,17 @@ def main(argv=None):
     if selecteur is not None:
         todo = [x for x in q if _visible(x) and selecteur(x)]
     todo.sort(key=ordre)
-    if not a.all:
+    if selecteur is needs and not a.all and not a.dry:
+        # Checked on the spot, right before the work: a closed offer gets no CV, and
+        # the next one in line takes its place (availability_audit.garder_ouvertes).
+        from jobhunter.programs import availability_audit as dispo
+
+        todo, fermees = dispo.garder_ouvertes(todo, a.top)
+        if fermees:
+            print(f"{len(fermees)} offre(s) fermee(s) a l'instant, sans dossier :")
+            for x in fermees[:10]:
+                print(f"  - {x.get('entreprise', '')[:30]} — {x.get('poste', '')[:50]}")
+    elif not a.all:
         todo = todo[: a.top]
     print(f"{len(todo)} offre(s) sans CV/lettre valides{' (top fit)' if not a.all else ''}")
     if a.dry:

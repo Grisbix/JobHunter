@@ -82,6 +82,11 @@ LINKEDIN_MINUTES = 15
 # Minutes of Workday-only availability check on the days without the weekly one
 # (step 4b'): ~100 checks at the shared Workday rhythm.
 DISPO_WORKDAY_MIN = 15
+# LinkedIn's guest API takes ~70-100 checks in a row, then answers 429 for longer than
+# a 15-min pause (2026-12-12: stopped at 105/6856). A small batch every day, the best
+# offers first, goes through the ~1100 offers that matter in two weeks; the big weekly
+# block never got past the first hundred.
+DISPO_LINKEDIN_LOT = 80
 
 # Seconds at most for eFC and WTJ, read posting by posting (passes 1c, 1e). Measured on
 # 2026-11-04: eFC 418 s for 1 new offer, WTJ 210 s for none.
@@ -639,10 +644,16 @@ def _executer(a, journal):
         # request) lets ~700 Workday checks into the weekly step, and the queue held
         # 3289 Workday offers on 2026-12-12, 2136 never settled: weekly alone, the
         # stock is never gone through. ~100 checks a day on top settle it in two weeks.
+        # And a LinkedIn batch (DISPO_LINKEDIN_LOT), stopped at the first 429: the next
+        # day resumes with the offers still due, the best first.
         dispo = ["-m", "jobhunter.programs.availability_audit", "--workday-seul", "--pauses", "0"]
+        dispo += ["--linkedin", str(DISPO_LINKEDIN_LOT)]
         dispo += ["--supprime", "--sans-copie", "--duree", str(DISPO_WORKDAY_MIN)]
         code, n, _ = etape(
-            "4b/5 Disponibilite Workday", dispo, "dispo", timeout=(DISPO_WORKDAY_MIN + 10) * 60
+            "4b/5 Disponibilite Workday + LinkedIn",
+            dispo,
+            "dispo",
+            timeout=(DISPO_WORKDAY_MIN + 10) * 60,
         )
         if code == 4:  # the rest waits for tomorrow: not a failure
             code = 0
