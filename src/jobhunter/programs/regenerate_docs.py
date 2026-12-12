@@ -22,6 +22,13 @@ Run:
   python JobHunter.pyw regenerate                   # letters
   python JobHunter.pyw regenerate --cv              # CVs
   python JobHunter.pyw regenerate --cv --sans-pdf   # .docx only, PDFs later
+  python JobHunter.pyw regenerate --si-faits-changes  # CVs, only if CV/Facts.json changed
+
+AFTER A FACT-BANK CHANGE, BY ITSELF. `--si-faits-changes` (the daily pipeline runs it)
+redoes the CVs only when what CV/Facts.json puts in a CV changed since the last full
+pass (`cv_auto.empreinte`, kept in `_cv_faits.json`). A new fact validated, an engine
+update that migrates the bank: the existing CVs follow the next morning, nobody has
+to think of « Refaire ».
 """
 
 import argparse
@@ -46,6 +53,26 @@ SORTIE = {"lettre": chemins.LT_PAR_OFFRE, "cv": chemins.CV_PAR_OFFRE}
 # of which is the program start-up: 3336 letters would take more than an
 # hour. A single start-up for 150 files brings that down to a few minutes.
 LOT_PDF = 150
+
+# The fact-bank fingerprint the existing CVs were last redone with.
+ETAT_FAITS = "_cv_faits.json"
+
+
+def _empreinte_connue() -> str | None:
+    import json
+
+    try:
+        d = json.loads((HERE / ETAT_FAITS).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    v = d.get("empreinte") if isinstance(d, dict) else None
+    return v if isinstance(v, str) else None
+
+
+def _noter_empreinte(emp: str) -> None:
+    from jobhunter.storage.atomic import ecrire_json
+
+    ecrire_json(HERE / ETAT_FAITS, {"empreinte": emp, "date": time.strftime("%Y-%m-%d")})
 
 
 def stem_de(url):
@@ -89,7 +116,37 @@ def main(argv=None):
     ap.add_argument("--limite", type=int)
     ap.add_argument("--sans-pdf", action="store_true")
     ap.add_argument("--cv", action="store_true", help="refaire les CV au lieu des lettres")
+    ap.add_argument(
+        "--si-faits-changes",
+        action="store_true",
+        help="refaire les CV seulement si CV/Facts.json a changé depuis la dernière passe",
+    )
     a = ap.parse_args(argv)
+    if not a.si_faits_changes:
+        return _refaire(a)
+
+    from jobhunter.documents import cv_auto
+
+    a.cv = True
+    emp = cv_auto.empreinte()
+    connue = _empreinte_connue()
+    if connue == emp:
+        print("Faits du CV inchangés depuis la dernière passe : 0 .docx refaits")
+        return 0
+    if connue is None and not any(f.get("valide") for f in cv_auto.banque().get("faits") or []):
+        # First run, no fact: the CVs are already what the template gives.
+        if not a.dry:
+            _noter_empreinte(emp)
+        print("Aucun fait validé dans CV/Facts.json : 0 .docx refaits")
+        return 0
+    print("CV/Facts.json a changé depuis la dernière passe : les CV existants sont refaits.")
+    code = _refaire(a)
+    if code == 0 and not a.dry:
+        _noter_empreinte(emp)
+    return code
+
+
+def _refaire(a):
 
     from jobhunter.documents import SOFFICE, tailor_cv, tailor_letter
     from jobhunter.scoring.language import langue_offre

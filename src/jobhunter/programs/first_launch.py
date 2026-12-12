@@ -2076,6 +2076,7 @@ def main(argv=None):
                         "Faits VALIDES ajoutes au CV quand une annonce les appelle. Voir "
                         "profile/example_Facts.json pour le format."
                     ),
+                    "sens_priorite": 2,
                     "faits": [],
                     "allegements": {"fr": [], "en": []},
                 },

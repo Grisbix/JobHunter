@@ -105,6 +105,7 @@ _COMPTEURS = {
     "site": re.compile(r"(\d+)\s+offre\(s\)\s+retrouvee"),
     "docs": re.compile(r"(\d+)\s*/\s*\d+\s+offres\s+[ée]quip"),
     "controle": re.compile(r"(\d+)\s+[àa]\s+revoir"),
+    "cv_faits": re.compile(r"(\d+)\s+\.docx\s+refaits"),
 }
 
 
@@ -659,6 +660,14 @@ def _executer(a, journal):
             "docs",
         )
         bilan.append(("dossiers", code, n))
+        # 5a: the CVs already prepared follow the fact bank. A fact validated, or an
+        # engine update that migrates CV/Facts.json, and they are redone here, once;
+        # otherwise the step says « inchangés » in a second.
+        refaire = ["-m", "jobhunter.programs.regenerate_docs", "--si-faits-changes"] + (
+            ["--dry"] if a.rapide else []
+        )
+        code, n, _ = etape("5a/5 CV — faits du CV mis a jour", refaire, "cv_faits", timeout=60 * 60)
+        bilan.append(("cv a jour", code, n))
         # 5b: what will really be sent (readable PDF, one page, contact details, filled
         # template). Read-only; a folder to review must not be sent as is.
         code, n, _ = etape(
