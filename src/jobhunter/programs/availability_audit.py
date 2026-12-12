@@ -36,7 +36,18 @@ the SEARCH rows. Reasons:
   - closed, verified (LinkedIn API, 404/410);
   - closed according to the page text;
   - already marked MORT / EXPIREE / FERMEE;
-  - with --age-max N: unverifiable AND collected more than N days ago.
+  - with --age-max N: unverifiable AND collected more than N days ago;
+  - with --refus-age N (60 by default): refused by its site (403, 401, 999, CAPTCHA)
+    AND collected more than N days ago — a site that turns robots away will not
+    answer later either, and its offer is past the age most postings close at.
+
+WORKDAY runs in its own thread, next to LinkedIn and the other sites, for the whole
+duration: every Workday host shares one per-IP limit (sources.workday.RYTHME, 8 s or
+more between requests), so it is the slowest route and must not wait for the others.
+Workday closed by 429s in a row: the thread waits (15 min, doubled, --pauses times at
+most) and resumes. An offer Workday did not answer for is NOT stamped: it stays due.
+`--workday-seul` checks only Workday: the pipeline runs it for a few minutes on the
+days without the weekly check, so the Workday stock is gone through in a week or two.
 
 Run:
   python JobHunter.pyw availability                    # check, only writes the state
@@ -53,6 +64,7 @@ import datetime
 import json
 import re
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -152,7 +164,37 @@ JOURS_FAIBLE = 20
 # 3289 Workday offers of 2026-12-11 would take over seven hours, and the pipeline's
 # timer would kill the step before any deletion. The best fits first; the rest wait
 # for the next pass (their state is not touched, so they stay due).
-WORKDAY_PAR_PASSE = 100
+WORKDAY_PAR_PASSE = 100  # without --duree only: with it, the duration is the bound
+
+# A Workday offer read open by its API is asked again after 14 days (28 under the
+# triage's reach), not 5 to 10: at 8 s a request, 3289 Workday offers asked every
+# 5 to 10 days is ~3000 requests a week, four times what the rhythm allows (2026-12-12).
+WORKDAY_JOURS = 14
+WORKDAY_JOURS_FAIBLE = 28
+WORKDAY_MUETTE = "workday: API muette (limite)"
+
+# An offer refused by its site (403, 401, 999, CAPTCHA) and collected more than this
+# many days ago is removed (--refus-age). 1244 refused offers on 2026-12-12 (APEC,
+# WhatJobs, JobLeads, Adzuna's landing pages...): no request can settle them, and
+# APEC's search channel is behind the same wall. 0 = never.
+REFUS_AGE = 60
+_RX_REFUS = re.compile(r"HTTP (?:401|403|999)|captcha", re.I)
+
+# The shared state is written by the Workday thread and the main loop together.
+_VERROU_ETAT = threading.Lock()
+
+
+def _noter(etat, oid, valeur):
+    with _VERROU_ETAT:
+        etat[oid] = valeur
+
+
+def _sauver(etat):
+    """Saves a copy taken under the lock: the other thread may be writing."""
+    with _VERROU_ETAT:
+        copie = dict(etat)
+    sauver_etat(copie)
+
 
 # Pause between two LinkedIn requests, in seconds: doubled after each isolated 429,
 # shortened again while LinkedIn answers. With a fixed 0.5 s, 250 checks took 29 min
@@ -207,7 +249,7 @@ def controle_autre(url):
     # Not for Workday: its page proves nothing (same shell, open or closed) and sits
     # behind the same per-IP limit — reading it would skip the shared rhythm.
     if est_workday(url):
-        return None, "workday: API muette (limite)"
+        return None, WORKDAY_MUETTE
     try:
         r = job_sources._get_borne(client, url, timeout=20, headers=UA, follow_redirects=True)
     except Exception as e:  # noqa: BLE001
@@ -242,6 +284,53 @@ def borner_workday(cibles, n=WORKDAY_PAR_PASSE):
     return garde, max(0, vus - n)
 
 
+def verifier_workday(cibles, etat, pauses_max, aujourd_hui, fin=None):
+    """Checks Workday offers one after the other, at the shared rhythm.
+
+    Returns a Counter; "reportee" counts the offers left for the next pass. An offer
+    Workday did not answer for (429, closed) is not stamped: it stays due. Workday
+    closed by 429s in a row: wait (15 min, doubled, `pauses_max` times at most, never
+    past `fin`), open again, resume at the same offer.
+    """
+    from jobhunter.sources import workday as _wd
+
+    c = collections.Counter()
+    pauses = 0
+    for i, o in enumerate(cibles):
+        st, note = None, WORKDAY_MUETTE
+        for _essai in range(2):  # a lone 429: the rhythm paused everybody, ask again
+            if fin is not None and time.monotonic() >= fin:
+                c["reportee"] += len(cibles) - i
+                return c
+            if _wd.RYTHME.ferme:
+                attente = min(15 * 60 * 2**pauses, 60 * 60)
+                if pauses >= pauses_max or (fin is not None and time.monotonic() + attente >= fin):
+                    print(
+                        f"  ⏸ Workday limite toujours apres {pauses} pause(s) — "
+                        f"{len(cibles) - i} offre(s) a la prochaine passe"
+                    )
+                    c["reportee"] += len(cibles) - i
+                    return c
+                pauses += 1
+                print(
+                    f"  ⏸ Workday : limite de debit (429) a {i}/{len(cibles)} — "
+                    f"pause {pauses}/{pauses_max} de {attente // 60} min, puis reprise"
+                )
+                time.sleep(attente)
+                _wd.RYTHME.rouvrir()
+            st, note = controle_autre(o["url"])
+            if st is not None or note != WORKDAY_MUETTE:
+                break
+        if st is None and note == WORKDAY_MUETTE:
+            c["sans reponse"] += 1  # not stamped: due again at the next pass
+            continue
+        _noter(etat, queue_io.oid(o), [st, note, o["url"], aujourd_hui])
+        c[st or "invérifiable"] += 1
+        if (i + 1) % 25 == 0:
+            _sauver(etat)
+    return c
+
+
 def purger_etat(etat, oids, aujourd_hui, jours=60):
     """Forgets the checks of offers no longer in the queue, older than `jours` days.
 
@@ -266,19 +355,50 @@ def _progres(fait, total, fermees, fin=None):
 def verifier(cibles, etat, pauses_max, aujourd_hui, fin=None):
     """Checks the targets; returns True if all of them were. `fin`: instant
     (time.monotonic) at which to stop on its own, None = no duration."""
+    from jobhunter import ats_liveness
+
+    ats_liveness.oublier_tableaux()
+    li = [o for o in cibles if _RX_LI_ID.search(o["url"])]
+    reste = [o for o in cibles if not _RX_LI_ID.search(o["url"])]
+    wd = [o for o in reste if est_workday(o.get("url"))]
+    autres = [o for o in reste if not est_workday(o.get("url"))]
+    reportees = 0
+    if fin is None:  # no duration to bound it: a fixed number of Workday offers
+        wd, reportees = borner_workday(wd)
+    print(f"{len(li)} LinkedIn, {len(autres)} autres sites, {len(wd)} Workday a controler")
+    if reportees:
+        print(f"  Workday : {reportees} offre(s) reportee(s) a la prochaine passe (rythme commun)")
+
+    # Workday in its own thread for the whole pass: its shared rhythm makes it the
+    # slowest route, and it shares no limit with LinkedIn or the other sites.
+    res_wd = collections.Counter()
+
+    def fil_workday():
+        try:
+            res_wd.update(verifier_workday(wd, etat, pauses_max, aujourd_hui, fin))
+        except Exception as e:  # noqa: BLE001 — a crash here must not lose the pass
+            print(f"  ~ Workday : controle interrompu ({type(e).__name__})")
+            res_wd["erreur"] += 1
+
+    fil = threading.Thread(target=fil_workday, name="dispo-workday", daemon=True)
+    fil.start()
+    try:
+        complet = _verifier_reste(li, autres, etat, pauses_max, aujourd_hui, fin)
+    finally:
+        fil.join()
+    _sauver(etat)
+    if wd:
+        print(f"  Workday : {dict(res_wd)}")
+    return complet and not reportees and not res_wd["reportee"] and not res_wd["erreur"]
+
+
+def _verifier_reste(li, autres, etat, pauses_max, aujourd_hui, fin):
+    """LinkedIn and the other sites (not Workday); True if all of them were checked."""
     import httpx
 
     def temps_ecoule(marge=0):
         return fin is not None and time.monotonic() + marge >= fin
 
-    from jobhunter import ats_liveness
-
-    ats_liveness.oublier_tableaux()
-    li = [o for o in cibles if _RX_LI_ID.search(o["url"])]
-    autres, reportees = borner_workday([o for o in cibles if not _RX_LI_ID.search(o["url"])])
-    print(f"{len(li)} LinkedIn, {len(autres)} autres sites a controler")
-    if reportees:
-        print(f"  Workday : {reportees} offre(s) reportee(s) a la prochaine passe (rythme commun)")
     total = len(autres) + len(li)
     _progres(0, total, 0, fin)
 
@@ -297,11 +417,11 @@ def verifier(cibles, etat, pauses_max, aujourd_hui, fin=None):
                 c["non fait (duree)"] += 1
                 continue
             st, note = res
-            etat[queue_io.oid(o)] = [st, note, o["url"], aujourd_hui]
+            _noter(etat, queue_io.oid(o), [st, note, o["url"], aujourd_hui])
             c[st or "invérifiable"] += 1
             if n % 20 == 0:
                 _progres(n, total, c["FERMEE"], fin)
-    sauver_etat(etat)
+    _sauver(etat)
     print(f"  autres sites : {dict(c)}")
     fermees = c["FERMEE"]
     if c["non fait (duree)"]:
@@ -324,7 +444,7 @@ def verifier(cibles, etat, pauses_max, aujourd_hui, fin=None):
         try:
             r = cl.get(url)
         except Exception as e:  # noqa: BLE001
-            etat[oid] = [None, type(e).__name__, o["url"], aujourd_hui]
+            _noter(etat, oid, [None, type(e).__name__, o["url"], aujourd_hui])
             i += 1
             continue
         if r.status_code in REFUS_DEBIT:
@@ -342,7 +462,7 @@ def verifier(cibles, etat, pauses_max, aujourd_hui, fin=None):
                 break
             pauses += 1
             s = _attente(r, pauses)
-            sauver_etat(etat)
+            _sauver(etat)
             print(
                 f"  ⏸ LinkedIn : limite de debit (429) a {i}/{len(li)} — "
                 f"pause {pauses}/{pauses_max} de {s // 60} min, puis reprise"
@@ -364,7 +484,7 @@ def verifier(cibles, etat, pauses_max, aujourd_hui, fin=None):
             )
         else:
             st, note = None, f"HTTP {r.status_code}"
-        etat[oid] = [st, note, o["url"], aujourd_hui]
+        _noter(etat, oid, [st, note, o["url"], aujourd_hui])
         c[st or "invérifiable"] += 1
         fermees += st == "FERMEE"
         i += 1
@@ -373,9 +493,9 @@ def verifier(cibles, etat, pauses_max, aujourd_hui, fin=None):
             pas = max(PAS_MIN, pas * 0.8)  # every ten answers: a little faster again
         time.sleep(pas)
         if i % 250 == 0:
-            sauver_etat(etat)
+            _sauver(etat)
             print(f"  -- {i}/{len(li)} {dict(c)}")
-    sauver_etat(etat)
+    _sauver(etat)
     print(f"  LinkedIn : {dict(c)}")
     if isoles:
         print(f"  ({isoles} limite(s) de debit isolee(s), 30 s chacune ; pause finale {pas:.1f} s)")
@@ -516,7 +636,7 @@ def par_la_source(q, etat, aujourd_hui, limite):
     print(f"  par la source : {dict(c)}")
 
 
-def motif(o, etat, suivi, seuil, absente=None):
+def motif(o, etat, suivi, seuil, absente=None, seuil_refus=""):
     oid = queue_io.oid(o)
     if oid in suivi or o.get("url_type") == "RECHERCHE":
         return None
@@ -534,6 +654,13 @@ def motif(o, etat, suivi, seuil, absente=None):
         d = _date_collecte(o)
         if d and d < seuil:
             return "invérifiable et ancienne"
+    # REFUSED AND OLD. A site that turns robots away (403, CAPTCHA) will not answer
+    # later either: past `seuil_refus`, the offer is past the age most postings
+    # close at, and nothing can settle it. A 429 is not a refusal: it waits.
+    if seuil_refus and st is None and _RX_REFUS.match(str(v[1] if v else "")):
+        d = _date_collecte(o)
+        if d and d < seuil_refus:
+            return "refusee par son site et ancienne"
     # NO LONGER SERVED BY ITS SOURCE. Glassdoor and Indeed offer neither a sitemap nor
     # a targeted search: only the daily collection sees them again, and it sets
     # `vu_le`. If the channel works (it served other offers in the last three
@@ -548,12 +675,12 @@ def motif(o, etat, suivi, seuil, absente=None):
     return None
 
 
-def supprimer(etat, age_max, aujourd_hui, copier=True, absente_jours=30):
-    seuil = ""
-    if age_max:
-        seuil = (
-            datetime.date.fromisoformat(aujourd_hui) - datetime.timedelta(days=age_max)
-        ).isoformat()
+def supprimer(etat, age_max, aujourd_hui, copier=True, absente_jours=30, refus_age=0):
+    def il_y_a(n):
+        return (datetime.date.fromisoformat(aujourd_hui) - datetime.timedelta(days=n)).isoformat()
+
+    seuil = il_y_a(age_max) if age_max else ""
+    seuil_refus = il_y_a(refus_age) if refus_age else ""
     # In the pipeline, today's backup already exists (taken before any
     # step): a second copy would count in its seven rolling days.
     copie = None
@@ -576,7 +703,7 @@ def supprimer(etat, age_max, aujourd_hui, copier=True, absente_jours=30):
             absente = ((j - datetime.timedelta(days=absente_jours)).isoformat(), canal_vivant)
         avant, garde = len(q), []
         for o in q:
-            m = motif(o, etat, suivi, seuil, absente)
+            m = motif(o, etat, suivi, seuil, absente, seuil_refus)
             if m:
                 motifs[m] += 1
                 continue
@@ -621,7 +748,9 @@ def choisir_cibles(q, etat, suivi, j, frais=0):
         if frais:
             return jours(frais)
         d = _date_collecte(o)
-        if _fit(o) <= FIT_FAIBLE:
+        if est_workday(o.get("url")):
+            base = WORKDAY_JOURS_FAIBLE if _fit(o) <= FIT_FAIBLE else WORKDAY_JOURS
+        elif _fit(o) <= FIT_FAIBLE:
             base = JOURS_FAIBLE
         else:
             base = 10 if d and d >= jours(14) else 5
@@ -647,14 +776,26 @@ def choisir_cibles(q, etat, suivi, j, frais=0):
             continue
         v = etat.get(oid)
         if v and len(v) > 3:
+            # A Workday non-answer (429, rhythm closed) settled nothing: due at once.
+            muette = (
+                v[0] is None
+                and est_workday(o.get("url"))
+                and (str(v[1]) == WORKDAY_MUETTE or str(v[1]) == "HTTP 429")
+            )
             refus = v[0] is None and re.match(r"HTTP (?:401|403|999)|captcha", str(v[1]))
-            if v[3] >= (limite_refus if refus else limite_pour(o)):
+            if not muette and v[3] >= (limite_refus if refus else limite_pour(o)):
                 continue
         cibles.append(o)
+
     # THE BEST FIRST. A rate limit or the maximum duration of
     # the step cut the pass; what remains to be done must be what matters
-    # least. Decreasing fit, then the oldest (the most often closed).
-    cibles.sort(key=lambda o: (-_fit(o), _date_collecte(o) or "9999"))
+    # least. Decreasing fit, then never settled before settled (an "invérifiable" has
+    # no answer at all), then the oldest (the most often closed).
+    def tranchee(o):
+        v = etat.get(queue_io.oid(o))
+        return bool(v and v[0] is not None)
+
+    cibles.sort(key=lambda o: (-_fit(o), tranchee(o), _date_collecte(o) or "9999"))
     return cibles
 
 
@@ -704,6 +845,17 @@ def main(argv=None):
         help="retire une invérifiable que sa source ne sert plus depuis N jours (0 = non)",
     )
     ap.add_argument(
+        "--refus-age",
+        type=int,
+        default=REFUS_AGE,
+        help="retire une offre refusee par son site (403, CAPTCHA) collectee il y a plus de N jours (0 = non)",
+    )
+    ap.add_argument(
+        "--workday-seul",
+        action="store_true",
+        help="ne controle que les offres Workday (passe quotidienne courte du pipeline)",
+    )
+    ap.add_argument(
         "--sans-source",
         action="store_true",
         help="ne pas retrouver les invérifiables par leur canal (APEC, WTJ)",
@@ -721,16 +873,25 @@ def main(argv=None):
     if oublies:
         print(f"etat : {oublies} controle(s) d'offres sorties de la file oublie(s)")
     cibles = choisir_cibles(q, etat, suivi, datetime.date.today(), a.frais)
+    if a.workday_seul:
+        cibles = [o for o in cibles if est_workday(o.get("url"))]
     limite = (datetime.date.today() - datetime.timedelta(days=a.frais or 5)).isoformat()
     if a.limite:
         cibles = cibles[: a.limite]
     fin = time.monotonic() + a.duree * 60 if a.duree else None
     complet = verifier(cibles, etat, a.pauses, aujourd_hui, fin)
-    if not a.sans_source and (fin is None or time.monotonic() < fin):
+    if not (a.sans_source or a.workday_seul) and (fin is None or time.monotonic() < fin):
         par_la_source(q, etat, aujourd_hui, limite)
     rapport(etat)
     if a.supprime:
-        supprimer(etat, a.age_max, aujourd_hui, copier=not a.sans_copie, absente_jours=a.absente)
+        supprimer(
+            etat,
+            a.age_max,
+            aujourd_hui,
+            copier=not a.sans_copie,
+            absente_jours=a.absente,
+            refus_age=a.refus_age,
+        )
     return 0 if complet else 4
 
 

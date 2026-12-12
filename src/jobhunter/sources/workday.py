@@ -129,6 +129,18 @@ class Rythme:
                 self.prochain = max(self.prochain, time.monotonic() + pause)
         return True
 
+    def rouvrir(self) -> None:
+        """Open Workday again after a long pause, at the interval it slowed to.
+
+        For a caller that waited a full rate-limit pause (the availability check):
+        the refusals in a row are forgotten, the slower interval is kept, the budget
+        is untouched. A 429 is waited out, never worked around (ADR 0004).
+        """
+        with self._verrou:
+            self.ferme = False
+            self.refus_de_suite = 0
+            self.prochain = max(self.prochain, time.monotonic())
+
     @property
     def epuise(self) -> bool:
         """No request will leave any more: closed, or budget spent."""

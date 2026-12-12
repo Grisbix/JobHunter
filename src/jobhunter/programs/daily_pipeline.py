@@ -79,6 +79,10 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True) 
 # The morning LinkedIn pass, in minutes (pass 1b); see the five passes below.
 LINKEDIN_MINUTES = 15
 
+# Minutes of Workday-only availability check on the days without the weekly one
+# (step 4b'): ~100 checks at the shared Workday rhythm.
+DISPO_WORKDAY_MIN = 15
+
 # Seconds at most for eFC and WTJ, read posting by posting (passes 1c, 1e). Measured on
 # 2026-11-04: eFC 418 s for 1 new offer, WTJ 210 s for none.
 BUDGET_SOURCE = 180
@@ -629,6 +633,19 @@ def _executer(a, journal):
             alertes.append("controle de disponibilite incomplet — reprise la semaine prochaine")
             code = 0
         bilan.append(("disponibilite", code, n))
+    elif not a.sans_dispo and not a.rapide:
+        # 4b', THE OTHER DAYS: Workday only, a few minutes. Its per-IP limit (8 s a
+        # request) lets ~700 Workday checks into the weekly step, and the queue held
+        # 3289 Workday offers on 2026-12-12, 2136 never settled: weekly alone, the
+        # stock is never gone through. ~100 checks a day on top settle it in two weeks.
+        dispo = ["-m", "jobhunter.programs.availability_audit", "--workday-seul", "--pauses", "0"]
+        dispo += ["--supprime", "--sans-copie", "--duree", str(DISPO_WORKDAY_MIN)]
+        code, n, _ = etape(
+            "4b/5 Disponibilite Workday", dispo, "dispo", timeout=(DISPO_WORKDAY_MIN + 10) * 60
+        )
+        if code == 4:  # the rest waits for tomorrow: not a failure
+            code = 0
+        bilan.append(("disponibilite workday", code, n))
 
     # 4b2: the offers no source has served for the retention, and nobody touched, go
     # to the month's archive (storage.retention) — never an offer applied to.
