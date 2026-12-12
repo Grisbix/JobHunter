@@ -506,3 +506,138 @@ def test_etat_oublie_les_vieilles_offres_sorties():
     }
     assert a.purger_etat(etat, {"dans|file"}, JOUR) == 1
     assert set(etat) == {"dans|file", "sortie|recente"}
+
+
+# ── Workday: its own thread, waits and resumes, never stamps a non-answer ─────
+@pytest.fixture
+def rythme_neuf():
+    from jobhunter.sources import workday as wd
+
+    wd.RYTHME.reinitialiser()
+    yield wd.RYTHME
+    wd.RYTHME.reinitialiser()
+
+
+def test_workday_sans_reponse_pas_marquee(pauses, monkeypatch, rythme_neuf):
+    """A 429 (API silent) leaves the offer without a stamp: it stays due."""
+    monkeypatch.setattr(a, "controle_autre", lambda url: (None, a.WORKDAY_MUETTE))
+    etat = {"E0|P": [None, "HTTP 429", WD.format(0), "2026-09-01"]}
+    c = a.verifier_workday([offre(0, url=WD.format(0))], etat, 0, JOUR)
+    assert c["sans reponse"] == 1
+    assert etat["E0|P"][3] == "2026-09-01"  # the old entry is untouched
+
+
+def test_workday_ferme_attend_puis_reprend(pauses, monkeypatch, rythme_neuf):
+    """Workday closed by 429s in a row: a 15 min pause, opened again, same offer."""
+    rythme_neuf.ferme = True
+    vus = []
+
+    def controle(url):
+        vus.append(url)
+        return ("OK", "ouverte (API Workday)")
+
+    monkeypatch.setattr(a, "controle_autre", controle)
+    etat = {}
+    c = a.verifier_workday([offre(i, url=WD.format(i)) for i in range(2)], etat, 1, JOUR)
+    assert 15 * 60 in pauses and not rythme_neuf.ferme
+    assert c["OK"] == 2 and len(etat) == 2 and vus[0] == WD.format(0)
+
+
+def test_workday_ferme_sans_pause_permise_reporte(pauses, monkeypatch, rythme_neuf):
+    rythme_neuf.ferme = True
+    monkeypatch.setattr(a, "controle_autre", lambda url: pytest.fail("no request"))
+    etat = {}
+    c = a.verifier_workday([offre(i, url=WD.format(i)) for i in range(3)], etat, 0, JOUR)
+    assert c["reportee"] == 3 and etat == {} and not pauses
+
+
+def test_workday_pause_qui_depasserait_la_duree_pas_lancee(pauses, monkeypatch, rythme_neuf):
+    rythme_neuf.ferme = True
+    monkeypatch.setattr(a, "controle_autre", lambda url: pytest.fail("no request"))
+    fin = a.time.monotonic() + 60  # one minute left, a pause is 15
+    c = a.verifier_workday([offre(0, url=WD.format(0))], {}, 4, JOUR, fin)
+    assert c["reportee"] == 1 and not pauses
+
+
+def test_workday_429_isole_redemande_une_fois(pauses, monkeypatch, rythme_neuf):
+    reponses = iter([(None, a.WORKDAY_MUETTE), ("FERMEE", "API Workday 404")])
+    monkeypatch.setattr(a, "controle_autre", lambda url: next(reponses))
+    etat = {}
+    a.verifier_workday([offre(0, url=WD.format(0))], etat, 0, JOUR)
+    assert etat["E0|P"][0] == "FERMEE"
+
+
+def test_workday_avec_duree_pas_de_plafond_et_en_parallele(pauses, monkeypatch, scenario):
+    """With --duree the duration bounds Workday, not WORKDAY_PAR_PASSE; LinkedIn runs too."""
+    monkeypatch.setattr(a, "WORKDAY_PAR_PASSE", 1)
+    monkeypatch.setattr(
+        a, "controle_autre", lambda url: ("OK", "ouverte (API Workday)") if "workday" in url else 1
+    )
+    scenario([OUVERTE])
+    cibles = [offre(i, url=WD.format(i)) for i in range(3)] + [offre(7)]
+    etat = {}
+    fini = a.verifier(cibles, etat, 4, JOUR, fin=a.time.monotonic() + 3600)
+    assert fini and len(etat) == 4
+
+
+def test_workday_sans_reponse_rend_la_passe_incomplete(pauses, monkeypatch, scenario, rythme_neuf):
+    rythme_neuf.ferme = True
+    monkeypatch.setattr(a, "controle_autre", lambda url: pytest.fail("no request"))
+    scenario([])
+    assert not a.verifier([offre(0, url=WD.format(0))], {}, 0, JOUR)
+
+
+def test_workday_revu_tous_les_14_jours():
+    j = datetime.date(2026, 10, 2)
+    o = offre(1, url=WD.format(1), source="workday:acme 2026-08-01", fit=7)
+    vu = lambda d: {a.queue_io.oid(o): ["OK", "ouverte", o["url"], d]}  # noqa: E731
+    assert a.choisir_cibles([o], vu("2026-09-22"), {}, j) == []  # 10 days: not yet
+    assert a.choisir_cibles([o], vu("2026-09-15"), {}, j) == [o]  # 17 days: due
+
+
+def test_jamais_tranchee_avant_la_revue_d_une_tranchee():
+    j = datetime.date(2026, 10, 2)
+    ok = offre(1, url=WD.format(1), source="workday:acme 2026-08-01", fit=6)
+    inv = offre(2, url=WD.format(2), source="workday:acme 2026-09-01", fit=6)
+    etat = {
+        a.queue_io.oid(ok): ["OK", "ouverte", ok["url"], "2026-09-01"],
+        a.queue_io.oid(inv): [None, "HTTP 429", inv["url"], "2026-09-01"],
+    }
+    assert [o["entreprise"] for o in a.choisir_cibles([ok, inv], etat, {}, j)] == ["E2", "E1"]
+
+
+# ── refused by its site and old: removed; a 429 is never a refusal ───────────
+@pytest.mark.parametrize(
+    "note, collecte, suivi, attendu",
+    [
+        ("HTTP 403", "2026-07-01", {}, "refusee par son site et ancienne"),
+        ("captcha", "2026-07-01", {}, "refusee par son site et ancienne"),
+        ("HTTP 403", "2026-09-20", {}, None),  # recent: kept
+        ("HTTP 429", "2026-07-01", {}, None),  # a rate limit waits
+        ("HTTP 403", "2026-07-01", {"E1|P": {}}, None),  # applied to: never
+    ],
+)
+def test_refusee_et_ancienne(note, collecte, suivi, attendu):
+    o = offre(1, url="https://www.apec.fr/x/1", source=f"apec {collecte}")
+    etat = {"E1|P": [None, note, o["url"], "2026-09-30"]}
+    assert a.motif(o, etat, suivi, "", None, "2026-08-03") == attendu
+
+
+def test_refus_age_zero_ne_retire_rien():
+    o = offre(1, url="https://www.apec.fr/x/1", source="apec 2026-01-01")
+    assert a.motif(o, {"E1|P": [None, "HTTP 403", o["url"], JOUR]}, {}, "", None, "") is None
+
+
+def test_rythme_rouvrir_garde_l_intervalle_ralenti(rythme_neuf):
+    rythme_neuf.intervalle, rythme_neuf.ferme, rythme_neuf.refus_de_suite = 16.0, True, 3
+    rythme_neuf.rouvrir()
+    assert not rythme_neuf.ferme and rythme_neuf.refus_de_suite == 0
+    assert rythme_neuf.intervalle == 16.0
+
+
+def test_workday_429_d_hier_de_nouveau_due():
+    """An old "HTTP 429" entry settled nothing: due again at once, not in 14 days."""
+    j = datetime.date(2026, 10, 2)
+    o = offre(1, url=WD.format(1), source="workday:acme 2026-09-01", fit=7)
+    etat = {a.queue_io.oid(o): [None, "HTTP 429", o["url"], "2026-10-01"]}
+    assert a.choisir_cibles([o], etat, {}, j) == [o]
