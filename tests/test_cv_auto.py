@@ -250,3 +250,106 @@ def test_offre_avec_retouches_a_son_cv_sur_mesure(sur_mesure):
 
 def test_offre_quelconque_sans_cv_sur_mesure(sur_mesure):
     assert ta.cv_sur_mesure(dict(company="X", role="Y")) is None
+
+
+# ── one page: drop the facts one by one, the least important first ─────────
+TROIS = {
+    "faits": [
+        {
+            "id": "haut",
+            "valide": True,
+            "priorite": 9,
+            "declencheurs": ["x"],
+            "fr": [{"op": "ajoute_apres", "ancre": "ANCRE", "texte": "ligne haute"}],
+        },
+        {
+            "id": "milieu",
+            "valide": True,
+            "priorite": 5,
+            "declencheurs": ["x"],
+            "fr": [{"op": "ajoute_apres", "ancre": "ANCRE", "texte": "ligne milieu"}],
+        },
+        {
+            "id": "bas",
+            "valide": True,
+            "priorite": 1,
+            "declencheurs": ["x"],
+            "fr": [{"op": "ajoute_apres", "ancre": "ANCRE", "texte": "ligne basse"}],
+            "en": [],
+        },
+    ],
+    "allegements": {"fr": ["L1", "L2"]},
+}
+
+
+@pytest.mark.parametrize(
+    ("retire", "attendu"),
+    [(0, ["haut", "milieu", "bas"]), (1, ["haut", "milieu"]), (2, ["haut"]), (9, [])],
+    ids=["aucun", "le moins important", "deux", "au-dela sans erreur"],
+)
+def test_retire_les_moins_importants_d_abord(retire, attendu):
+    assert cv_auto.retouches("x", "fr", b=TROIS, retire=retire)["faits"] == attendu
+
+
+def test_nb_faits_ne_compte_que_la_langue():
+    assert cv_auto.nb_faits("x", "fr", b=TROIS) == 3
+    assert cv_auto.nb_faits("x", "en", b=TROIS) == 0
+
+
+def test_meme_ancre_le_plus_important_juste_dessous():
+    d = Document()
+    for t in ("ANCRE", "suite"):
+        d.add_paragraph(t)
+    ta.appliquer_cv_sur_mesure(d, cv_auto.retouches("x", "fr", b=TROIS))
+    assert [p.text for p in d.paragraphs] == [
+        "ANCRE",
+        "ligne haute",
+        "ligne milieu",
+        "ligne basse",
+        "suite",
+    ]
+
+
+def test_essais_une_page_retire_avant_le_generique(monkeypatch):
+    from jobhunter.documents import cv as module_cv
+
+    monkeypatch.setattr(module_cv, "cv_sur_mesure", lambda offer: None)
+    monkeypatch.setattr(cv_auto, "banque", lambda: TROIS)
+    essais = module_cv.essais_une_page({"offer_text": "x"}, "fr")
+    assert essais == [
+        (0, True, 0),
+        (1, True, 0),
+        (2, True, 0),  # lightenings, all facts
+        (2, True, 1),
+        (2, True, 2),  # then the least important facts out
+        (0, False, 0),  # generic CV last
+    ]
+
+
+def test_essais_une_page_sur_mesure_une_seule_fois(monkeypatch):
+    from jobhunter.documents import cv as module_cv
+
+    monkeypatch.setattr(module_cv, "cv_sur_mesure", lambda offer: {"remplace": []})
+    assert module_cv.essais_une_page({"offer_text": "x"}, "fr") == [(0, True, 0)]
+
+
+def test_cv_une_page_garde_les_faits_importants(monkeypatch, tmp_path):
+    """Overflow with every fact and every lightening: the CV keeps the most important."""
+    from jobhunter.documents import cv as module_cv
+
+    vus = []
+
+    def faux_tailor(offer, nom=None, langue="fr", allege=0, auto=True, retire=0):
+        vus.append((allege, auto, retire))
+        p = tmp_path / f"cv_{len(vus)}.docx"
+        p.write_text("x")
+        return p
+
+    monkeypatch.setattr(module_cv, "cv_sur_mesure", lambda offer: None)
+    monkeypatch.setattr(cv_auto, "banque", lambda: TROIS)
+    monkeypatch.setattr(module_cv, "tailor_cv", faux_tailor)
+    monkeypatch.setattr(module_cv, "to_pdf", lambda cv: cv)
+    # two pages until two facts are left out
+    monkeypatch.setattr(module_cv, "_pages_pdf", lambda pdf: 1 if vus[-1][2] >= 2 else 2)
+    module_cv.cv_une_page({"offer_text": "x"}, langue="fr")
+    assert vus[-1] == (2, True, 2)  # the most important fact kept, not the generic CV

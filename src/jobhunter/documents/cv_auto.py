@@ -15,8 +15,13 @@ touch-ups. It writes NOTHING that is not in the bank: no invention possible, and
 same CV from one day to the next.
 
 THE PAGE. Adding a line often overflows. `allegements` lists the template's lines
-that can be removed, in order; tailor_application removes them one by one as long as
-the PDF is longer than one page.
+that can be removed, in order; `cv_une_page` removes them one by one as long as
+the PDF is longer than one page. If that is not enough, it then drops the facts one by
+one, the LEAST important first, before falling back to the generic CV.
+
+PRIORITY. `priorite`: the higher, the more important. A more important fact is kept
+longer when the page overflows, and, when several facts add a line after the SAME
+anchor, its line comes first (right under the anchor).
 
 Run:
   python JobHunter.pyw cv-auto --essai "posting text"     # facts kept for this text
@@ -82,25 +87,41 @@ def faits_retenus(texte: str | None, b: dict[str, Any] | None = None) -> list[di
 
 
 def retouches(
-    texte: str | None, langue: str = "fr", allege: int = 0, b: dict[str, Any] | None = None
+    texte: str | None,
+    langue: str = "fr",
+    allege: int = 0,
+    b: dict[str, Any] | None = None,
+    retire: int = 0,
 ) -> dict[str, Any]:
     """Touch-ups in the CV/Sur_mesure format for a posting.
 
     `allege`: number of `allegements` lines to remove (0 = none).
+    `retire`: number of facts to leave out, the least important first (0 = none).
+    Only the facts that have touch-ups in `langue` count.
     """
     b = banque() if b is None else b
     r: dict[str, list[Any]] = {"remplace": [], "ajoute_apres": [], "supprime": [], "faits": []}
-    for f in faits_retenus(texte, b):
-        ops = f.get(langue) or []
-        for op in ops:
+    utiles = [f for f in faits_retenus(texte, b) if f.get(langue)]  # most important first
+    if retire > 0:
+        utiles = utiles[: max(0, len(utiles) - retire)]
+    for f in utiles:
+        for op in f[langue]:
             if op.get("op") == "remplace":
                 r["remplace"].append([op["ancre"], op["texte"]])
             elif op.get("op") == "ajoute_apres":
                 r["ajoute_apres"].append([op["ancre"], op["texte"]])
-        if ops:
-            r["faits"].append(f["id"])
+        r["faits"].append(f["id"])
+    # Each `ajoute_apres` goes RIGHT UNDER its anchor, so the last one applied ends
+    # first: apply the least important first, and the most important line comes
+    # out right under the anchor (two facts on one anchor came out upside down).
+    r["ajoute_apres"].reverse()
     r["supprime"] = list((b.get("allegements") or {}).get(langue, []))[: max(0, allege)]
     return r
+
+
+def nb_faits(texte: str | None, langue: str = "fr", b: dict[str, Any] | None = None) -> int:
+    """Number of facts the posting calls for that have touch-ups in `langue`."""
+    return len(retouches(texte, langue, b=b)["faits"])
 
 
 def nb_allegements(langue: str = "fr", b: dict[str, Any] | None = None) -> int:

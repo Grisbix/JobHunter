@@ -176,8 +176,12 @@ def tailor_cv(
     langue: str = "fr",
     allege: int = 0,
     auto: bool = True,
+    retire: int = 0,
 ) -> Path | None:
     """`nom`: imposed stem.
+
+    `allege` / `retire`: lightenings removed and automatic facts left out (the least
+    important first), so that `cv_une_page` can fit the CV on one page.
 
     Without it, several offers with a similar title produce the SAME file and overwrite
     each other — see generate_docs._noms_uniques.
@@ -282,6 +286,7 @@ def tailor_cv(
             offer.get("offer_text") or offer.get("role") or "",
             langue if langue == "en" else "fr",
             allege,
+            retire=retire,
         )
         # Missed anchors: NORMAL here. Each CV variant does not have the same
         # lines, and a fact sometimes targets only one of them.
@@ -314,27 +319,45 @@ def _pages_pdf(pdf: Path) -> int:
         return 1  # unreadable: no point looping
 
 
+def essais_une_page(offer: dict[str, Any], langue: str = "fr") -> list[tuple[int, bool, int]]:
+    """The (allege, auto, retire) attempts of `cv_une_page`, in order.
+
+    All facts with 0..N lightenings; then N lightenings with 1..F-1 facts left out
+    (the least important first); then the generic CV, without lightening or fact.
+    A CV/Sur_mesure is tried once, as reviewed.
+    """
+    if cv_sur_mesure(offer):
+        return [(0, True, 0)]
+    from jobhunter.documents import cv_auto
+
+    lg = langue if langue == "en" else "fr"
+    n_all = cv_auto.nb_allegements(lg)
+    n_faits = cv_auto.nb_faits(offer.get("offer_text") or offer.get("role") or "", lg)
+    essais = [(k, True, 0) for k in range(n_all + 1)]
+    essais += [(n_all, True, r) for r in range(1, n_faits)]
+    return essais + [(0, False, 0)]
+
+
 def cv_une_page(
     offer: dict[str, Any], nom: str | None = None, langue: str = "fr"
 ) -> tuple[Path | None, Path | None]:
     """tailor_cv + to_pdf, guaranteeing ONE page. Returns (docx, pdf).
 
     The automatic facts add lines; if the PDF overflows, the `allegements` of
-    CV/Faits.json are removed one by one. As a last resort, the CV starts again from
-    the template without any automatic fact: a one-page generic CV is better than a
-    two-page tailored one. A CV/Sur_mesure is never lightened: it was reviewed, and
-    so was its page.
+    CV/Faits.json are removed one by one, then, all lightenings kept, the automatic
+    facts are dropped one by one, the least important first. As a last resort, the CV
+    starts again from the template without any automatic fact: a one-page generic CV
+    is better than a two-page tailored one. A CV/Sur_mesure is never lightened: it was
+    reviewed, and so was its page.
+
+    Until 12/12/2026, the fallback came right after the lightenings: a posting that
+    called for five facts lost all five (measured on real offers), on exactly the
+    offers that matched best.
     """
     chemins.preparer()  # output folders, at write time
-    from jobhunter.documents import cv_auto
-
-    lg = langue if langue == "en" else "fr"
-    essais = [(k, True) for k in range(cv_auto.nb_allegements(lg) + 1)] + [(0, False)]
-    if cv_sur_mesure(offer):
-        essais = [(0, True)]
     cv = pdf = None
-    for allege, auto in essais:
-        cv = tailor_cv(offer, nom=nom, langue=langue, allege=allege, auto=auto)
+    for allege, auto, retire in essais_une_page(offer, langue):
+        cv = tailor_cv(offer, nom=nom, langue=langue, allege=allege, auto=auto, retire=retire)
         if not cv:
             return None, None
         pdf = to_pdf(cv)
