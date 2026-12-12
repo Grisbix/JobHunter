@@ -313,3 +313,11 @@ started, exited with code 0 and ran nothing — the window closed and nothing ha
 outlives the app. The CI ran the scripts with `subprocess.run`, without those flags, and
 saw nothing: test a launcher by launching through it (`setup_update.apres_fermeture`, a
 marker file written by a real script) (3.84.1).
+
+**A one-page fallback must degrade step by step, not all at once.** `cv_une_page` went
+from "all facts" straight to "no fact" once the lightenings were spent: on 12/12/2026 a
+posting that called for five validated facts got the generic CV, on exactly the offers that
+matched best (0 of 5 lines kept, two real offers out of ten tried). It now drops the facts one
+by one, lowest `priorite` first, before the generic CV (`essais_une_page`). Two `ajoute_apres`
+on one anchor also came out upside down (each goes right under the anchor): they are now
+applied least important first.
