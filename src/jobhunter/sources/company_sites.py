@@ -20,7 +20,11 @@ now, by the first way that works:
    only if it has open offers and, where the tool says whose account it is, under the
    same name;
 4. **its career page**: one of its offer pages already in the queue, read once, for
-   the link or frame of the tool behind it.
+   the link or frame of the tool behind it;
+5. **its own career site's JobPosting blocks** (3.92): from its website (a
+   directory's), the career link of the home page, then that site's sitemap; kept
+   when an offer page carries a schema.org JobPosting (sources.jobposting). Orange and
+   Compass Group publish this way, with no ATS a program can read.
 
 Followed companies are skipped (their feed is collected anyway). A company is asked
 again after `DELAI` days, doubled each time it had nothing (7, 14, 28, then 56 days);
@@ -61,6 +65,7 @@ PAR_ENTREPRISE = 50  # open jobs read per company (freehire's maximum page)
 ENTITES = 3  # freehire companies kept per name (« Amundi », « Amundi Ireland »…)
 DEVINES = 40  # companies whose tool is guessed per run (≤ 8 requests each)
 PAGES = 30  # career pages read per run
+JSONLD = 10  # websites searched per run for a JobPosting career site (~10 requests each)
 UA = {"User-Agent": "Grisbix/JobHunter (+https://github.com/Grisbix/JobHunter)"}
 SUIVI_FIT = 7  # the best fit a company's offers must reach to be followed on its own
 SUIVI_MAX = 10  # companies followed per run at most
@@ -211,6 +216,24 @@ def _flux(url: str) -> dict[str, Any] | None:
     return {"outil": outil, "cle": list(ident) if isinstance(ident, tuple) else ident, "url": url}
 
 
+def par_jsonld(httpx: Any, site: str) -> dict[str, Any] | None:
+    """The JobPosting feed of a company's career site, from its website; None if none."""
+    from jobhunter.programs.probe_careers import liens_carriere
+    from jobhunter.sources import jobposting
+
+    try:
+        r = _commun._get_borne(httpx, site, timeout=15, headers=UA, follow_redirects=True)
+    except Exception as x:  # noqa: BLE001
+        INCIDENTS["sites-carrieres"][type(x).__name__] += 1
+        return None
+    liens = liens_carriere(str(r.text or ""), str(r.url)) if r.status_code == 200 else []
+    for url in dict.fromkeys([u for u, *_ in liens[:2]] + [site]):
+        f = jobposting.flux_jsonld(httpx, url)
+        if f:
+            return {"outil": "sitemap", "cle": f[0], "url": url, "par": "jsonld"}
+    return None
+
+
 def _par_flux(e: dict[str, Any], fl: dict[str, Any] | None = None) -> list[dict[str, Any]] | None:
     """The company's offers by its tool's API; None if its tool cannot be read here."""
     from jobhunter.inventory import AUTRES_OUTILS
@@ -222,7 +245,7 @@ def _par_flux(e: dict[str, Any], fl: dict[str, Any] | None = None) -> list[dict[
     nom = str(e.get("nom") or "")
     if outil == "workday" and isinstance(cle, list) and len(cle) == 3:
         return _workday.fetch_workday(cle[0], cle[1], cle[2], nom)
-    if outil in AUTRES_OUTILS and isinstance(cle, str):
+    if (outil in AUTRES_OUTILS or outil == "sitemap") and isinstance(cle, str):
         return _ats.fetch_autre(outil, cle, nom)
     if outil and isinstance(cle, str):
         return _ats.fetch_ats(outil, cle)
@@ -543,9 +566,9 @@ def scan_company_sites(n: int = PAR_PASSE) -> list[dict[str, Any]]:
     ex = _commun.contrats_exclus()
     garde = _Garde("freehire")
     out: list[dict[str, Any]] = []
-    vu = {"outil": 0, "freehire": 0, "nom": 0, "page": 0, "appris": 0}
+    vu = {"outil": 0, "freehire": 0, "nom": 0, "page": 0, "jsonld": 0, "appris": 0}
     repondu: dict[str, dict[str, Any]] = {}  # feeds that gave offers this run
-    devines = lues = 0
+    devines = lues = sites = 0
     for i, e in enumerate(lot):
         k = e["_cle"]
         if i:
@@ -573,6 +596,10 @@ def scan_company_sites(n: int = PAR_PASSE) -> list[dict[str, Any]]:
                     if trouve is None and lues < PAGES and page:
                         lues += 1
                         trouve = lire_la_page(httpx, str(page))
+                    site = str(e.get("site_web") or "")
+                    if trouve is None and sites < JSONLD and site.startswith("http"):
+                        sites += 1
+                        trouve = par_jsonld(httpx, site)
                     if trouve:
                         appris[k] = trouve
                         vu[trouve["par"]] += 1
@@ -598,7 +625,8 @@ def scan_company_sites(n: int = PAR_PASSE) -> list[dict[str, Any]]:
     _log.info(
         f"  ✓ sites carrières → {len(out)} offres ({vu['outil']} entreprises par leur outil, "
         f"{vu['freehire']} par freehire ; outils appris : {vu['appris']} par freehire, "
-        f"{vu['nom']} par le nom, {vu['page']} par leur page ; "
+        f"{vu['nom']} par le nom, {vu['page']} par leur page, "
+        f"{vu['jsonld']} par leur site (JobPosting) ; "
         f"{sum(k not in demandes for k in reg)} jamais demandées)"
     )
     if morts:
