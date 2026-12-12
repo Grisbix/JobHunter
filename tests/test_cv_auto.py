@@ -353,3 +353,138 @@ def test_cv_une_page_garde_les_faits_importants(monkeypatch, tmp_path):
     monkeypatch.setattr(module_cv, "_pages_pdf", lambda pdf: 1 if vus[-1][2] >= 2 else 2)
     module_cv.cv_une_page({"offer_text": "x"}, langue="fr")
     assert vus[-1] == (2, True, 2)  # the most important fact kept, not the generic CV
+
+
+# ── a bank written before 12/12/2026 converts itself, with the same CV ────────────
+def _ancienne():
+    """Old meaning: the LOWEST number came first under the anchor."""
+    faits = [
+        ("premier", 1, "ligne 1"),
+        ("deuxieme", 2, "ligne 2"),
+        ("troisieme", 3, "ligne 3"),
+    ]
+    return {
+        "faits": [
+            {
+                "id": i,
+                "valide": True,
+                "priorite": p,
+                "declencheurs": ["x"],
+                "fr": [{"op": "ajoute_apres", "ancre": "ANCRE", "texte": t}],
+            }
+            for i, p, t in faits
+        ]
+    }
+
+
+def test_migration_garde_le_meme_cv():
+    b = _ancienne()
+    assert cv_auto.migrer_priorites(b) is True
+    assert [f["priorite"] for f in b["faits"]] == [3, 2, 1]
+    assert b["sens_priorite"] == cv_auto.SENS_PRIORITE
+    d = Document()
+    for t in ("ANCRE", "suite"):
+        d.add_paragraph(t)
+    ta.appliquer_cv_sur_mesure(d, cv_auto.retouches("x", "fr", b=b))
+    # the order the old engine gave this bank
+    assert [p.text for p in d.paragraphs] == ["ANCRE", "ligne 1", "ligne 2", "ligne 3", "suite"]
+
+
+def test_migration_une_seule_fois():
+    b = _ancienne()
+    cv_auto.migrer_priorites(b)
+    assert cv_auto.migrer_priorites(b) is False
+    assert [f["priorite"] for f in b["faits"]] == [3, 2, 1]
+
+
+def test_migration_banque_vide_seulement_marquee():
+    b = {"faits": []}
+    assert cv_auto.migrer_priorites(b) is True
+    assert b == {"faits": [], "sens_priorite": cv_auto.SENS_PRIORITE}
+
+
+def test_migration_priorite_illisible_laissee():
+    b = {"faits": [{"id": "a", "priorite": "haute"}]}
+    assert cv_auto.migrer_priorites(b) is False
+    assert "sens_priorite" not in b
+
+
+def test_banque_reecrite_dans_son_style_avec_copie(tmp_path, monkeypatch):
+    import json
+
+    f = tmp_path / "Facts.json"
+    brut = json.dumps(_ancienne(), ensure_ascii=False, indent=2).replace("\n", "\r\n")
+    f.write_bytes(brut.encode("utf-8"))
+    monkeypatch.setattr(cv_auto, "_chemin", lambda: f)
+    cv_auto.banque.cache_clear()
+    try:
+        b = cv_auto.banque()
+    finally:
+        cv_auto.banque.cache_clear()
+    assert [x["priorite"] for x in b["faits"]] == [3, 2, 1]
+    ecrit = f.read_bytes().decode("utf-8")
+    assert "\r\n" in ecrit and "\n" not in ecrit.replace("\r\n", "")
+    assert ecrit.splitlines()[1].startswith('  "')  # indent kept
+    assert json.loads(ecrit)["sens_priorite"] == cv_auto.SENS_PRIORITE
+    assert (tmp_path / "Facts.json.bak_priorite").read_bytes().decode("utf-8") == brut
+
+
+def test_empreinte_suit_les_faits_valides(monkeypatch):
+    b = {"faits": [{"id": "a", "valide": False}], "_lisez_moi": "x"}
+    monkeypatch.setattr(cv_auto, "banque", lambda: b)
+    e0 = cv_auto.empreinte()
+    b["_lisez_moi"] = "autre texte"
+    assert cv_auto.empreinte() == e0
+    b["faits"][0]["valide"] = True
+    assert cv_auto.empreinte() != e0
+
+
+# ── regenerate --si-faits-changes: the existing CVs follow the bank by themselves ──
+@pytest.fixture
+def regen(tmp_path, monkeypatch):
+    from jobhunter.programs import regenerate_docs as rd
+
+    monkeypatch.setattr(rd, "HERE", tmp_path)
+    appels = []
+    etat = {"code": 0, "banque": {"faits": [{"id": "a", "valide": True}]}}
+
+    def faux_refaire(a):
+        appels.append(a.cv)
+        return etat["code"]
+
+    monkeypatch.setattr(rd, "_refaire", faux_refaire)
+    monkeypatch.setattr(cv_auto, "banque", lambda: etat["banque"])
+    return rd, appels, etat
+
+
+def test_regen_refait_puis_ne_refait_plus(regen):
+    rd, appels, _ = regen
+    assert rd.main(["--si-faits-changes"]) == 0
+    assert appels == [True]  # CVs, never letters
+    assert rd.main(["--si-faits-changes"]) == 0
+    assert appels == [True]  # unchanged bank: nothing redone
+
+
+def test_regen_banque_changee_refait(regen):
+    rd, appels, etat = regen
+    rd.main(["--si-faits-changes"])
+    etat["banque"] = {"faits": [{"id": "a", "valide": True}, {"id": "b", "valide": True}]}
+    rd.main(["--si-faits-changes"])
+    assert len(appels) == 2
+
+
+def test_regen_echec_retente_le_lendemain(regen):
+    rd, appels, etat = regen
+    etat["code"] = 1
+    assert rd.main(["--si-faits-changes"]) == 1
+    etat["code"] = 0
+    rd.main(["--si-faits-changes"])
+    assert len(appels) == 2
+
+
+def test_regen_premiere_fois_sans_fait_rien_a_refaire(regen):
+    rd, appels, etat = regen
+    etat["banque"] = {"faits": []}
+    assert rd.main(["--si-faits-changes"]) == 0
+    assert appels == []
+    assert (rd.HERE / rd.ETAT_FAITS).exists()

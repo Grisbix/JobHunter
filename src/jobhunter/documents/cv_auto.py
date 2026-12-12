@@ -29,6 +29,7 @@ Run:
 """
 
 import json
+import os
 import re
 import sys
 from collections.abc import Sequence
@@ -48,19 +49,96 @@ def _chemin() -> Path:
     return chemins.ROOT / "CV" / _racine.nom("Faits.json")
 
 
+# The meaning of `priorite` the bank is written in. 1 (no marker): before 12/12/2026,
+# the only visible effect was the order under a shared anchor, and the LOWEST number
+# came first. 2: the higher, the more important (kept longer, first under the anchor).
+SENS_PRIORITE = 2
+
+
+def migrer_priorites(b: dict[str, Any]) -> bool:
+    """Rewrites an old bank's priorities in the current meaning. True if `b` changed.
+
+    Mirroring the numbers (lowest <-> highest) gives exactly the same CV as before:
+    the same lines, in the same order under each anchor (ties keep their order).
+    Nothing to ask the user. A bank already marked is left as it is; an empty one is
+    only marked, so the facts added later are read in the current meaning.
+    """
+    if not isinstance(b, dict) or b.get("sens_priorite") == SENS_PRIORITE:
+        return False
+    faits = [f for f in b.get("faits") or [] if isinstance(f, dict) and "priorite" in f]
+    try:
+        prios = [int(f["priorite"]) for f in faits]
+    except (TypeError, ValueError):
+        return False  # a hand-made bank we do not understand: leave it alone
+    if prios:
+        bas, haut = min(prios), max(prios)
+        for f, p in zip(faits, prios, strict=True):
+            f["priorite"] = bas + haut - p
+    b["sens_priorite"] = SENS_PRIORITE
+    return True
+
+
+def _reecrire(path: Path, brut: str, b: dict[str, Any]) -> None:
+    """Writes the migrated bank in place, in its own style, after one backup.
+
+    Keeps the file's line endings and indentation (the user edits it by hand); the
+    original stays as `<name>.bak_priorite`. Atomic: a crash leaves the old file.
+    """
+    sauve = path.with_name(path.name + ".bak_priorite")
+    if not sauve.exists():
+        sauve.write_bytes(brut.encode("utf-8"))
+    lignes = brut.splitlines()
+    retrait = 2
+    if len(lignes) > 1:
+        n = len(lignes[1]) - len(lignes[1].lstrip(" "))
+        retrait = n if n > 0 else 2
+    texte = json.dumps(b, ensure_ascii=False, indent=retrait) + "\n"
+    if "\r\n" in brut:
+        texte = texte.replace("\n", "\r\n")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_bytes(texte.encode("utf-8"))
+    os.replace(tmp, path)
+
+
 @lru_cache(maxsize=1)
 def banque() -> dict[str, Any]:
     """The bank, read once per process.
 
     {} if missing or unreadable: without a bank, the CV comes out of the template as
-    before — never a blocking error.
+    before — never a blocking error. A bank written in the old meaning of
+    `priorite` is migrated here, once, and written back (see `migrer_priorites`).
     """
+    chemin = _chemin()
     try:
-        b: dict[str, Any] = json.loads(_chemin().read_text(encoding="utf-8"))
-        return b
+        brut = chemin.read_bytes().decode("utf-8")  # bytes: read_text hides CRLF
+        b: dict[str, Any] = json.loads(brut)
     except (OSError, ValueError) as e:
         _log.info(f"  ! CV/Faits.json illisible ({type(e).__name__}) — CV sans faits automatiques")
         return {}
+    if migrer_priorites(b):
+        try:
+            _reecrire(chemin, brut, b)
+            _log.info(f"  CV/Faits.json : priorités converties au nouveau sens ({chemin.name})")
+        except OSError as e:  # the CV is right anyway: the migration runs in memory
+            _log.info(f"  ! CV/Faits.json non réécrit ({type(e).__name__}) — migré en mémoire")
+    return b
+
+
+def empreinte() -> str:
+    """A fingerprint of what the bank puts in a CV: changes when a CV would change.
+
+    Only the valid facts and the lightenings count; a `_lisez_moi` edit does not.
+    """
+    import hashlib
+
+    b = banque()
+    utile = {
+        "faits": [f for f in b.get("faits") or [] if isinstance(f, dict) and f.get("valide")],
+        "allegements": b.get("allegements") or {},
+        "sens": b.get("sens_priorite"),
+    }
+    brut = json.dumps(utile, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(brut.encode("utf-8")).hexdigest()
 
 
 def _motif(declencheur: str) -> str:
