@@ -97,10 +97,17 @@ def controle(url: str, get: Callable[..., Any]) -> Verdict | None:
             tenant, shard, site, chemin = m.groups()
             if not _surs(tenant, site, *chemin.split("/")):
                 return None
-            r = get(
-                f"https://{tenant}.{shard}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/job/{chemin}",
-                headers=entete,
+            from jobhunter.sources import workday as _workday
+
+            # Every Workday host shares one per-IP limit: the shared rhythm (None: closed).
+            r = _workday.appel(
+                lambda: get(
+                    f"https://{tenant}.{shard}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/job/{chemin}",
+                    headers=entete,
+                )
             )
+            if r is None:
+                return None
             return verdict_workday(r.status_code, _json(r) if r.status_code == 403 else None)
         if m := _GREENHOUSE.match(url):
             slug, ident = m.groups()
