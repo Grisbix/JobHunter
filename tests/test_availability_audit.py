@@ -641,3 +641,135 @@ def test_workday_429_d_hier_de_nouveau_due():
     o = offre(1, url=WD.format(1), source="workday:acme 2026-09-01", fit=7)
     etat = {a.queue_io.oid(o): [None, "HTTP 429", o["url"], "2026-10-01"]}
     assert a.choisir_cibles([o], etat, {}, j) == [o]
+
+
+# ── a low fit is not checked when a retention will archive it (12/12/2026) ────────
+def test_fit_faible_non_controle_si_retention():
+    j = datetime.date(2026, 10, 2)
+    basse = offre(1, url=L + "1000021", source="linkedin 2026-08-01", fit=3)
+    avec_cv = offre(2, url=L + "1000022", source="linkedin 2026-08-01", fit=3, cv="CV.pdf")
+    haute = offre(3, url=L + "1000023", source="linkedin 2026-08-01", fit=9)
+    q = [basse, avec_cv, haute]
+    choisies = [o["entreprise"] for o in a.choisir_cibles(q, {}, {}, j, sans_faibles=True)]
+    assert choisies == ["E3", "E2"]  # a low fit with a CV is still checked
+    sans_retention = [o["entreprise"] for o in a.choisir_cibles(q, {}, {}, j)]
+    assert "E1" in sans_retention  # no retention: it would stay forever, so checked
+
+
+# ── the daily LinkedIn batch ──────────────────────────────────────────────────────
+@pytest.fixture
+def lot(monkeypatch):
+    q = [offre(i, url=L + f"10000{i}0", fit=10 - i) for i in range(1, 6)]
+    q.append(
+        offre(9, url="https://acme.wd3.myworkdayjobs.com/fr-FR/Careers/job/Paris/Analyst_R1", fit=8)
+    )
+    q.append(offre(8, url="https://jobs.example.com/offre/1", fit=8))
+    vues = []
+
+    def faux_verifier(cibles, *_x, **_k):
+        vues.append([o["entreprise"] for o in cibles])
+        return True
+
+    monkeypatch.setattr(a, "verifier", faux_verifier)
+    monkeypatch.setattr(a.queue_io, "charger", lambda **k: q)
+    monkeypatch.setattr(a.suivi_io, "charger", lambda: {})
+    monkeypatch.setattr(a, "par_la_source", lambda *x: None)
+    return vues
+
+
+def test_workday_seul_plus_lot_linkedin(lot):
+    assert a.main(["--workday-seul", "--linkedin", "2"]) == 0
+    assert lot[0] == ["E9", "E1", "E2"]  # Workday, then the two best LinkedIn
+
+
+def test_workday_seul_sans_lot_pas_de_linkedin(lot):
+    a.main(["--workday-seul"])
+    assert lot[0] == ["E9"]
+
+
+def test_lot_linkedin_seul_garde_les_autres_sites(lot):
+    a.main(["--linkedin", "1"])
+    assert sorted(lot[0]) == ["E1", "E8", "E9"]
+
+
+def test_pipeline_lot_linkedin_tous_les_jours():
+    assert pq.DISPO_LINKEDIN_LOT > 0
+
+
+# ── right before the documents ────────────────────────────────────────────────────
+class FauxClient:
+    def __init__(self, reponses):
+        self.reponses, self.urls = reponses, []
+
+    def get(self, url):
+        self.urls.append(url)
+        return self.reponses.pop(0)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *x):
+        return False
+
+
+@pytest.fixture
+def avant_docs(monkeypatch):
+    def poser(reponses):
+        c = FauxClient(list(reponses))
+        monkeypatch.setattr(httpx, "Client", lambda **k: c)
+        return c
+
+    monkeypatch.setattr(a, "controle_autre", lambda url: ("OK", "200"))
+    return poser
+
+
+def test_avant_docs_fermee_remplacee_par_la_suivante(avant_docs):
+    c = avant_docs([R(404), OUVERTE, OUVERTE])
+    q = [offre(i, url=L + f"20000{i}0") for i in range(1, 5)]
+    gardees, fermees = a.garder_ouvertes(q, 2, JOUR, pause=0)
+    assert [o["entreprise"] for o in gardees] == ["E2", "E3"]
+    assert [o["entreprise"] for o in fermees] == ["E1"]
+    assert len(c.urls) == 3  # E4 never asked
+    assert a.charger_etat()[a.queue_io.oid(q[0])][0] == "FERMEE"
+
+
+def test_avant_docs_controle_recent_pas_redemande(avant_docs):
+    c = avant_docs([])
+    o = offre(1, url=L + "3000010")
+    a.sauver_etat({a.queue_io.oid(o): ["FERMEE", "guest 404", o["url"], "2026-10-01"]})
+    gardees, fermees = a.garder_ouvertes([o], 1, JOUR, pause=0)
+    assert (gardees, len(fermees), c.urls) == ([], 1, [])
+
+
+def test_avant_docs_429_garde_et_n_insiste_pas(avant_docs):
+    c = avant_docs([R(429)])
+    q = [offre(i, url=L + f"40000{i}0") for i in range(1, 4)]
+    gardees, _ = a.garder_ouvertes(q, 3, JOUR, pause=0)
+    assert len(gardees) == 3  # unknown = kept
+    assert len(c.urls) == 1  # no second LinkedIn request after the limit
+    assert a.charger_etat() == {}  # a 429 settles nothing
+
+
+def test_avant_docs_workday_jamais_interroge(avant_docs, monkeypatch):
+    c = avant_docs([])
+    appels = []
+    monkeypatch.setattr(a, "controle_autre", lambda url: appels.append(url) or ("OK", "200"))
+    o = offre(1, url="https://acme.wd3.myworkdayjobs.com/fr-FR/Careers/job/Paris/Analyst_R1")
+    gardees, _ = a.garder_ouvertes([o], 1, JOUR, pause=0)
+    assert len(gardees) == 1 and appels == [] and c.urls == []
+
+
+def test_avant_docs_etat_fusionne_a_la_relecture(avant_docs, monkeypatch):
+    avant_docs([OUVERTE])
+    o = offre(1, url=L + "5000010")
+    lu = a.charger_etat
+
+    def ecrit_entre_temps():
+        e = lu()
+        a.sauver_etat({**e, "Autre|P": ["OK", "x", "u", JOUR]})
+        return lu()
+
+    monkeypatch.setattr(a, "charger_etat", ecrit_entre_temps)
+    a.garder_ouvertes([o], 1, JOUR, pause=0)
+    final = lu()
+    assert "Autre|P" in final and a.queue_io.oid(o) in final
