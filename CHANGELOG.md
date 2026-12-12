@@ -4,6 +4,17 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.92.0 — 2026-12-12
+
+Your CVs keep the facts that matter, and follow your fact bank by themselves; Workday, closed offers and big French employers are handled better.
+
+- **A CV that overflows keeps its most important facts.** When a CV still ran over one page after removing the optional lines, it fell back to the plain CV with none of your facts. It now drops them one by one, the least important first, and keeps the rest.
+- **Your CVs follow your fact bank, without « Refaire ».** When you validate a fact, or after this update, the morning run redoes the CVs already prepared, once. Your `CV/Facts.json` is converted to the new meaning of « priorité » by itself (the higher, the more important); a copy of the old file is kept as `Facts.json.bak_priorite`, and your CVs come out the same.
+- **Workday: one steady pace for every company**, with a shared back-off when Workday says « too many requests ». The availability check reads Workday on its own, and gets a short slot every day.
+- **Fewer offers that can never be checked.** An offer refused (403) for more than 60 days, and never applied to, is removed. Applications are never touched.
+- **Big French employers**: a local list by department, and offers read from the employer's own pages (schema.org JobPosting).
+- **Société Générale** is read from its sitemap and **AXA** from its career site; five dead SmartRecruiters companies are dropped.
+
 ## 3.91.0 — 2026-12-08
 
 Any trade, not only finance; the places you choose are the only ones searched; La Réunion and the other overseas departments get their own offers.
