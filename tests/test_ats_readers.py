@@ -301,6 +301,19 @@ def test_sitemap_identifiant_et_suffixe_retires(sitemap):
     assert titres(sitemap[0]) == ["Senior esg risk analyst", "Sustainable finance analyst"]
 
 
+def test_sitemap_reference_et_langue_retirees(lire):
+    """Société Générale ends its addresses with a reference and the language (2026-12-08)."""
+    sg = f"""<urlset>
+<url><loc>https://careers.societegenerale.com/offres-d-emploi/analyste-esg-26000NPF-fr</loc><lastmod>{AUJ}</lastmod></url>
+<url><loc>https://careers.societegenerale.com/offres-d-emploi/mission-reporting-esg-176-fr</loc><lastmod>{AUJ}</lastmod></url>
+<url><loc>https://careers.societegenerale.com/offres-d-emploi/stage-esg-fr</loc><lastmod>{AUJ}</lastmod></url></urlset>"""
+    offres = lire(
+        "sitemap", "https://careers.societegenerale.com/sitemap.xml|/offres-d-emploi/", sg
+    )
+    # « esg fr »: no digit, not a reference — the title keeps its words.
+    assert titres(offres[0]) == ["Analyste esg", "Mission reporting esg", "Stage esg fr"]
+
+
 def test_sitemap_date_lastmod(sitemap):
     assert sitemap[0][0]["date"] == AUJ
 

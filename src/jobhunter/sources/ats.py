@@ -491,6 +491,10 @@ _RX_SM_NUM = re.compile(r"\s+\d{1,2}$")
 
 _RX_SM_ID = re.compile(r"^\d{3,}[\s/]+")
 
+# « analyste-esg-26000NPF-fr » (Société Générale): a reference holding a digit, then the
+# language, end the address. Not a title word: « Analyste esg 26000npf fr » read badly.
+_RX_SM_REF = re.compile(r"\s+(?=[a-z]*\d)[a-z0-9]{3,}\s+(?:fr|en)$", re.I)
+
 _RX_SM_H1 = re.compile(r"<h1[^>]*>(.*?)</h1>", re.S)
 
 # One <position> of a Personio feed. Its <additionalOffices> holds <office> tags
@@ -648,7 +652,8 @@ def fetch_autre(kind: str, cle: str, nom: str) -> list[dict[str, Any]]:
                     slug = loc.split(chemin, 1)[1].strip("/")
                     titre = re.sub(r"[-_]+", " ", unquote(slug)).strip()
                     # "7827/senior-esg-risk-analyst" (ABN AMRO): the leading identifier drops.
-                    titre = _RX_SM_ID.sub("", _RX_SM_NUM.sub("", titre)).capitalize()
+                    titre = _RX_SM_ID.sub("", _RX_SM_NUM.sub("", _RX_SM_REF.sub("", titre)))
+                    titre = titre.capitalize()
                     if mode == ["h1"]:
                         p = _commun._get_borne(
                             httpx, loc, timeout=20, headers=UA, follow_redirects=True
