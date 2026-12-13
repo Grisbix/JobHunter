@@ -11,8 +11,11 @@ Steps:
   3. Playwright's node.exe (88 MB) leaves the folder for dist/playwright-node-win64.zip,
      attached to the release and fetched the first time a browser starts
      (jobhunter.playwright_node): the installer loses about half its weight;
-  4. check: jobhunter-cli.exe loads each program without error;
-  5. Inno Setup (ISCC): dist/JobHunterSetup.exe, installed without administrator
+  4. the licences: LICENSE.txt (JobHunter, MIT) and THIRD-PARTY-NOTICES.txt (Python and
+     every bundled library, PyMuPDF's AGPL-3.0 included) beside the executables, which
+     both installers take with the folder (tools/third_party.py);
+  5. check: jobhunter-cli.exe loads each program without error;
+  6. Inno Setup (ISCC): dist/JobHunterSetup.exe, installed without administrator
      rights in %LOCALAPPDATA%/Programs/JobHunter.
 
 The CI (.github/workflows/installer.yml) runs it at each release and attaches
@@ -110,6 +113,19 @@ def sortir_node(dossier: Path) -> Path | None:
     return z
 
 
+def licences(dossier: Path) -> Path:
+    """JobHunter's licence and the bundled software's notices, beside the executables."""
+    shutil.copyfile(RACINE / "LICENSE", dossier / "LICENSE.txt")
+    avis = dossier / "THIRD-PARTY-NOTICES.txt"
+    subprocess.run(
+        [sys.executable, str(RACINE / "tools" / "third_party.py"), "--sortie", str(avis)],
+        check=True,
+    )
+    if "GNU AFFERO GENERAL PUBLIC LICENSE" not in avis.read_text(encoding="utf-8"):
+        raise SystemExit("THIRD-PARTY-NOTICES.txt sans le texte de l'AGPL de PyMuPDF")
+    return avis
+
+
 def controler(dossier: Path) -> None:
     """Each program loads inside the compiled executable (a forgotten import breaks here)."""
     code = (
@@ -161,6 +177,7 @@ def main() -> int:
     squelette()
     dossier = pyinstaller()
     print("Node.js à part :", sortir_node(dossier))
+    print("Licences :", licences(dossier))
     controler(dossier)
     if not a.sans_iss:
         print("Installateur :", installateur())
