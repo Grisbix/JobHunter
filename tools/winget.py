@@ -63,6 +63,9 @@ def manifestes(version: str, sha256: str) -> dict[str, str]:
         + "Publisher: Grisbix\n"
         + "PublisherUrl: https://github.com/Grisbix\n"
         + f"PublisherSupportUrl: {DEPOT_URL}/issues\n"
+        # winget policy 1.5.1: the app keeps personal data (profile, CVs, applications),
+        # so the manifest must link to its privacy policy (winget-pkgs#458350).
+        + f"PrivacyUrl: {DEPOT_URL}/blob/main/docs/PRIVACY.md\n"
         + "PackageName: JobHunter\n"
         + f"PackageUrl: {DEPOT_URL}\n"
         + "License: MIT\n"
