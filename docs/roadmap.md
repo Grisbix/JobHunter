@@ -124,7 +124,7 @@ have stabilised.
 | G1 ✅ (v2.13.0) | **Company directories** Lever, Ashby, Greenhouse (jobsync, MIT) in the Entreprises panel | type a name, choose, follow; `tools/directories.py --verifier` reproduces the files |
 | G2 ✅ (v2.14.0) | **Letter reviewer**: a second pass, without the context of the drafting, that checks the letter against the style guide and the facts; the job posting is an untrusted input (injection) | each flaw reported is reproduced by a test; no letter rewritten without agreement |
 | G3 ◐ (v2.15.0: each fit explained in the sheet; remaining: rank better, once there are enough judgements) | **Justified fit score** (C1 bis): each point of the fit cites the passage of the posting that gives it | `jobhunter evaluation` does better than the 0.46 AUC of 2.5.0, on the same judgements |
-| G4 ✅ (v2.20.0: `jobhunter mail-statuses`, .mbox/.eml export or read-only Gmail API; window in the app) | **Statuses from Gmail**, read-only, proposals validated one by one — only if a user asks | — |
+| G4 ✅ (v2.20.0: `jobhunter mail-statuses`, .mbox/.eml export; window in the app. Gmail API removed on 2026-12-13: no program reads a mailbox) | **Statuses from Gmail**, read-only, proposals validated one by one — only if a user asks | — |
 
 ## Step H — Ideas from the architecture watch (20/10), sorted
 

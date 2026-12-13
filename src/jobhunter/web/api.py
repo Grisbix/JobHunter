@@ -1793,29 +1793,13 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
         _ecrire_json(f, conf)
         return {"ok": True}
 
-    # Statuses from emails: read an export or Gmail (read-only), suggest, apply one by one.
+    # Statuses from emails: read an export the user chose, suggest, apply one by one.
     def lire_courriels(self, source: str) -> dict[str, Any]:
         """Reads the emails and returns the status suggestions; nothing is written here."""
-        from jobhunter import root
         from jobhunter.mail import reading, statuses
         from jobhunter.storage import applications
 
-        if source == "gmail":
-            cles = root.dossier_cles()
-            if not (cles / reading.CLIENT).exists():
-                # Gmail is not linked yet: say what to do, not a FileNotFoundError.
-                return {
-                    "ok": False,
-                    "erreur": (
-                        f"Gmail n'est pas encore relié. Crée un client OAuth « application de "
-                        f"bureau » (API Gmail activée) dans ta console Google Cloud, enregistre "
-                        f"son fichier sous {cles / reading.CLIENT}, puis installe la "
-                        f'bibliothèque : pip install "jobhunter[gmail]". En attendant, un '
-                        f"export .mbox (Google Takeout) ou un dossier .eml marche sans rien."
-                    ),
-                }
-            lot: Callable[[], Any] = lambda: reading.depuis_gmail(cles)  # noqa: E731
-        elif source in ("mbox", "eml"):
+        if source in ("mbox", "eml"):
             if self._fenetre is None:
                 return {"ok": False, "erreur": "Il faut l'application pour choisir un fichier"}
             import webview
@@ -1840,11 +1824,6 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
         try:
             tous = list(lot())
             self._propositions = statuses.propositions(tous, applications.charger())
-        except ImportError:
-            return {
-                "ok": False,
-                "erreur": 'Lecture Gmail : installe d\'abord pip install "jobhunter[gmail]".',
-            }
         except Exception as e:  # noqa: BLE001 — shown to the user, never swallowed
             return {"ok": False, "erreur": echec(e)}
         champs = ("oid", "actuel", "propose", "raison", "de", "sujet", "le")

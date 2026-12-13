@@ -1,8 +1,7 @@
 """Application statuses read in emails (step G4), read-only.
 
-- `lecture`: the emails, from an export (Google Takeout .mbox, folder of .eml files)
-  or the Gmail API, read-only (OAuth client created by the user, never a
-  password);
+- `lecture`: the emails, from an export the user chooses (Google Takeout .mbox,
+  folder of .eml files) — never a connection to a mailbox;
 - `statuts`: for each email, the tracked application it concerns and the status it
   suggests (acknowledgement, interview, rejection).
 

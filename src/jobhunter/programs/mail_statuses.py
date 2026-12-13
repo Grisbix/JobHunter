@@ -2,7 +2,6 @@
 
     jobhunter mail-statuses --mbox Takeout/Mail/Tous.mbox
     jobhunter mail-statuses --eml path/to/folder
-    jobhunter mail-statuses --gmail [--jours 60]     # Gmail API, read-only
     jobhunter mail-statuses ... --liste               # shows, writes nothing
 
 For each suggestion: o = apply, n = ignore, q = stop. An accepted suggestion writes the
@@ -17,7 +16,6 @@ import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from jobhunter import root as _racine
 from jobhunter.mail import reading as lecture
 from jobhunter.mail import statuses as statuts
 from jobhunter.storage import applications as suivi_io
@@ -44,9 +42,7 @@ def appliquer(p: statuts.Proposition, chemin: Path | None = None, attente: float
 def courriels(a: argparse.Namespace) -> Iterable[lecture.Courriel]:
     if a.mbox:
         return lecture.depuis_mbox(Path(a.mbox))
-    if a.eml:
-        return lecture.depuis_eml(Path(a.eml))
-    return lecture.depuis_gmail(_racine.dossier_cles(), jours=a.jours)
+    return lecture.depuis_eml(Path(a.eml))
 
 
 def valider(
@@ -79,19 +75,14 @@ def main(argv: list[str] | None = None) -> int:
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--mbox", help="un fichier .mbox (Google Takeout)")
     src.add_argument("--eml", help="un dossier de fichiers .eml")
-    src.add_argument("--gmail", action="store_true", help="l'API Gmail, en lecture seule")
-    ap.add_argument("--jours", type=int, default=60, help="ancienneté maximale (Gmail)")
     ap.add_argument(
         "--liste", action="store_true", help="montrer les propositions sans rien écrire"
     )
     a = ap.parse_args(argv)
     try:
         tous = list(courriels(a))
-    except (FileNotFoundError, ImportError, PermissionError) as e:
-        if isinstance(e, ImportError):
-            print('! Lecture Gmail : installe d\'abord pip install "jobhunter[gmail]".')
-        else:
-            print(f"! {e}")
+    except (FileNotFoundError, PermissionError) as e:
+        print(f"! {e}")
         return 1
     suivi = suivi_io.charger()
     props = statuts.propositions(tous, suivi)

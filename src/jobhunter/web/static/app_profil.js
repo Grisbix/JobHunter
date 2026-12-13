@@ -308,8 +308,7 @@ function ouvrirCourriels() {
     h("div", { class: "fiche-tete" }, h("div", {}, h("h2", {}, "Statuts depuis mes courriels"), h("div", { class: "sous" }, "Lecture seule : rien n'est envoyé."))),
     h("div", { class: "boutons" },
       bouton("Fichier .mbox…", "doc", () => lire("mbox")),
-      bouton("Dossier .eml…", "doc", () => lire("eml")),
-      bouton("Gmail (lecture seule)", "cloche", () => lire("gmail"))),
+      bouton("Dossier .eml…", "doc", () => lire("eml"))),
     info, liste);
   $("tiroir").classList.add("ouvert");
   $("voile").classList.add("ouvert");

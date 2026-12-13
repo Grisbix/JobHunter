@@ -33,7 +33,7 @@ single files. Three designs were possible:
   `JOBHUNTER_PRINCIPALE` remembers the main root. Child processes inherit both, so a
   task keeps the profile it started with even if the user switches meanwhile.
 - **Switching profile restarts the application.** No hot switch.
-- **Shared, never copied**: the API keys and Gmail access (`root.dossier_cles()`, the
+- **Shared, never copied**: the API keys (`root.dossier_cles()`, the
   main data folder) and the browser profile. Copied once at creation as a starting
   point: the company lists (`sources_config.json`) and the interface settings.
 - **The morning pipeline runs every profile**, one after the other, each in its own
