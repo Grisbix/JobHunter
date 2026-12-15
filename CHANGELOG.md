@@ -4,6 +4,14 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.96.0 — 2026-12-16
+
+The application no longer touches your mailbox, and says what it carries.
+
+- **No more mailbox access.** The Gmail connection is gone: JobHunter never reads nor sends your e-mails. The privacy policy is rewritten to match, and a `SECURITY.md` says how to report a security problem.
+- **Licence notices in the installer.** The installer now ships `THIRD-PARTY-NOTICES.txt`, with the licence of every bundled component. PyMuPDF, which reads and writes the PDFs, is under the AGPL-3.0: the installed application is therefore distributed under the AGPL-3.0 as a whole, and its full source is public.
+- **A lighter installer.** PyMuPDF stays on its 1.x series: version 2 would add about 100 MB of components JobHunter does not use (onnxruntime, numpy, networkx).
+
 ## 3.95.0 — 2026-12-15
 
 Two collection rules can be relaxed in your profile.

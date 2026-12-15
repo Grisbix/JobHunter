@@ -493,7 +493,7 @@ wheels = [
 
 [[package]]
 name = "jobhunter"
-version = "3.95.0"
+version = "3.96.0"
 source = { editable = "." }
 dependencies = [
     { name = "certifi" },
@@ -524,7 +524,7 @@ requires-dist = [
     { name = "certifi", specifier = ">=2026.10.19" },
     { name = "httpx", specifier = ">=0.28.1,<0.29" },
     { name = "playwright", specifier = ">=1.60,<1.65" },
-    { name = "pymupdf", specifier = ">=1.27,<3" },
+    { name = "pymupdf", specifier = ">=1.27,<2" },
     { name = "python-docx", specifier = ">=1.2,<2" },
     { name = "pywebview", specifier = ">=6.2,<7" },
     { name = "pywebview", marker = "extra == 'web'", specifier = ">=6.2,<7" },
