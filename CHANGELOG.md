@@ -4,6 +4,20 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.95.0 — 2026-12-15
+
+Two collection rules can be relaxed in your profile.
+
+- **`robots.txt` as advice.** With `"robots_txt": "indication"` in the `collecte` section of your profile, a site's `robots.txt` is read as advice instead of a hard stop. Without it, nothing changes.
+- **A shorter wait after a refusal.** `"attente_refus_jours"` (1 to 365, 30 by default) sets how long a source that refused access is left alone before it is tried again. A refusal is still a stop: never a retry loop, never a bypass; a rate limit (429) still waits and resumes.
+
+## 3.94.0 — 2026-12-15
+
+Nothing keeps running behind a closed application.
+
+- **Closing the window stops everything it started.** Collection, documents, the offer check, the daily pipeline: each one stops cleanly when you close the application or press « Stop », and also if the application crashes. Before, a program could keep running unseen and slow the computer down.
+- **A clean stop, not a hard cut.** The program finishes what it was writing and leaves the queue intact; the offer check keeps its progress and still removes the closed offers it already found. A program that does not stop within 90 seconds is ended, with everything it started.
+
 ## 3.93.0 — 2026-12-12
 
 Closed offers are found sooner, without a long check once a week.
