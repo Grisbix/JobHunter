@@ -68,7 +68,9 @@ def manifestes(version: str, sha256: str) -> dict[str, str]:
         + f"PrivacyUrl: {DEPOT_URL}/blob/main/docs/PRIVACY.md\n"
         + "PackageName: JobHunter\n"
         + f"PackageUrl: {DEPOT_URL}\n"
-        + "License: MIT\n"
+        # JobHunter's code is MIT; the installer bundles PyMuPDF, under the AGPL-3.0
+        # (THIRD-PARTY-NOTICES.txt beside the executables, tools/third_party.py).
+        + "License: MIT; bundles PyMuPDF (AGPL-3.0)\n"
         + f"LicenseUrl: {DEPOT_URL}/blob/main/LICENSE\n"
         + "ShortDescription: Assisted job search - collects offers, ranks them against your "
         "profile, prepares a tailored CV and cover letter.\n"
