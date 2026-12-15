@@ -294,6 +294,14 @@ conventions) and [`docs/`](docs/README.md) (programs, pitfalls learned the hard 
 `python -m pytest -q` runs the whole suite offline. Comments and docs are in English;
 function names and profile keys stay in French, so existing profiles keep working.
 
+## Licences
+
+JobHunter's code is under the [MIT licence](LICENSE). The Windows installer also carries
+Python and the libraries the app needs; one of them, [PyMuPDF](https://github.com/pymupdf/PyMuPDF),
+is under the GNU AGPL-3.0, so the installed application as a whole is distributed under
+the AGPL's terms — its complete source is this repository. Every bundled licence is in
+`THIRD-PARTY-NOTICES.txt`, beside `JobHunter.exe` (written by `tools/third_party.py`).
+
 ## Open data used
 
 - **ROME 4.0** (France Travail): the jobs, their titles and skills the first launch

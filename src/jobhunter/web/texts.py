@@ -1116,10 +1116,14 @@ TEXTES: dict[str, tuple[str, str, str]] = {
         "API-Aufrufe heute (alle Profile): {q}",
         "Llamadas a la API hoy (todos los perfiles): {q}",
     ),
-    "État de la dernière collecte de chaque source. Un refus n'est pas réessayé avant 30 jours.": (
-        "State of each source's last collection. A refusal is not retried for 30 days.",
-        "Stand der letzten Sammlung jeder Quelle. Eine Ablehnung wird 30 Tage lang nicht erneut versucht.",
-        "Estado de la última recogida de cada fuente. Un rechazo no se reintenta antes de 30 días.",
+    "État de la dernière collecte de chaque source. Un refus n'est pas réessayé avant "
+    "le délai du profil (30 jours par défaut).": (
+        "State of each source's last collection. A refusal is not retried before the "
+        "profile's delay (30 days by default).",
+        "Stand der letzten Sammlung jeder Quelle. Eine Ablehnung wird erst nach der Frist "
+        "des Profils erneut versucht (standardmäßig 30 Tage).",
+        "Estado de la última recogida de cada fuente. Un rechazo no se reintenta antes del "
+        "plazo del perfil (30 días por defecto).",
     ),
     "Tester": ("Test", "Testen", "Probar"),
     "Collecter": ("Collect", "Sammeln", "Recoger"),

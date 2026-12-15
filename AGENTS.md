@@ -267,7 +267,8 @@ in the queue.
 `availability_audit` pauses (Retry-After, otherwise 15 min doubled up to 60),
 resumes where it stopped, and keeps its state in `_audit_dispo.json` to resume
 from one run to the next. A 403/999/CAPTCHA (APEC behind DataDome) is a refusal:
-no looping on it, and no new attempt before 30 days. In the pipeline,
+no looping on it, and no new attempt before 30 days (the profile's
+`collecte.attente_refus_jours`, `collect_policy`). In the pipeline,
 step 4b only runs on Sunday (`--dispo-jour`, `--dispo` to force it), stops
 by itself after 100 min (`availability_audit --duree`) then removes the closed offers; a single
 pause, code 4 if work remains — normal. Before, cut off every day by the 45-min
@@ -302,7 +303,7 @@ first refusal. The "No anti-bot circumvention" limit below still holds in full.
 
 On a refusal (403, 429, 999, a challenge or CAPTCHA page, or a 202 with an empty body): stop
 the source for the pass, count it in `INCIDENTS`, and do not retry before 30 days
-(ADR 0004). Never: a stealth browser, a spoofed user agent or TLS fingerprint, rotating
+(ADR 0004; `collecte.attente_refus_jours` in the profile, 1 to 365). Never: a stealth browser, a spoofed user agent or TLS fingerprint, rotating
 IPs or proxies, solving or outsourcing a CAPTCHA, replaying cookies from a personal browser.
 
 ## Limits that are decisions, not gaps

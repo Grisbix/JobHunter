@@ -23,6 +23,11 @@ it: from 08 to 18/10/2026, step 4b was cut at 45 min EVERY day, before reaching 
 deletion — 30 to 60 closed offers found per day, none removed. A rate-limit wait that
 would exceed the duration is not started.
 
+STOPPING. Ctrl+C, or the application closed (`--arret-entree`: its standard input
+reaches its end), stops the checks within a second or two; the state is saved and,
+with --supprime, the offers already found closed are removed before leaving. A
+second Ctrl+C quits at once. Nothing keeps running once the application is gone.
+
 A 403, a 999 or a CAPTCHA page are a refusal, not a limit (ADR 0004 below): the offer
 is marked "invérifiable" and the program moves to the next one.
 
@@ -63,12 +68,14 @@ import collections
 import datetime
 import json
 import re
+import signal
 import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 from jobhunter import root as _racine
+from jobhunter import stopping as _arret
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)  # type: ignore[union-attr]  # console : TextIOWrapper
 
@@ -183,6 +190,27 @@ _RX_REFUS = re.compile(r"HTTP (?:401|403|999)|captcha", re.I)
 
 # The shared state is written by the Workday thread and the main loop together.
 _VERROU_ETAT = threading.Lock()
+
+# STOP REQUESTED (Ctrl+C, or the application gone: jobhunter.stopping): every loop
+# checks it, every wait ends on it. The checks stop; the state and the removal still
+# happen.
+ARRET = _arret.ARRET
+
+
+def _dormir(secondes):
+    """Waits `secondes`, ended early by a stop. By one-second slices: a Ctrl+C
+    handler runs only between them in the main thread."""
+    fin = time.monotonic() + secondes
+    while not ARRET.is_set():
+        reste = fin - time.monotonic()
+        if reste <= 0:
+            return
+        ARRET.wait(min(reste, 1.0))
+
+
+def _fini(fin, marge=0):
+    """Stop requested, or `fin` (time.monotonic) reached within `marge` seconds."""
+    return ARRET.is_set() or (fin is not None and time.monotonic() + marge >= fin)
 
 
 def _noter(etat, oid, valeur):
@@ -385,7 +413,7 @@ def verifier_workday(cibles, etat, pauses_max, aujourd_hui, fin=None):
     for i, o in enumerate(cibles):
         st, note = None, WORKDAY_MUETTE
         for _essai in range(2):  # a lone 429: the rhythm paused everybody, ask again
-            if fin is not None and time.monotonic() >= fin:
+            if _fini(fin):
                 c["reportee"] += len(cibles) - i
                 return c
             if _wd.RYTHME.ferme:
@@ -402,7 +430,10 @@ def verifier_workday(cibles, etat, pauses_max, aujourd_hui, fin=None):
                     f"  ⏸ Workday : limite de debit (429) a {i}/{len(cibles)} — "
                     f"pause {pauses}/{pauses_max} de {attente // 60} min, puis reprise"
                 )
-                time.sleep(attente)
+                _dormir(attente)
+                if ARRET.is_set():
+                    c["reportee"] += len(cibles) - i
+                    return c
                 _wd.RYTHME.rouvrir()
             st, note = controle_autre(o["url"])
             if st is not None or note != WORKDAY_MUETTE:
@@ -483,7 +514,7 @@ def _verifier_reste(li, autres, etat, pauses_max, aujourd_hui, fin):
     import httpx
 
     def temps_ecoule(marge=0):
-        return fin is not None and time.monotonic() + marge >= fin
+        return _fini(fin, marge)
 
     total = len(autres) + len(li)
     _progres(0, total, 0, fin)
@@ -511,7 +542,11 @@ def _verifier_reste(li, autres, etat, pauses_max, aujourd_hui, fin):
     print(f"  autres sites : {dict(c)}")
     fermees = c["FERMEE"]
     if c["non fait (duree)"]:
-        print("  ⏱ duree ecoulee pendant les autres sites — LinkedIn a la prochaine relance")
+        print(
+            "  ⏹ arret demande pendant les autres sites — LinkedIn a la prochaine relance"
+            if ARRET.is_set()
+            else "  ⏱ duree ecoulee pendant les autres sites — LinkedIn a la prochaine relance"
+        )
         return False
     _progres(len(autres), total, fermees, fin)
 
@@ -522,7 +557,8 @@ def _verifier_reste(li, autres, etat, pauses_max, aujourd_hui, fin):
     i = 0
     while i < len(li):
         if temps_ecoule():
-            print(f"  ⏱ duree ecoulee — arret a {i}/{len(li)}, la prochaine relance reprendra ici")
+            quoi = "arret demande" if ARRET.is_set() else "duree ecoulee"
+            print(f"  ⏹ {quoi} — arret a {i}/{len(li)}, la prochaine relance reprendra ici")
             break
         o = li[i]
         oid = queue_io.oid(o)
@@ -538,7 +574,7 @@ def _verifier_reste(li, autres, etat, pauses_max, aujourd_hui, fin):
             if refus < 3:  # an isolated 429: short pause, and a slower pace after it
                 isoles += 1
                 pas = min(pas * 2, PAS_MAX)
-                time.sleep(30)
+                _dormir(30)
                 continue
             if pauses >= pauses_max or temps_ecoule(_attente(r, pauses + 1)):
                 print(
@@ -553,7 +589,7 @@ def _verifier_reste(li, autres, etat, pauses_max, aujourd_hui, fin):
                 f"  ⏸ LinkedIn : limite de debit (429) a {i}/{len(li)} — "
                 f"pause {pauses}/{pauses_max} de {s // 60} min, puis reprise"
             )
-            time.sleep(s)
+            _dormir(s)
             refus = 0
             continue
         refus = 0
@@ -568,7 +604,7 @@ def _verifier_reste(li, autres, etat, pauses_max, aujourd_hui, fin):
         if i % 10 == 0:
             _progres(len(autres) + i, total, fermees, fin)
             pas = max(PAS_MIN, pas * 0.8)  # every ten answers: a little faster again
-        time.sleep(pas)
+        _dormir(pas)
         if i % 250 == 0:
             _sauver(etat)
             print(f"  -- {i}/{len(li)} {dict(c)}")
@@ -677,6 +713,8 @@ def par_la_source(q, etat, aujourd_hui, limite):
 
     refus = 0
     for i, o in enumerate(apec):
+        if ARRET.is_set():
+            break
         if refus >= job_sources.APEC_ABANDON:
             print(f"  ⏸ APEC : {refus} refus d'affilee — reprise a la prochaine passe")
             break
@@ -888,6 +926,34 @@ def rapport(etat):
     print(f"{len(etat)} offres controlees : {dict(c)}")
 
 
+class _ctrl_c:
+    """Ctrl+C (and Ctrl+Break) ask for a stop instead of killing the process mid-way;
+    a second one quits at once. The handlers are put back on leaving."""
+
+    _SIGNAUX = [s for s in ("SIGINT", "SIGBREAK") if hasattr(signal, s)]
+
+    def __enter__(self):
+        self._avant = {}
+        if threading.current_thread() is not threading.main_thread():
+            return self  # signal handlers live in the main thread only (tests)
+
+        def gerer(_num, _cadre):
+            if ARRET.is_set():
+                raise KeyboardInterrupt
+            print("\n⏹ arret demande — fin de l'offre en cours, puis retrait des fermees")
+            ARRET.set()
+
+        for nom in self._SIGNAUX:
+            num = getattr(signal, nom)
+            self._avant[num] = signal.signal(num, gerer)
+        return self
+
+    def __exit__(self, *_exc):
+        for num, avant in self._avant.items():
+            signal.signal(num, avant)
+        return False
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--supprime", action="store_true", help="retire les offres fermees")
@@ -947,6 +1013,11 @@ def main(argv=None):
         "Workday + ce lot ; 0 = sans plafond, ou aucune avec --workday-seul)",
     )
     ap.add_argument(
+        "--arret-entree",
+        action="store_true",
+        help="s'arrete proprement quand l'entree standard se ferme (l'application le fait seule)",
+    )
+    ap.add_argument(
         "--sans-source",
         action="store_true",
         help="ne pas retrouver les invérifiables par leur canal (APEC, WTJ)",
@@ -954,6 +1025,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     etat = charger_etat()
+    _arret.cooperer()  # the end of input sets ARRET: the removal still happens
     if a.rapport:
         rapport(etat)
         return 0
@@ -986,9 +1058,15 @@ def main(argv=None):
     if a.limite:
         cibles = cibles[: a.limite]
     fin = time.monotonic() + a.duree * 60 if a.duree else None
-    complet = verifier(cibles, etat, a.pauses, aujourd_hui, fin)
-    if not (a.sans_source or a.workday_seul) and (fin is None or time.monotonic() < fin):
-        par_la_source(q, etat, aujourd_hui, limite)
+    if a.arret_entree:
+        _arret.surveiller_entree(sys.stdin)
+    with _ctrl_c():
+        complet = verifier(cibles, etat, a.pauses, aujourd_hui, fin)
+        if not (a.sans_source or a.workday_seul) and not _fini(fin):
+            par_la_source(q, etat, aujourd_hui, limite)
+    if ARRET.is_set():
+        print("⏹ arret demande : controle interrompu, etat garde, la prochaine relance reprendra")
+        complet = False
     rapport(etat)
     if a.supprime:
         supprimer(

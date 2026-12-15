@@ -44,3 +44,13 @@ def test_trois_manifestes(outil):
 def test_version_inconnue_refusee(outil):
     with pytest.raises(SystemExit):
         outil.manifestes("0.0.1", "00" * 32)
+
+
+def test_lien_vers_la_politique_de_confidentialite(outil):
+    """winget policy 1.5.1: an app that keeps personal data links to its privacy policy."""
+    version = re.search(
+        r"^## (\d+\.\d+\.\d+) ", (RACINE / "CHANGELOG.md").read_text(encoding="utf-8"), re.M
+    )[1]
+    loc = outil.manifestes(version, "ab" * 32)[f"{outil.ID}.locale.en-US.yaml"]
+    assert f"PrivacyUrl: {outil.DEPOT_URL}/blob/main/docs/PRIVACY.md" in loc
+    assert (RACINE / "docs" / "PRIVACY.md").is_file()

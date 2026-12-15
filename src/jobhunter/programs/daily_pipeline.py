@@ -65,9 +65,11 @@ import sys
 import threading
 import time
 
+from jobhunter import collect_policy
 from jobhunter import frozen as _gele
 from jobhunter import profiles as _profils
 from jobhunter import root as _racine
+from jobhunter import stopping as _arret
 
 # The root by MARKER (jobhunter.root), never a hard-coded path: the folders
 # moved four times on 20-21/09/2026 and everything that hard-coded a root died
@@ -258,7 +260,10 @@ def etape(nom, args, cle, timeout=5400):
     and the following steps decide for themselves."""
     debut = time.time()
     print(f"\n{'─' * 62}\n▶ {nom}\n  {' '.join(args)}")
+    # The step stops cleanly when this pipeline stops (jobhunter.stopping): its input
+    # is a pipe this process closes, or Windows closes when it dies.
     env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
+    env[_arret.VARIABLE] = "1"
     p = subprocess.Popen(
         [_gele.interpreteur(), *args],
         cwd=str(SCRIPTS),
@@ -268,9 +273,9 @@ def etape(nom, args, cle, timeout=5400):
         encoding="utf-8",
         errors="replace",
         env=env,
-        # A scheduled run has no console: without this, Popen
-        # dies on "[WinError 6] Descripteur non valide".
-        stdin=subprocess.DEVNULL,
+        # A scheduled run has no console: an inherited stdin made Popen die on
+        # "[WinError 6] Descripteur non valide". A pipe of our own does not.
+        stdin=subprocess.PIPE,
     )
     tue = threading.Event()
 
@@ -299,6 +304,10 @@ def etape(nom, args, cle, timeout=5400):
             # did not say WHICH source was taking the time.
             print(f"  {(time.time() - debut) / 60:5.1f}' {ligne}")
         p.wait()
+    except KeyboardInterrupt:
+        print("  ⏹ arret demande : l'etape finit proprement")
+        _arret.arreter_et_attendre(p)
+        raise
     finally:
         minuterie.cancel()
     sortie = "\n".join(lignes)
@@ -337,7 +346,8 @@ def tous_les_profils(profils, argv=None):
             "JOBHUNTER_RACINE": str(p.racine),
             _profils.ENV_PRINCIPALE: str(principale),
         }
-        r = subprocess.run(
+        env[_arret.VARIABLE] = "1"  # stops cleanly with this process
+        r = subprocess.Popen(
             [
                 _gele.interpreteur(),
                 "-m",
@@ -346,8 +356,13 @@ def tous_les_profils(profils, argv=None):
                 "--un-profil",
             ],
             env=env,
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.PIPE,
         )
+        try:
+            r.wait()
+        except KeyboardInterrupt:
+            _arret.arreter_et_attendre(r)
+            raise
         codes.append(r.returncode)
         print(f"=== « {p.nom} » : code {r.returncode} ===", flush=True)
     return max(codes, default=0)
@@ -558,8 +573,11 @@ def _executer(a, journal):
         bilan.append(("v.i.e", code, n))
         if code == 4:
             alertes.append("l'API V.I.E n'a rendu aucune fiche — cle ou reseau")
-        elif code == 5:  # a 403: refused, not retried for 30 days (add_vie.REFUS)
-            alertes.append("l'API des fiches V.I.E refuse l'acces — nouvel essai dans 30 jours")
+        elif code == 5:  # a 403: refused, not retried before the wait (add_vie.REFUS)
+            alertes.append(
+                "l'API des fiches V.I.E refuse l'acces — nouvel essai dans "
+                f"{collect_policy.attente_refus_jours()} jours"
+            )
             code = 0
 
     # 3 AND 4 BEFORE 5, AND IT IS NOT A DETAIL. The folders are generated for the

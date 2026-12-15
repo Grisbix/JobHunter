@@ -417,6 +417,29 @@ def test_tache_lit_la_sortie_et_le_code(tmp_path):
     assert e["fini"] and e["code"] == 3 and e["lignes"] == ["un", "deux"]
 
 
+def _attendre_fin(t, secondes=10):
+    import time
+
+    for _ in range(int(secondes / 0.05)):
+        if t.etat()["fini"]:
+            break
+        time.sleep(0.05)
+    return t.etat()
+
+
+def test_tache_arret_propre_ferme_l_entree(tmp_path):
+    """« Stop » closes the program's input: it ends its work and exits normally."""
+    import sys
+
+    code = (
+        "import os, sys; sys.stdin.read(); print('retrait fait', os.environ.get('JH_ARRET_ENTREE'))"
+    )
+    t = web_api.Tache("x", "Essai", [sys.executable, "-c", code], tmp_path)
+    t.arreter()
+    e = _attendre_fin(t)
+    assert e["fini"] and e["code"] == 0 and e["lignes"] == ["retrait fait 1"]
+
+
 PROFIL = {
     "identite": {"prenom": "Ada", "nom": "Lovelace", "ville": "Londres"},
     "langues_parlees": ["fr"],

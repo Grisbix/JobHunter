@@ -63,9 +63,14 @@ def manifestes(version: str, sha256: str) -> dict[str, str]:
         + "Publisher: Grisbix\n"
         + "PublisherUrl: https://github.com/Grisbix\n"
         + f"PublisherSupportUrl: {DEPOT_URL}/issues\n"
+        # winget policy 1.5.1: the app keeps personal data (profile, CVs, applications),
+        # so the manifest must link to its privacy policy (winget-pkgs#458350).
+        + f"PrivacyUrl: {DEPOT_URL}/blob/main/docs/PRIVACY.md\n"
         + "PackageName: JobHunter\n"
         + f"PackageUrl: {DEPOT_URL}\n"
-        + "License: MIT\n"
+        # JobHunter's code is MIT; the installer bundles PyMuPDF, under the AGPL-3.0
+        # (THIRD-PARTY-NOTICES.txt beside the executables, tools/third_party.py).
+        + "License: MIT; bundles PyMuPDF (AGPL-3.0)\n"
         + f"LicenseUrl: {DEPOT_URL}/blob/main/LICENSE\n"
         + "ShortDescription: Assisted job search - collects offers, ranks them against your "
         "profile, prepares a tailored CV and cover letter.\n"
