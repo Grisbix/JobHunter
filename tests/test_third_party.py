@@ -57,6 +57,24 @@ def test_avis_complets(outil):
     assert "not declared" not in texte
 
 
+def test_paquet_vide_reconnu(outil):
+    """pymupdf4llm / pymupdf_layout 2.x hold only their dist-info: no code, no licence
+    needed, not a missing one (CI of 2026-12-15)."""
+    from email.message import Message
+    from pathlib import PurePosixPath
+
+    class Faux:
+        metadata = Message()
+
+        def __init__(self, fichiers):
+            self.files = [PurePosixPath(f) for f in fichiers]  # .name, like PackagePath
+
+    assert outil.vide(Faux(["pymupdf4llm-2.2.dist-info/METADATA", "x-2.2.dist-info/RECORD"]))
+    assert not outil.vide(Faux(["pymupdf4llm-2.2.dist-info/METADATA", "pymupdf4llm/__init__.py"]))
+    assert not outil.vide(Faux([]))
+    assert outil.licence(Faux(["pymupdf4llm-2.2.dist-info/METADATA"])) == outil.VIDE
+
+
 def test_licence_dans_le_manifeste_winget():
     """winget users see what the installer carries, not only the MIT of the code."""
     texte = (RACINE / "tools" / "winget.py").read_text(encoding="utf-8")

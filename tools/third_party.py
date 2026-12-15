@@ -90,7 +90,20 @@ def licence(d: md.Distribution) -> str:
         tete = texte.strip().splitlines()[0].strip() if texte.strip() else ""
         if tete and len(tete) < 60:
             return tete
+    if vide(d):
+        return VIDE
     return "not declared"
+
+
+VIDE = "empty package, no code"
+
+
+def vide(d: md.Distribution) -> bool:
+    """A distribution that ships only its metadata: PyMuPDF 2.x requires pymupdf4llm and
+    pymupdf_layout 2.x, empty placeholders against a pip upgrade bug (their code moved into
+    pymupdf). Nothing of them is bundled, so there is no licence to carry."""
+    fichiers = [str(f).replace("\\", "/") for f in d.files or []]
+    return bool(fichiers) and all(".dist-info/" in f for f in fichiers)
 
 
 def est_copyleft(d: md.Distribution) -> bool:
@@ -163,7 +176,9 @@ def avis() -> str:
         if complet:
             corps.append((complet.name, complet.read_text(encoding="utf-8")))
         lignes.append(f"=== {d.metadata['Name']} {d.version} — {licence(d)} ===")
-        if not corps:
+        if not corps and vide(d):
+            lignes.append("(metadata only: no code of this package is bundled)")
+        elif not corps:
             lignes.append("(no licence file in the package; see its project page)")
         for nom, texte in corps:
             lignes += [f"--- {nom} ---", texte.strip()]
