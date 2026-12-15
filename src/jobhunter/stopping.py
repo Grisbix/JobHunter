@@ -78,13 +78,16 @@ def _demander() -> None:
     ARRET.set()
     if _etat["cooperatif"]:
         return
-    # A real SIGINT, not only _thread.interrupt_main: on Windows only the signal
-    # wakes a time.sleep or a wait in the main thread (interrupt_main left a
-    # 60 s sleep to run to its end). SIGINT ignored: interrupt_main all the same.
-    if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
+    # A real SIGINT, not only _thread.interrupt_main: only the signal wakes a
+    # time.sleep or a wait in the main thread (interrupt_main left a 60 s sleep to
+    # run to its end). On POSIX it must reach the MAIN thread: raise_signal sends it
+    # to this one, and the main thread slept on. SIGINT ignored: interrupt_main.
+    if signal.getsignal(signal.SIGINT) is not signal.default_int_handler:
+        _thread.interrupt_main()
+    elif sys.platform == "win32":  # sys.platform: mypy then knows pthread_kill is POSIX
         signal.raise_signal(signal.SIGINT)
     else:
-        _thread.interrupt_main()
+        signal.pthread_kill(threading.main_thread().ident or 0, signal.SIGINT)
 
 
 def surveiller_entree(flux: Any = None) -> bool:
@@ -142,6 +145,8 @@ def lancer(cmd: list[str], **kw: Any) -> subprocess.Popen[Any]:
     """
     env = {**(kw.pop("env", None) or os.environ), VARIABLE: "1"}
     kw.pop("stdin", None)
+    if os.name != "nt":
+        kw.setdefault("start_new_session", True)  # its own group: `tuer` ends its children too
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, env=env, **kw)  # nosec B603 : callers pass our own programs
     with _verrou:
         _lances.add(proc)
@@ -165,8 +170,24 @@ def tuer(proc: subprocess.Popen[Any]) -> None:
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             check=False,
         )
+    elif _chef_de_groupe(proc):
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)  # type: ignore[attr-defined,unused-ignore]
+        except OSError:
+            pass
     if proc.poll() is None:
         proc.kill()
+    try:
+        proc.wait(10)  # dead only once reaped: poll() said None right after kill()
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def _chef_de_groupe(proc: subprocess.Popen[Any]) -> bool:
+    try:
+        return os.getpgid(proc.pid) == proc.pid  # type: ignore[attr-defined,unused-ignore]
+    except OSError:
+        return False
 
 
 def arreter(proc: subprocess.Popen[Any], delai: float = DELAI_ARRET) -> None:

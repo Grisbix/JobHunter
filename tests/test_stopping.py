@@ -21,6 +21,8 @@ def neuf(monkeypatch):
     # never a real SIGINT in the test process
     monkeypatch.setattr(stopping.signal, "raise_signal", lambda s: None)
     monkeypatch.setattr(stopping._thread, "interrupt_main", lambda: None)
+    if hasattr(stopping.signal, "pthread_kill"):
+        monkeypatch.setattr(stopping.signal, "pthread_kill", lambda t, s: None)
     monkeypatch.setattr(sys, "stdout", sys.stdout)
     monkeypatch.setattr(sys, "stderr", sys.stderr)
     stopping.ARRET.clear()
@@ -40,6 +42,8 @@ def test_fin_d_entree_cooperatif_pose_l_arret_sans_interrompre(monkeypatch):
 def test_fin_d_entree_interrompt_les_autres(monkeypatch):
     interrompu = []
     monkeypatch.setattr(stopping.signal, "raise_signal", lambda s: interrompu.append(1))
+    if hasattr(stopping.signal, "pthread_kill"):
+        monkeypatch.setattr(stopping.signal, "pthread_kill", lambda t, s: interrompu.append(1))
     monkeypatch.setattr(stopping._thread, "interrupt_main", lambda: interrompu.append(1))
     stopping.surveiller_entree(io.StringIO(""))
     assert stopping.ARRET.wait(5)
