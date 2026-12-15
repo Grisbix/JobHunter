@@ -110,11 +110,19 @@ def test_pipeline_de_chaque_profil(principale, monkeypatch):
     termine(b)
     vus = []
 
-    def lancer(cmd, env, **kw):
-        vus.append((env["JOBHUNTER_RACINE"], env[P.ENV_PRINCIPALE], cmd[-1]))
-        return subprocess.CompletedProcess(cmd, 4 if "profiles" in env["JOBHUNTER_RACINE"] else 0)
+    class Lance:
+        """Stands in for the real process: never launch a real pipeline from a test."""
 
-    monkeypatch.setattr(daily_pipeline.subprocess, "run", lancer)
+        def __init__(self, cmd, env, **kw):
+            vus.append((env["JOBHUNTER_RACINE"], env[P.ENV_PRINCIPALE], cmd[-1]))
+            assert env["JH_ARRET_ENTREE"] == "1" and kw["stdin"] == subprocess.PIPE
+            self.returncode = 4 if "profiles" in env["JOBHUNTER_RACINE"] else 0
+
+        def wait(self):
+            return self.returncode
+
+    monkeypatch.setattr(daily_pipeline.subprocess, "Popen", Lance)
+    monkeypatch.setattr(daily_pipeline.subprocess, "run", None)  # a leftover call fails at once
     assert daily_pipeline.tous_les_profils(P.liste()) == 4  # the worst code
     assert vus == [
         (str(principale.resolve()), str(principale.resolve()), "--un-profil"),

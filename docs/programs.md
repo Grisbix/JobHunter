@@ -36,6 +36,7 @@ found again by the scan tomorrow; a lost application never comes back.
 | `util.py` | **Atomic** JSON writing (tmp + `os.replace`), inter-process lock (breaks that of a dead process), and the shared helpers: `chemin_de`, `url_de`, `existe`, `sans_accent`, `cle`. |
 | `queue_io.py` | **The only access path to `apply_queue.json`.** `charger()` to read, `transaction()` to write (lock + fresh re-read + atomic write). Separates the descriptions into `descriptions.json`. |
 | `suivi_io.py` | **The only access path to `applications.json`** — the applications, the project's least reconstructible data. Same contract as `queue_io`: `charger()`, `transaction()`, `modifier()`, `poser()`. |
+| `stopping.py` | **Nothing runs on behind a closed application.** The application starts every program with `stopping.lancer` (stdin a pipe, `JH_ARRET_ENTREE=1`) and closes that pipe on « Stop » or when its window closes; Windows closes it too if the application dies. `import jobhunter` then watches the pipe: a program gets a KeyboardInterrupt (its `finally` and rolled-back transactions run), a cooperative one (`cooperer()`, the availability check) only sees `ARRET` set. Still running 90 s later: its whole tree is killed. The pipeline passes the pipe on to each step and to each profile. |
 | `ats_match.py` | **The scoring.** Six weighted axes (ESG ×3, finance ×2, AI ×1.5), cap by ESG density, seniority and experience penalty. |
 
 ## Offer collection
@@ -61,7 +62,7 @@ found again by the scan tomorrow; a lost application never comes back.
 | `enrich_homepages.py` | Finds the home page of companies without an offer URL. |
 | `link_check.py` | Checks the URLs (live / dead / soft-404). Module. |
 | `recheck_dead.py` | Soft-404s rendered in JavaScript (HTTP 200 but empty body). |
-| `availability_audit.py` | Checks the whole queue without a browser and removes closed offers; Workday, Ashby and Greenhouse through their public API first (`ats_liveness.py`, their pages are the same JavaScript shell open or closed); waits and resumes on 429; `--duree` stops it by itself before removing. Step 4b of the pipeline: everything on Sunday; the other days Workday and a LinkedIn batch (`--linkedin 80`, the best first, stopped at the first 429). A low fit nobody touched is not checked when a retention is set: the retention archives it. `garder_ouvertes` checks the offers about to get documents, on the spot. |
+| `availability_audit.py` | Checks the whole queue without a browser and removes closed offers; Workday, Ashby and Greenhouse through their public API first (`ats_liveness.py`, their pages are the same JavaScript shell open or closed); waits and resumes on 429; `--duree` stops it by itself before removing. Step 4b of the pipeline: everything on Sunday; the other days Workday and a LinkedIn batch (`--linkedin 80`, the best first, stopped at the first 429). A low fit nobody touched is not checked when a retention is set: the retention archives it. `garder_ouvertes` checks the offers about to get documents, on the spot. Ctrl+C, « Stop » or closing the application stops it cleanly (`stopping.py`): state kept, the closed offers already found removed, then it exits. |
 | `reposts.py` | « Signal » column: knock-out conditions first (`scoring.knockouts`: licence, nationality, right to work, clearance; profile section `eliminatoires`), an offer back under a new address on the same site (history `_offres_vues.json`, 90 days; count in `republiee`, used by the rank), and the same text under another company (64-bit SimHash, agencies and job boards). Observations only. Step 4a. Limit: two identical titles opened in parallel at one company look like a repost. |
 | `archive_postings.py` | A copy of the posting of every application (PDF + .txt in `Letters/Postings/`, engine `jobhunter.postings`), written once from the queue's text, never rewritten. Also done by the app at the « postulé » click. Step 4a2. `jobhunter postings`. |
 | `restore.py` | Puts the queue back as it was in a backup (daily, before the audit, before the sort): `--liste`, then a name; inspection by default, `--appliquer` writes. Never restores the tracker, keeps the tracked offers, loses no description, and copies the state before so the restoration can be undone. `jobhunter restore`. |
@@ -328,3 +329,10 @@ weekly check stopped at 105 of 6,856 LinkedIn offers, and the next week would ha
 started again from the same best offers. A small daily batch, stopped at the first
 429, goes further over a week than one big block; the offers about to get a CV are
 checked right before (`generate_docs` → `garder_ouvertes`).
+
+**A test that stands in for `subprocess.run` launches the real thing once the code moves
+to `Popen`.** On 15/12/2026, `tous_les_profils` went from `run` to `Popen` (to stop its
+child cleanly); `test_pipeline_de_chaque_profil` still replaced `run`, so the suite
+started a real daily pipeline that collected from the web for 80 minutes, in the test's
+temporary root. The test now replaces `Popen` and sets `run` to `None`, so a leftover
+call fails at once.
