@@ -27,6 +27,10 @@ def etat_isole(tmp_path, monkeypatch):
     """The state on disk goes to tmp_path: run in a real data folder,
     the par_la_source tests overwrote its _audit_dispo.json (2026-10-18)."""
     monkeypatch.setattr(a, "ETAT", tmp_path / "_audit_dispo.json")
+    a.ARRET.clear()
+    yield
+    a.ARRET.clear()
+    a._arret._etat["cooperatif"] = False
 
 
 class R:
@@ -52,6 +56,7 @@ def offre(i, url=None, poste="P", **k):
 def pauses(monkeypatch):
     p = []
     monkeypatch.setattr(a.time, "sleep", p.append)
+    monkeypatch.setattr(a, "_dormir", p.append)
     monkeypatch.setattr(a, "sauver_etat", lambda e: None)
     return p
 
@@ -773,3 +778,87 @@ def test_avant_docs_etat_fusionne_a_la_relecture(avant_docs, monkeypatch):
     a.garder_ouvertes([o], 1, JOUR, pause=0)
     final = lu()
     assert "Autre|P" in final and a.queue_io.oid(o) in final
+
+
+# ── a clean stop: Ctrl+C, or the application closed ─────────────────────────────
+def test_dormir_finit_sur_arret():
+    import time
+
+    a.ARRET.set()
+    t = time.monotonic()
+    a._dormir(60)
+    assert time.monotonic() - t < 1
+
+
+def test_workday_s_arrete_sur_demande(monkeypatch, rythme_neuf):
+    """Stop asked during the first offer: the rest waits, nothing else is asked."""
+    vus = []
+
+    def controle(url):
+        vus.append(url)
+        a.ARRET.set()
+        return ("FERMEE", "404")
+
+    monkeypatch.setattr(a, "controle_autre", controle)
+    monkeypatch.setattr(a, "sauver_etat", lambda e: None)
+    etat = {}
+    c = a.verifier_workday([offre(i, url=WD.format(i)) for i in range(3)], etat, 4, JOUR)
+    assert len(vus) == 1 and c["reportee"] == 2
+    assert [v[0] for v in etat.values()] == ["FERMEE"]  # what was found is kept
+
+
+def test_workday_pause_coupee_par_arret(monkeypatch, rythme_neuf):
+    """A stop during a 15 min rate-limit pause ends it: no request after it."""
+    rythme_neuf.ferme = True
+    monkeypatch.setattr(a, "_dormir", lambda s: a.ARRET.set())
+    monkeypatch.setattr(a, "controle_autre", lambda url: pytest.fail("no request"))
+    c = a.verifier_workday([offre(i, url=WD.format(i)) for i in range(2)], {}, 4, JOUR)
+    assert c["reportee"] == 2
+
+
+def test_linkedin_s_arrete_sur_demande(pauses, scenario):
+    etat = {}
+
+    class Ouverte(R):
+        def __init__(self):
+            super().__init__(200, "x" * 500)
+
+        @property
+        def text(self):
+            a.ARRET.set()  # stop asked while the first answer is read
+            return "x" * 500
+
+        @text.setter
+        def text(self, v):
+            pass
+
+    scenario([Ouverte(), OUVERTE, OUVERTE])
+    assert not a.verifier([offre(i) for i in range(3)], etat, 4, JOUR)
+    assert len(etat) == 1  # the answer in hand is noted, the next ones not asked
+
+
+def test_arret_retire_quand_meme_les_fermees(lot, monkeypatch):
+    """Stopped mid-way: the state is kept and the closed offers found are removed."""
+    retraits, sources = [], []
+
+    def verifier(*_x, **_k):
+        a.ARRET.set()
+        return False
+
+    monkeypatch.setattr(a, "verifier", verifier)
+    monkeypatch.setattr(a, "supprimer", lambda *x, **k: retraits.append(1))
+    monkeypatch.setattr(a, "par_la_source", lambda *x: sources.append(1))
+    assert a.main(["--supprime"]) == 4
+    assert retraits == [1] and sources == []
+
+
+def test_ctrl_c_demande_l_arret_puis_quitte():
+    import signal
+
+    with a._ctrl_c():
+        gerer = signal.getsignal(signal.SIGINT)
+        gerer(signal.SIGINT, None)
+        assert a.ARRET.is_set()
+        with pytest.raises(KeyboardInterrupt):
+            gerer(signal.SIGINT, None)  # the second one quits at once
+    assert signal.getsignal(signal.SIGINT) is not gerer

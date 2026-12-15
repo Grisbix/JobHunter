@@ -177,8 +177,11 @@ jobs:
           $etat = $r | ConvertFrom-Json
           if (-not $etat.ok) { Write-Error "refusé : $($etat.message)"; exit 1 }
           if ((Resolve-Path $etat.dossier).Path -ne (Resolve-Path $donnees).Path) { Write-Error "dossier inattendu : $($etat.dossier)"; exit 1 }
+          # Inno's uninstaller runs from a copy in %TEMP% and removes unins000.exe last,
+          # after JobHunter.exe: waiting for JobHunter.exe alone, then checking
+          # unins000.exe at once, failed at random (five times from 06/12 to 15/12/2026).
           for ($i = 0; $i -lt 90; $i++) {
-            if (-not (Test-Path "$dest\JobHunter.exe") -and -not (Test-Path $donnees)) { break }
+            if (-not (Test-Path "$dest\JobHunter.exe") -and -not (Test-Path "$dest\unins000.exe") -and -not (Test-Path $donnees)) { break }
             Start-Sleep -Seconds 2
           }
           if (Test-Path "$dest\JobHunter.exe") { Write-Error "l'application est toujours installée"; exit 1 }
