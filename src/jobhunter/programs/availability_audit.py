@@ -75,6 +75,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from jobhunter import root as _racine
+from jobhunter import stopping as _arret
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)  # type: ignore[union-attr]  # console : TextIOWrapper
 
@@ -190,9 +191,10 @@ _RX_REFUS = re.compile(r"HTTP (?:401|403|999)|captcha", re.I)
 # The shared state is written by the Workday thread and the main loop together.
 _VERROU_ETAT = threading.Lock()
 
-# STOP REQUESTED (Ctrl+C, or the application gone): every loop checks it, every wait
-# ends on it. The checks stop; the state and the removal still happen.
-ARRET = threading.Event()
+# STOP REQUESTED (Ctrl+C, or the application gone: jobhunter.stopping): every loop
+# checks it, every wait ends on it. The checks stop; the state and the removal still
+# happen.
+ARRET = _arret.ARRET
 
 
 def _dormir(secondes):
@@ -924,46 +926,6 @@ def rapport(etat):
     print(f"{len(etat)} offres controlees : {dict(c)}")
 
 
-class _SortieSure:
-    """stdout whose writes never raise: the application gone, its pipe is broken,
-    and a print must not cut the removal short."""
-
-    def __init__(self, flux):
-        self._flux = flux
-
-    def write(self, texte):
-        try:
-            return self._flux.write(texte)
-        except (OSError, ValueError):
-            return len(texte)
-
-    def flush(self):
-        try:
-            self._flux.flush()
-        except (OSError, ValueError):
-            pass
-
-    def __getattr__(self, nom):
-        return getattr(self._flux, nom)
-
-
-def _surveiller_entree(flux):
-    """Stop requested when `flux` reaches its end: the application closes it on
-    « Stop » and when it closes; Windows closes it too if the application dies."""
-
-    def lire():
-        try:
-            while flux.readline():
-                pass
-        except (OSError, ValueError):
-            pass
-        ARRET.set()
-
-    sys.stdout = _SortieSure(sys.stdout)
-    sys.stderr = _SortieSure(sys.stderr)
-    threading.Thread(target=lire, name="dispo-arret", daemon=True).start()
-
-
 class _ctrl_c:
     """Ctrl+C (and Ctrl+Break) ask for a stop instead of killing the process mid-way;
     a second one quits at once. The handlers are put back on leaving."""
@@ -1053,7 +1015,7 @@ def main(argv=None):
     ap.add_argument(
         "--arret-entree",
         action="store_true",
-        help="s'arrete proprement quand l'entree standard se ferme (lance par l'application)",
+        help="s'arrete proprement quand l'entree standard se ferme (l'application le fait seule)",
     )
     ap.add_argument(
         "--sans-source",
@@ -1063,7 +1025,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     etat = charger_etat()
-    ARRET.clear()
+    _arret.cooperer()  # the end of input sets ARRET: the removal still happens
     if a.rapport:
         rapport(etat)
         return 0
@@ -1097,7 +1059,7 @@ def main(argv=None):
         cibles = cibles[: a.limite]
     fin = time.monotonic() + a.duree * 60 if a.duree else None
     if a.arret_entree:
-        _surveiller_entree(sys.stdin)
+        _arret.surveiller_entree(sys.stdin)
     with _ctrl_c():
         complet = verifier(cibles, etat, a.pauses, aujourd_hui, fin)
         if not (a.sans_source or a.workday_seul) and not _fini(fin):

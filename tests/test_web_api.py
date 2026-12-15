@@ -428,30 +428,16 @@ def _attendre_fin(t, secondes=10):
 
 
 def test_tache_arret_propre_ferme_l_entree(tmp_path):
-    """A program started with --arret-entree is asked to stop, not killed: it ends
-    its work (here, a line printed after its input closed) and exits normally."""
+    """« Stop » closes the program's input: it ends its work and exits normally."""
     import sys
 
-    code = "import sys; sys.stdin.read(); print('retrait fait')"
-    t = web_api.Tache("x", "Essai", [sys.executable, "-c", code, "--arret-entree"], tmp_path)
-    assert t.propre
+    code = (
+        "import os, sys; sys.stdin.read(); print('retrait fait', os.environ.get('JH_ARRET_ENTREE'))"
+    )
+    t = web_api.Tache("x", "Essai", [sys.executable, "-c", code], tmp_path)
     t.arreter()
     e = _attendre_fin(t)
-    assert e["fini"] and e["code"] == 0 and e["lignes"] == ["retrait fait"]
-
-
-def test_tache_sans_arret_propre_est_tuee(tmp_path):
-    import sys
-
-    t = web_api.Tache("x", "Essai", [sys.executable, "-c", "import time; time.sleep(60)"], tmp_path)
-    assert not t.propre
-    t.arreter()
-    e = _attendre_fin(t)
-    assert e["fini"] and e["code"] != 0
-
-
-def test_controle_des_offres_s_arrete_proprement():
-    assert "--arret-entree" in web_api.TACHES["disponibilite"][1]
+    assert e["fini"] and e["code"] == 0 and e["lignes"] == ["retrait fait 1"]
 
 
 PROFIL = {

@@ -84,3 +84,10 @@ class _Alias(importlib.abc.MetaPathFinder, importlib.abc.Loader):
 # finder would load `jobhunter.programmes.add_offer` a SECOND time from its folder.
 if not any(isinstance(f, _Alias) for f in sys.meta_path):
     sys.meta_path.insert(0, _Alias())
+
+# Started by the application: stop cleanly when it closes (jobhunter.stopping).
+# Loaded only then, so that importing a low layer does not load the engine.
+if "JH_ARRET_ENTREE" in __import__("os").environ:
+    from jobhunter import stopping as _stopping
+
+    _stopping.depuis_environnement()
