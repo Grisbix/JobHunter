@@ -43,7 +43,7 @@ found again by the scan tomorrow; a lost application never comes back.
 
 | Program | Role |
 |---|---|
-| `scrape_jobs.py` | Scrapes the 65 company career sites (`unique_domains.txt`). Writes `offres_fraiches.json` **and merges into the queue** (`--no-merge` to abstain). Respects `robots.txt`. |
+| `scrape_jobs.py` | Scrapes the 65 company career sites (`unique_domains.txt`). Writes `offres_fraiches.json` **and merges into the queue** (`--no-merge` to abstain). Respects `robots.txt`, unless the profile sets `collecte.robots_txt` to `"indication"` (`collect_policy`). |
 | `job_sources.py` | Broad scan — ATS APIs, public LinkedIn, V.I.E, FIR, Talent, France Travail, WTJ — **and merge** into the queue. Writes `offres_scan.json`. |
 | `add_offer.py` | Paste an offer link → analyses the page → queue + CV/letter. |
 | `probe_ats.py` | Tests candidate slugs on the 5 public ATS APIs. |

@@ -32,6 +32,7 @@ import urllib.error
 import urllib.request
 
 from jobhunter import root as _racine
+from jobhunter.collect_policy import attente_refus_jours
 from jobhunter.network import exiger_http
 
 HERE = _racine.scripts()
@@ -45,14 +46,15 @@ SITE = "https://mon-vie-via.businessfrance.fr/offres/{}"
 # HTTP 403 to every posting while the search API kept working: each morning the step
 # asked again for all the incomplete V.I.E, one 403 after the other, and the pipeline
 # raised « clé ou réseau ». A 403 is a refusal (AGENTS.md): the step stops at the first
-# one, notes the day, and does not ask again for 30 days. Nothing is worked around.
+# one, notes the day, and does not ask again for 30 days (`collecte.attente_refus_jours`
+# in the profile changes it, collect_policy). Nothing is worked around.
 REFUS = "_vie_details_refus.json"
-ATTENTE_REFUS_JOURS = 30
+ATTENTE_REFUS_JOURS = 30  # the default (collect_policy.attente_refus_jours)
 REFUSE = 5  # exit code: refused today
 
 
 def _refus_recent(aujourd_hui=None):
-    """The day of a refusal less than 30 days old, else None."""
+    """The day of a refusal younger than the profile's wait, else None."""
     import datetime
 
     try:
@@ -61,7 +63,7 @@ def _refus_recent(aujourd_hui=None):
     except (OSError, ValueError, AttributeError, TypeError):
         return None
     today = aujourd_hui or datetime.date.today()
-    return str(jour) if 0 <= (today - depuis).days < ATTENTE_REFUS_JOURS else None
+    return str(jour) if 0 <= (today - depuis).days < attente_refus_jours() else None
 
 
 def _noter_refus(code):
@@ -164,7 +166,7 @@ def completer(a):
     if jour := _refus_recent():
         print(
             f"API des fiches V.I.E refusée le {jour} : pas de nouvel essai avant "
-            f"{ATTENTE_REFUS_JOURS} jours (supprimer data/{REFUS} pour réessayer)."
+            f"{attente_refus_jours()} jours (supprimer data/{REFUS} pour réessayer)."
         )
         return 0
     q = queue_io.charger()
@@ -216,7 +218,7 @@ def completer(a):
     # stale queue. We say so, and write NOTHING: marking 258 offers
     # "expirées" on an API failure would be a dead loss.
     if refuse and not recolte:
-        print(f"API des fiches V.I.E refusée : nouvel essai dans {ATTENTE_REFUS_JOURS} jours.")
+        print(f"API des fiches V.I.E refusée : nouvel essai dans {attente_refus_jours()} jours.")
         return REFUSE
     if not recolte and (morts or erreurs):
         print("! AUCUNE fiche recuperee sur l'ensemble du lot.")

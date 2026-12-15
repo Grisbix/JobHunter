@@ -65,6 +65,7 @@ import sys
 import threading
 import time
 
+from jobhunter import collect_policy
 from jobhunter import frozen as _gele
 from jobhunter import profiles as _profils
 from jobhunter import root as _racine
@@ -572,8 +573,11 @@ def _executer(a, journal):
         bilan.append(("v.i.e", code, n))
         if code == 4:
             alertes.append("l'API V.I.E n'a rendu aucune fiche — cle ou reseau")
-        elif code == 5:  # a 403: refused, not retried for 30 days (add_vie.REFUS)
-            alertes.append("l'API des fiches V.I.E refuse l'acces — nouvel essai dans 30 jours")
+        elif code == 5:  # a 403: refused, not retried before the wait (add_vie.REFUS)
+            alertes.append(
+                "l'API des fiches V.I.E refuse l'acces — nouvel essai dans "
+                f"{collect_policy.attente_refus_jours()} jours"
+            )
             code = 0
 
     # 3 AND 4 BEFORE 5, AND IT IS NOT A DETAIL. The folders are generated for the

@@ -213,7 +213,7 @@ ONGLETS_SOURCES.acces = async (vue) => {
     h("div", { class: "verre panneau large" },
       h("div", { class: "titre-ligne" }, h("h2", {}, "Collecte des offres"),
         h("span", { class: "sous" }, "Appels d'API aujourd'hui (tous profils) : " + d.quotas.map((q) => `${q.nom} ${q.n}${q.plafond ? "/" + q.plafond : ""}`).join(" · "))),
-      h("div", { class: "sous", style: "margin:4px 0 12px" }, "État de la dernière collecte de chaque source. Un refus n'est pas réessayé avant 30 jours."),
+      h("div", { class: "sous", style: "margin:4px 0 12px" }, "État de la dernière collecte de chaque source. Un refus n'est pas réessayé avant le délai du profil (30 jours par défaut)."),
       h("table", { class: "tableau-simple" },
         h("thead", {}, h("tr", {}, ["Source", "Accès", "Dernier état", "Collecte du", ""].map((t) => h("th", {}, t)))),
         h("tbody", {}, d.sources.map((s) => h("tr", {},

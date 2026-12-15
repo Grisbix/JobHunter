@@ -233,12 +233,19 @@ def robots_autorise(url: str) -> bool:
 
     Read through `get_borne`, not `RobotFileParser.read`: that one calls urlopen
     without any timeout, so a host that answers slowly held the scan forever.
+
+    A profile with `collecte.robots_txt` = "indication" makes robots.txt advisory:
+    every URL is allowed and robots.txt is not even fetched (`collect_policy`).
     """
     from urllib.parse import urlsplit
 
     import httpx
 
+    from jobhunter import collect_policy
     from jobhunter.network import get_borne
+
+    if collect_policy.robots_indicatif():
+        return True
 
     try:
         s = urlsplit(url)
