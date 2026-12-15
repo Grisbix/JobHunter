@@ -727,7 +727,7 @@ TACHES: dict[str, tuple[str, list[str]]] = {
     "regenerer_lettres": ("Refaire les lettres", ["jobhunter.programs.regenerate_docs"]),
     "disponibilite": (
         "Contrôle des offres fermées",
-        ["jobhunter.programs.availability_audit", "--supprime"],
+        ["jobhunter.programs.availability_audit", "--supprime", "--arret-entree"],
     ),
     "sites_carrieres": (
         "Offres des entreprises vues",
@@ -763,7 +763,15 @@ STATUTS = ("à postuler", "à vérifier", "postulé", "relancé", "entretien", "
 
 
 class Tache:
-    """One program started by a button, its output kept for the page to poll."""
+    """One program started by a button, its output kept for the page to poll.
+
+    A program started with `--arret-entree` gets a pipe as its standard input and
+    stops cleanly when it is closed: on « Stop », when the application closes, and
+    when it dies (Windows closes the pipe). It is killed only if it is still there
+    `DELAI_ARRET` seconds later.
+    """
+
+    DELAI_ARRET = 90
 
     def __init__(self, cle: str, libelle: str, cmd: list[str], cwd: Path) -> None:
         """Starts `cmd` without a console window; a thread reads its output."""
@@ -772,9 +780,11 @@ class Tache:
         self.etapes: list[str] = []  # the « ▶ » step lines, kept whole (web.activity)
         self.code: int | None = None
         self.debut = time.time()
+        self.propre = "--arret-entree" in cmd
         self.proc = subprocess.Popen(  # nosec B603 : our own programs, from TACHES
             cmd,
             cwd=str(cwd),
+            stdin=subprocess.PIPE if self.propre else None,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -795,6 +805,24 @@ class Tache:
             if len(self.lignes) > 500:
                 del self.lignes[:100]
         self.code = self.proc.wait()
+
+    def arreter(self) -> None:
+        """Asks the program to stop; kills it if it cannot, or has not after DELAI_ARRET."""
+        if not self.propre or self.proc.stdin is None:
+            self.proc.terminate()
+            return
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass
+
+        def au_besoin() -> None:
+            try:
+                self.proc.wait(self.DELAI_ARRET)
+            except subprocess.TimeoutExpired:
+                self.proc.terminate()
+
+        threading.Thread(target=au_besoin, daemon=True).start()
 
     def etat(self) -> dict[str, Any]:
         """What the task panel shows: label, last lines, finished or not, exit code.
@@ -2258,7 +2286,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
     def arreter(self) -> bool:
         """Stops the running task."""
         if self._tache and self._tache.code is None:
-            self._tache.proc.terminate()
+            self._tache.arreter()
             return True
         return False
 
@@ -2929,6 +2957,8 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
                 self._basculer()
         elif action == "fermer":
             self._fermer_seance()  # a guided application running: stopped, Chrome closed
+            if self._tache and self._tache.code is None and self._tache.propre:
+                self._tache.arreter()  # the check: removes what it found closed, then ends
             self._maj_a_la_fermeture()  # a downloaded update installs now (setup_update)
             f.destroy()
             return None
