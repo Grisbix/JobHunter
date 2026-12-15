@@ -39,44 +39,39 @@ def _lancer(
     """One program, without a console window, its output kept; never raises on its code.
 
     `au_fil`: called with each line as it comes (a progress bar follows the program).
+    Started through `stopping.lancer`: the window closing stops it cleanly. Past
+    `delai` seconds it is killed with its children, even silent (the old check ran
+    only when a line came).
     """
-    from jobhunter import frozen, root
+    from jobhunter import frozen, root, stopping
 
-    if au_fil is not None:
-        proc = subprocess.Popen(  # nosec B603 : our own programs, fixed arguments
-            [frozen.interpreteur(), "-m", *args],
-            cwd=str(root.scripts()),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-            env={**os.environ, "PYTHONIOENCODING": "utf-8"},
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        fin = time.time() + delai
-        lignes: list[str] = []
-        assert proc.stdout is not None
-        for ligne in proc.stdout:
-            lignes.append(ligne)
-            au_fil(ligne.rstrip("\n"))
-            if time.time() > fin:
-                proc.kill()
-                break
-        code = proc.wait()
-        return subprocess.CompletedProcess(args, code, "".join(lignes[-200:]), "")
-    return subprocess.run(  # nosec B603 : our own programs, fixed arguments
+    proc = stopping.lancer(
         [frozen.interpreteur(), "-m", *args],
         cwd=str(root.scripts()),
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=delai,
+        bufsize=1,
         env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
+    minuteur = threading.Timer(delai, stopping.tuer, args=(proc,))
+    minuteur.daemon = True
+    minuteur.start()
+    lignes: list[str] = []
+    assert proc.stdout is not None
+    try:
+        for ligne in proc.stdout:
+            lignes.append(ligne)
+            if au_fil is not None:
+                au_fil(ligne.rstrip("\n"))
+        code = proc.wait()
+    finally:
+        minuteur.cancel()
+        stopping.oublier(proc)
+    return subprocess.CompletedProcess(args, code, "".join(lignes[-200:]), "")
 
 
 def descriptions_manquantes() -> int:

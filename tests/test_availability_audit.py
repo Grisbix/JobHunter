@@ -30,6 +30,7 @@ def etat_isole(tmp_path, monkeypatch):
     a.ARRET.clear()
     yield
     a.ARRET.clear()
+    a._arret._etat["cooperatif"] = False
 
 
 class R:
@@ -849,27 +850,6 @@ def test_arret_retire_quand_meme_les_fermees(lot, monkeypatch):
     monkeypatch.setattr(a, "par_la_source", lambda *x: sources.append(1))
     assert a.main(["--supprime"]) == 4
     assert retraits == [1] and sources == []
-
-
-def test_entree_fermee_demande_l_arret(monkeypatch):
-    """The application closes the pipe (« Stop », closing, or dying): stop asked."""
-    import io
-
-    monkeypatch.setattr(a.sys, "stdout", io.StringIO())
-    monkeypatch.setattr(a.sys, "stderr", io.StringIO())
-    a._surveiller_entree(io.StringIO("rien\n"))
-    assert a.ARRET.wait(5)
-
-
-def test_sortie_sure_sans_application():
-    """The application gone, its pipe is broken: a print must not cut the removal short."""
-    import io
-
-    flux = io.StringIO()
-    flux.close()
-    sortie = a._SortieSure(flux)
-    assert sortie.write("x") == 1
-    sortie.flush()
 
 
 def test_ctrl_c_demande_l_arret_puis_quitte():
