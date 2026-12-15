@@ -138,7 +138,7 @@ def dans(dossier: Path, ancien: str) -> Path:
 
 
 def dossier_cles() -> Path:
-    """Where the API keys live (Adzuna, Jooble, France Travail, Gmail).
+    """Where the API keys live (Adzuna, Jooble, France Travail, USAJobs).
 
     The data folder of the MAIN profile, shared by every profile (jobhunter.profiles),
     never copied.

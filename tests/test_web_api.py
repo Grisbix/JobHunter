@@ -582,13 +582,10 @@ def test_icone_de_la_fenetre_livree():
     assert ICONE.is_file()
 
 
-def test_gmail_pas_relie_dit_quoi_faire(monkeypatch, tmp_path):
-    from jobhunter import root
-
-    monkeypatch.setattr(root, "dossier_cles", lambda: tmp_path)
+def test_courriels_jamais_depuis_une_boite_mail():
+    """No mailbox connection: « gmail » is an unknown source, not a login."""
     r = Api().lire_courriels("gmail")
-    assert r["ok"] is False and "pas encore relié" in r["erreur"]
-    assert str(tmp_path / "gmail_client.json") in r["erreur"]
+    assert r["ok"] is False and "Source inconnue" in r["erreur"]
 
 
 def test_session_dit_si_la_fenetre_passe_par_le_bureau_a_distance(monkeypatch):

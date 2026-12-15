@@ -1,18 +1,13 @@
-"""Read emails: local export (.mbox, .eml) or the Gmail API, read-only.
+"""Read emails from a local export: a .mbox file or a folder of .eml files.
 
 Part of jobhunter.mail. Each source returns `Courriel` objects: sender, subject,
 date and raw text of the body (HTML reduced to text). Attachments are ignored.
 
-**The Gmail API** requires a "desktop application" OAuth client that the user creates
-themselves in their Google Cloud console, and whose file they drop into
-`Scripts/gmail_client.json`. On first use, their browser opens on Google's consent page,
-where they accept the **gmail.readonly** scope; the token obtained goes into
-`Scripts/gmail_token.json`. The program never sees a password and can neither send,
-nor modify, nor delete an email. Required library: `google-auth-oauthlib`
-(`pip install "jobhunter[gmail]"`).
+**No mailbox access.** JobHunter never connects to a mail account (no Gmail API,
+no IMAP, no token): the user exports or drags the emails they choose. The Gmail
+API reading was removed on 2026-12-13 — a read token gave access to the whole mailbox.
 """
 
-import base64
 import email
 import email.policy
 import email.utils
@@ -24,9 +19,6 @@ from dataclasses import dataclass
 from email.message import Message
 from pathlib import Path
 
-PORTEE = "https://www.googleapis.com/auth/gmail.readonly"
-CLIENT = "gmail_client.json"
-JETON = "gmail_token.json"
 _LIMITE_CORPS = 20000
 
 
@@ -108,60 +100,3 @@ def depuis_eml(dossier: Path) -> Iterator[Courriel]:
     """
     for p in [dossier] if dossier.is_file() else sorted(dossier.rglob("*.eml")):
         yield depuis_octets(p.read_bytes())
-
-
-def depuis_gmail(scripts: Path, jours: int = 60, maximum: int = 500) -> Iterator[Courriel]:
-    """The emails received over the last `jours` days, through the Gmail API, read-only.
-
-    Args:
-        scripts: the `Scripts/` folder (OAuth client and token).
-        jours: maximum age.
-        maximum: maximum number of emails read.
-
-    Raises:
-        FileNotFoundError: no `gmail_client.json` (see the module header).
-        ImportError: `google-auth-oauthlib` missing.
-    """
-    client = scripts / CLIENT
-    if not client.exists():
-        raise FileNotFoundError(
-            f"{client} absent : crée un client OAuth « application de bureau » dans ta "
-            "console Google Cloud (API Gmail activée) et dépose son fichier ici."
-        )
-    from google.auth.transport.requests import AuthorizedSession, Request
-    from google.oauth2.credentials import Credentials
-    from google_auth_oauthlib.flow import InstalledAppFlow
-
-    jeton = scripts / JETON
-    cred = Credentials.from_authorized_user_file(str(jeton), [PORTEE]) if jeton.exists() else None
-    if cred and cred.expired and cred.refresh_token:
-        cred.refresh(Request())
-    if not cred or not cred.valid:
-        # The user's browser opens on Google's page: it is the user who
-        # consents, to reading only.
-        cred = InstalledAppFlow.from_client_secrets_file(str(client), [PORTEE]).run_local_server(
-            port=0
-        )
-    if set(cred.scopes or []) - {PORTEE}:
-        raise PermissionError("le jeton porte d'autres droits que la lecture seule : refusé")
-    jeton.write_text(cred.to_json(), encoding="utf-8")
-    s = AuthorizedSession(cred)
-    base = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
-    page, lus = None, 0
-    while lus < maximum:
-        params = {"q": f"newer_than:{int(jours)}d -in:sent", "maxResults": "100"}
-        if page:
-            params["pageToken"] = page
-        r = s.get(base, params=params, timeout=30)
-        r.raise_for_status()
-        donnees = r.json()
-        for ref in donnees.get("messages", []):
-            if lus >= maximum:
-                break
-            m = s.get(f"{base}/{ref['id']}", params={"format": "raw"}, timeout=30)
-            m.raise_for_status()
-            yield depuis_octets(base64.urlsafe_b64decode(m.json()["raw"]))
-            lus += 1
-        page = donnees.get("nextPageToken")
-        if not page:
-            break

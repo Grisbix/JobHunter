@@ -12,7 +12,7 @@ root in `JOBHUNTER_PRINCIPALE`, which child processes inherit. Changing profile 
 application therefore restarts it.
 
 Shared between profiles, never copied: the API keys (Adzuna, Jooble, France Travail,
-Gmail) — `root.dossier_cles()` reads them from the main root's data folder — and
+USAJobs) — `root.dossier_cles()` reads them from the main root's data folder — and
 the browser profile, which is outside the data. The morning collection runs every
 profile one after the other (`jobhunter pipeline`), each with its own root and log.
 

@@ -231,12 +231,9 @@ TEXTES: dict[str, str] = {
     "{a} courriel(s) lus, {b} statut(s) à proposer.": "{a} email(s) read, {b} status(es) "
     "to suggest.",
     "Lecture des courriels…": "Reading emails…",
-    'Lecture Gmail : installe d\'abord pip install "jobhunter[gmail]".': "Gmail reading: "
-    'first run pip install "jobhunter[gmail]".',
     "Fichier .mbox": ".mbox file",
     "Fichier .mbox…": ".mbox file…",
     "Dossier .eml…": ".eml folder…",
-    "Gmail (lecture seule)": "Gmail (read-only)",
     "Ignorer": "Ignore",
     "La collecte quotidienne est déjà planifiée. La retirer ?": "The daily collection is "
     "already scheduled. Remove it?",

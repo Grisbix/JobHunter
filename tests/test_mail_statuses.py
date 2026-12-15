@@ -125,98 +125,11 @@ def test_dossier_eml(tmp_path):
     assert c1.sujet == "Hello" and "Pas retenue." in c1.corps
 
 
-def test_gmail_sans_client_explique(tmp_path):
-    with pytest.raises(FileNotFoundError, match="OAuth"):
-        list(lecture.depuis_gmail(tmp_path))
-
-
-@pytest.fixture
-def faux_google(monkeypatch):
-    """google-auth-oauthlib simulé : un jeton, deux pages de résultats."""
-    import base64
-    import sys
-    import types
-
-    etat = {"portees": [lecture.PORTEE], "requetes": []}
-    brut = base64.urlsafe_b64encode(bytes(message("Amundi <rh@amundi.com>", "S", "Pas retenue.")))
-
-    class Cred:
-        expired, refresh_token, valid = False, None, True
-
-        @property
-        def scopes(self):
-            return etat["portees"]
-
-        def to_json(self):
-            return '{"jeton": "faux"}'
-
-    class Rep:
-        def __init__(self, d):
-            self.d = d
-
-        def raise_for_status(self):
-            pass
-
-        def json(self):
-            return self.d
-
-    class Session:
-        def __init__(self, cred):
-            pass
-
-        def get(self, url, params=None, timeout=None):
-            etat["requetes"].append((url, dict(params or {})))
-            if url.endswith("/messages"):
-                if (params or {}).get("pageToken"):
-                    return Rep({"messages": [{"id": "b"}]})
-                return Rep({"messages": [{"id": "a"}], "nextPageToken": "p2"})
-            return Rep({"raw": brut.decode()})
-
-    flow = types.SimpleNamespace(
-        from_client_secrets_file=lambda f, s: types.SimpleNamespace(
-            run_local_server=lambda port: Cred()
-        )
-    )
-    mods = {
-        "google": types.ModuleType("google"),
-        "google.auth": types.ModuleType("google.auth"),
-        "google.auth.transport": types.ModuleType("google.auth.transport"),
-        "google.auth.transport.requests": types.SimpleNamespace(
-            AuthorizedSession=Session, Request=object
-        ),
-        "google.oauth2": types.ModuleType("google.oauth2"),
-        "google.oauth2.credentials": types.SimpleNamespace(
-            Credentials=types.SimpleNamespace(from_authorized_user_file=lambda f, s: Cred())
-        ),
-        "google_auth_oauthlib": types.ModuleType("google_auth_oauthlib"),
-        "google_auth_oauthlib.flow": types.SimpleNamespace(InstalledAppFlow=flow),
-    }
-    for nom, mod in mods.items():
-        monkeypatch.setitem(sys.modules, nom, mod)
-    return etat
-
-
-def test_gmail_lecture_seule_pagine_et_garde_le_jeton(tmp_path, faux_google):
-    (tmp_path / lecture.CLIENT).write_text("{}", encoding="utf-8")
-    lus = list(lecture.depuis_gmail(tmp_path, jours=30))
-    assert len(lus) == 2 and lus[0].sujet == "S"
-    assert (tmp_path / lecture.JETON).exists()
-    liste = [p for u, p in faux_google["requetes"] if u.endswith("/messages")]
-    assert liste[0]["q"] == "newer_than:30d -in:sent"
-    assert all(
-        p.get("format") == "raw" for u, p in faux_google["requetes"] if not u.endswith("/messages")
-    )
-
-
-def test_gmail_jeton_trop_large_refuse(tmp_path, faux_google):
-    (tmp_path / lecture.CLIENT).write_text("{}", encoding="utf-8")
-    faux_google["portees"] = [lecture.PORTEE, "https://www.googleapis.com/auth/gmail.send"]
-    with pytest.raises(PermissionError):
-        list(lecture.depuis_gmail(tmp_path))
-    assert not (tmp_path / lecture.JETON).exists()  # never kept
-
-
-# ── writing: only what is validated ──────────────────────────────────
+def test_aucune_lecture_de_boite_mail():
+    """Gabriel's rule: no program reads a mailbox. Only exports the user chooses."""
+    assert not hasattr(lecture, "depuis_gmail")
+    with pytest.raises(SystemExit):
+        statuts_mail.main(["--gmail"])
 
 
 @pytest.fixture
