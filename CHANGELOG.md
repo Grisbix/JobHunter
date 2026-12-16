@@ -4,6 +4,16 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.97.0 — 2026-12-16
+
+A faster morning run, a shorter offer check, and a daily triage that only shows new offers.
+
+- **Rejecting an offer in the daily triage works.** After « Pas intéressé », « Retirer de la file » refused the offer as if you had applied to it. A rejected offer can now leave the queue; an offer you applied to still stays.
+- **The daily triage shows recent offers only.** It lists the good offers found in the last 14 days that you have not opened yet, not every good offer ever collected.
+- **A shorter offer check.** When Workday answers with an anti-bot challenge, the check stops asking it at once, with no hour-long waits, and leaves it alone for the refusal wait set in your profile. From the application, the check now waits once on a rate limit; what is left resumes at the next check. When the archive is on, only the good Workday offers are checked.
+- **A faster morning collection.** The SmartRecruiters companies no longer reload postings that are already in your queue or were already refused (16 min → 3 min), and Workday runs beside the other company sites instead of after them.
+- **CVs converted to PDF in batches**, in parallel: regenerating many CVs is several times faster.
+
 ## 3.96.0 — 2026-12-16
 
 The application no longer touches your mailbox, and says what it carries.
