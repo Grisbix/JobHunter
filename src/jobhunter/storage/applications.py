@@ -98,8 +98,22 @@ def hors_suivi(oids: set[str], chemin: Chemin | None = None) -> tuple[set[str], 
     Raises:
         SuiviIllisible: the tracker cannot be read; nothing leaves blind.
     """
-    suivies = set(charger(chemin, strict=True))
+    suivies = {oid for oid, c in charger(chemin, strict=True).items() if retient(c)}
     return oids - suivies, len(oids & suivies)
+
+
+# A rejection is a decision about an offer, not an application: « pas intéressé » then
+# « Retirer de la file » was refused as if the offer had been applied to (the user,
+# 2026-12-16). An entry that was ever applied to, or sent, keeps holding its offer.
+REJETS = frozenset({"pas intéressé", "mauvaise"})
+_ENVOYEE = frozenset({"postulé", "relancé", "entretien", "refus"})
+
+
+def retient(c: Candidature) -> bool:
+    """True when this tracker entry keeps its offer in the queue (a real application)."""
+    if c.get("s") not in REJETS or c.get("envoi") or c.get("preuve"):
+        return True
+    return any(len(e) > 1 and e[1] in _ENVOYEE for e in c.get("h") or [])
 
 
 def _lire(p: Path) -> Suivi:
