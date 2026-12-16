@@ -4,6 +4,14 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.98.0 — 2026-12-16
+
+A lighter installer, for real this time, and a shorter morning run.
+
+- **The installer leaves out PyMuPDF 2.** 3.96 meant to keep PyMuPDF on its 1.x series, but the installers and `install.bat` / `install.sh` still took version 2.2, with about 100 MB of components JobHunter does not use (onnxruntime, numpy, networkx). They now take 1.x, and a test keeps both version lists in step.
+- **Company career sites twice as fast.** While freehire is asked about a company, the guess of its recruiting tool (Greenhouse, Lever, Ashby…) runs beside it instead of after it: 20 min → 10 min for 150 companies, with the same offers found.
+- **The employer-site step no longer repeats itself.** An offer already missing from its employer's feed is searched again after 7 days, not every morning.
+
 ## 3.97.0 — 2026-12-16
 
 A faster morning run, a shorter offer check, and a daily triage that only shows new offers.
