@@ -253,3 +253,21 @@ def test_reseau_en_panne(monkeypatch):
 )
 def test_coquille(offres, attendu):
     assert S.coquille(offres) is attendu
+
+
+@pytest.mark.parametrize(
+    ("marque", "attendu"),
+    [
+        (None, True),
+        ("absente du flux 2026-12-16", False),  # noted today
+        ("absente du flux 2026-12-10", False),  # 6 days ago
+        ("absente du flux 2026-12-09", True),  # 7 days: searched again
+        ("absente du flux ?", True),  # unreadable date: searched
+    ],
+)
+def test_a_chercher(marque, attendu):
+    """An offer missing from its employer's feed is not searched again every morning:
+    each search costs a request per offer, at Workday's pace (step 4c, 22 min for 0
+    found on 2026-12-16)."""
+    o = {"site_final": marque} if marque else {}
+    assert S.a_chercher(o, datetime.date(2026, 12, 16)) is attendu
