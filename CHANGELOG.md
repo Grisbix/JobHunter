@@ -4,6 +4,12 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.99.0 — 2026-12-17
+
+Fewer offers asking for more experience than you set.
+
+- **Required experience read in two more ways.** « …réglementaires.6 à 9 ans d'expérience », with the number glued to the previous sentence, was read as no requirement. So was « 5+ years of technical product or program management experience », where the word *experience* comes after the field. Both now count: on a queue of 19,000 offers, 76 asking 5 years or more leave at the next sort instead of reaching the daily triage.
+
 ## 3.98.0 — 2026-12-16
 
 A lighter installer, for real this time, and a shorter morning run.
