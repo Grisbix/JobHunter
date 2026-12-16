@@ -358,3 +358,13 @@ made 13 of the 16 minutes of the ATS pass; 690 were for postings the merge then 
 now asks the merge's memory first, in the merge's own order. Workday, which waits on its
 own rhythm, also runs beside the ATS instead of after them: other hosts, so no host is
 asked more often.
+
+**A 429 is not always a rate limit: read the headers.** On 16/12/2026 every Workday host
+answered 429 with `cf-mitigated: challenge` and an HTML page: Cloudflare's anti-bot
+challenge, a refusal. Read as a rate limit, it was waited out 15 to 60 minutes at a
+time and asked again: a manual availability check slept 2 h 20 (11 s of CPU) for 1
+answer out of 15, the collection spent 9 min on Workday for nothing, and 1,420 Workday
+offers stayed « due at once » forever. `workday.est_refus` now closes Workday for the
+process at the first challenge, `_workday_refus.json` keeps it closed for
+`collecte.attente_refus_jours`, and the availability check only takes the Workday
+offers at `scoring.seuil_bonnes` or more (267 of 1,420 that day).

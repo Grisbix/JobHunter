@@ -256,3 +256,41 @@ def test_l_ordre_tourne():
     assert W._ordre(flux, "b") == [("b",), ("c",), ("a",)]
     assert W._ordre(flux, "zz") == flux
     assert W._ordre(flux, None) == flux
+
+
+# ── a Cloudflare challenge is a refusal, not a rate limit (16/12/2026) ──────────
+DEFI = {"cf-mitigated": "challenge", "server": "cloudflare"}
+
+
+def test_un_defi_ferme_workday_sans_pause(banc):
+    banc["forcees"][0] = Rep(429, None, DEFI)
+    assert _lancer() == []
+    assert W.RYTHME.ferme and W.RYTHME.refuse
+    assert banc["appels"] == [""]  # not asked again after the shared pause
+    assert banc["attentes"] == [] or max(banc["attentes"]) < W.WORKDAY_ATTENTE_429
+    assert INCIDENTS["workday"]["défi anti-bot (cf-mitigated)"] >= 1
+
+
+def test_un_refus_ne_se_rouvre_pas(banc):
+    banc["forcees"][0] = Rep(429, None, DEFI)
+    _lancer()
+    W.RYTHME.rouvrir()  # what the availability check does after a pause
+    assert W.RYTHME.ferme and not W.RYTHME.tour()
+
+
+def test_un_refus_note_tient_l_attente(banc):
+    banc["forcees"][0] = Rep(429, None, DEFI)
+    _lancer()
+    assert W.refus_recent() == W.datetime.date.today().isoformat()
+    # The next process: nothing is asked of Workday.
+    W.RYTHME.reinitialiser()
+    assert _lancer("u") == [] and banc["appels"] == [""]
+    # Once the wait is over (365 days at most), Workday is asked again.
+    plus_tard = W.datetime.date.today() + W.datetime.timedelta(days=366)
+    assert W.refus_recent(plus_tard) is None
+
+
+def test_un_429_ordinaire_n_est_pas_un_refus(banc):
+    banc["forcees"][0] = Rep(429)
+    _lancer()
+    assert not W.RYTHME.refuse and W.refus_recent() is None

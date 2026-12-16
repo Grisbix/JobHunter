@@ -70,6 +70,57 @@ WORKDAY_REFUS_MAX = 3  # 429s in a row, all tenants together: Workday closed for
 WORKDAY_BUDGET = 100  # requests per scan pass (~14 min of pass 1a); the rotation does the rest
 ROTATION = "_workday_rotation.json"
 
+# A CLOUDFLARE CHALLENGE IS A REFUSAL, NOT A RATE LIMIT (ADR 0004). On 2026-12-16 every
+# Workday host answered "429" with `cf-mitigated: challenge` and an HTML page: the
+# anti-bot asks to prove a human is there. Read as a rate limit, it was waited out and
+# asked again, 15 to 60 minutes at a time: 2 h of availability check for 1 offer out of
+# 15, 9 min of collection for nothing, and 1,420 offers never checked. It now stops
+# Workday for the process at once, is noted here, and nothing is asked of Workday
+# before `collecte.attente_refus_jours` (collect_policy) days. Nothing is worked around.
+REFUS = "_workday_refus.json"
+
+
+def _refus_chemin() -> Any:
+    from jobhunter import root as _racine
+
+    return _racine.dans(_commun.HERE, REFUS)
+
+
+def est_refus(r: Any) -> bool:
+    """An anti-bot challenge, whatever its status code (Cloudflare marks it)."""
+    entetes = getattr(r, "headers", None) or {}
+    try:
+        return str(entetes.get("cf-mitigated", "")).lower() == "challenge"
+    except AttributeError:
+        return False
+
+
+def refus_recent(aujourd_hui: datetime.date | None = None) -> str | None:
+    """The day of a refusal younger than the profile's wait, else None."""
+    import json
+
+    from jobhunter import collect_policy
+
+    try:
+        jour = json.loads(_refus_chemin().read_text(encoding="utf-8")).get("jour")
+        depuis = datetime.date.fromisoformat(str(jour))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+    today = aujourd_hui or datetime.date.today()
+    return str(jour) if 0 <= (today - depuis).days < collect_policy.attente_refus_jours() else None
+
+
+def _noter_refus() -> None:
+    from jobhunter.storage import atomic as _atomique
+
+    try:
+        _atomique.ecrire_json(
+            _refus_chemin(),
+            {"jour": datetime.date.today().isoformat(), "cause": "défi Cloudflare (cf-mitigated)"},
+        )
+    except OSError as e:
+        _log.warning(f"  Workday : refus non enregistré ({e})")
+
 
 class Rythme:
     """Minimum interval + shared pause + closing, for every Workday request.
@@ -92,10 +143,22 @@ class Rythme:
             self.budget = budget
             self.envoyees = 0
             self.intervalle = WORKDAY_INTERVALLE
+            self.refuse = False  # entry refused (anti-bot): closed, and never reopened
+            self._refus_lu = False  # the refusal file is read at the first turn
 
     def tour(self) -> bool:
         """Wait for our turn. False: Workday is closed or the pass budget is spent."""
         with self._verrou:
+            if not self._refus_lu:
+                self._refus_lu = True
+                jour = refus_recent()
+                if jour:
+                    self.ferme = self.refuse = True
+                    INCIDENTS["workday"]["refus récent (défi anti-bot)"] += 1
+                    _log.warning(
+                        f"  ✋ Workday : entrée refusée le {jour} (défi anti-bot) — "
+                        "aucune requête avant la fin de l'attente"
+                    )
             if self.ferme or (self.budget is not None and self.envoyees >= self.budget):
                 return False
             maintenant = time.monotonic()
@@ -107,7 +170,19 @@ class Rythme:
         return True
 
     def noter(self, r: Any) -> bool:
-        """Record an answer. True if it was a 429 (then everybody pauses)."""
+        """Record an answer. True if it was a 429 or a refusal (then nothing more is sent)."""
+        if est_refus(r):
+            with self._verrou:
+                deja = self.refuse
+                self.ferme = self.refuse = True
+            if not deja:
+                INCIDENTS["workday"]["défi anti-bot (cf-mitigated)"] += 1
+                _log.warning(
+                    "  ✋ Workday refuse l'entrée (défi anti-bot Cloudflare) — arrêt, "
+                    "pas de nouvel essai avant la fin de l'attente"
+                )
+                _noter_refus()
+            return True
         if getattr(r, "status_code", None) != 429:
             with self._verrou:
                 self.refus_de_suite = 0
@@ -137,6 +212,8 @@ class Rythme:
         is untouched. A 429 is waited out, never worked around (ADR 0004).
         """
         with self._verrou:
+            if self.refuse:  # a refusal is not waited out: it stays closed
+                return
             self.ferme = False
             self.refus_de_suite = 0
             self.prochain = max(self.prochain, time.monotonic())

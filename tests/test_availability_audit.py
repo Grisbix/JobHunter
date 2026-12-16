@@ -862,3 +862,26 @@ def test_ctrl_c_demande_l_arret_puis_quitte():
         with pytest.raises(KeyboardInterrupt):
             gerer(signal.SIGINT, None)  # the second one quits at once
     assert signal.getsignal(signal.SIGINT) is not gerer
+
+
+# ── Workday: only the good offers, and an anti-bot refusal is not waited (16/12/2026) ──
+def test_workday_seulement_les_bonnes_offres_si_retention(monkeypatch):
+    monkeypatch.setattr(a, "_seuil_bonnes", lambda: 8)
+    j = datetime.date(2026, 10, 2)
+    moyenne = offre(1, url=WD.format(1), source="workday 2026-08-01", fit=7)
+    bonne = offre(2, url=WD.format(2), source="workday 2026-08-01", fit=8)
+    avec_cv = offre(3, url=WD.format(3), source="workday 2026-08-01", fit=6, cv="CV.pdf")
+    linkedin = offre(4, url=L + "1000031", source="linkedin 2026-08-01", fit=7)
+    q = [moyenne, bonne, avec_cv, linkedin]
+    choisies = {o["entreprise"] for o in a.choisir_cibles(q, {}, {}, j, sans_faibles=True)}
+    assert choisies == {"E2", "E3", "E4"}  # LinkedIn at 7 is still checked
+    assert "E1" in {o["entreprise"] for o in a.choisir_cibles(q, {}, {}, j)}  # no retention
+
+
+def test_workday_refuse_aucune_pause_rien_marque(pauses, monkeypatch, rythme_neuf):
+    """A Cloudflare challenge: no 15-60 min pause, the offers stay due, nothing asked."""
+    rythme_neuf.ferme = rythme_neuf.refuse = True
+    monkeypatch.setattr(a, "controle_autre", lambda url: pytest.fail("no request"))
+    etat = {}
+    c = a.verifier_workday([offre(i, url=WD.format(i)) for i in range(3)], etat, 4, JOUR)
+    assert c["reportee"] == 3 and etat == {} and not pauses
