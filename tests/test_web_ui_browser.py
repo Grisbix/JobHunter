@@ -271,3 +271,44 @@ def test_menu_replie_s_ouvre_au_survol(fenetre):
     p.wait_for_function("!document.body.classList.contains('menu-survol')")
     assert p.evaluate("document.body.classList.contains('menu-replie')")  # still folded
     assert appels(p, "regler") == [] or all(a[0]["menu"] == "etroit" for a in appels(p, "regler"))
+
+
+# --- daily triage: the reject buttons, with the mouse ----------------------------------
+# Only the X key was tested (the user, 2026-12-16: « écarter une offre qui ne convient
+# pas dans le tri du jour ne fonctionne pas »).
+
+_OFFRE_TRI = {"id": "A|P", "poste": "Analyste ESG", "entreprise": "A", "fit": 9, "contrat": "CDI"}
+
+
+def _tri(fenetre, **reponses):
+    p = fenetre(
+        bienvenue={"profil": True},
+        a_trier={"total": 1, "ids": ["A|P"]},
+        offre=_OFFRE_TRI,
+        **reponses,
+    )
+    p.wait_for_function("typeof aller === 'function'")
+    p.evaluate("aller('tri')")
+    p.get_by_text("Analyste ESG").first.wait_for()
+    return p
+
+
+def test_tri_pas_interesse_a_la_souris(fenetre):
+    p = _tri(fenetre, marquer={"ok": True, "n": 1})
+    p.get_by_role("button", name="Pas intéressé").click()
+    p.wait_for_function("window.__appels.some((a) => a[0] === 'marquer')")
+    assert appels(p, "marquer") == [["A|P", "pas intéressé"]]
+
+
+def test_tri_retirer_avec_un_motif_a_la_souris(fenetre):
+    p = _tri(
+        fenetre,
+        motifs=["Hors domaine", "Trop junior"],
+        ecarter={"ok": True, "retirees": 1, "exclusions": 1, "gardees": 0},
+    )
+    p.locator("summary", has_text="Plus…").click()
+    p.get_by_text("Retirer de la file, avec un motif…").click()
+    p.get_by_role("button", name="Hors domaine").click()
+    p.get_by_role("button", name="Écarter", exact=True).click()
+    p.wait_for_function("window.__appels.some((a) => a[0] === 'ecarter')")
+    assert appels(p, "ecarter") == [[["A|P"], "Hors domaine"]]

@@ -206,3 +206,18 @@ def test_texte_ajoute_sans_lire_l_annexe(monkeypatch, tmp_path):
     with queue_io.transaction(q, descriptions=False) as offres:
         offres[1]["description"] = "texte de C"
     assert queue_io._lire_descriptions() == {"A|B": "texte de A", "C|D": "texte de C"}
+
+
+def test_un_rejet_ne_retient_pas_l_offre(monkeypatch):
+    """« Pas intéressé » then « Retirer de la file » was refused as an application
+    (the user, 2026-12-16: « écarter une offre … ne fonctionne pas »)."""
+    suivi = {
+        "A|rejet": {"s": "pas intéressé", "d": "2026-12-16"},
+        "A|mauvaise": {"s": "mauvaise", "d": "2026-12-16", "n": "hors domaine"},
+        "A|postule": {"s": "postulé", "d": "2026-12-01"},
+        "A|apres": {"s": "pas intéressé", "h": [["2026-11-01", "postulé"]]},
+        "A|envoi": {"s": "mauvaise", "envoi": "déclaré"},
+        "A|a_postuler": {"s": "à postuler"},
+    }
+    monkeypatch.setattr(applications, "charger", lambda *a, **k: suivi)
+    assert api._hors_suivi(set(suivi)) == ({"A|rejet", "A|mauvaise"}, 4)
