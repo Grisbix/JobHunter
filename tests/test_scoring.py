@@ -194,6 +194,18 @@ def test_role_commercial_penalise():
         ("Alternance. Société fondée il y a 10 ans.", 0),  # an isolated "10 ans" is noise
         ("40 ans d'expérience de notre société", 0),  # beyond 15: age or seniority
         ("Poste ouvert à tous profils", 0),
+        # A number glued to the previous sentence's full stop (Collective.work,
+        # 2026-12-16): the decimal guard took "s.6" for "3.6" and read 0.
+        ("Maquettes conformes aux modèles réglementaires.6 à 9 ans d'expérience", 6),
+        ("Note de 3.5 ans d'expérience", 0),
+        # The trigger word after the field, beyond the right window (Amazon, IUCN).
+        ("5+ years of technical product or program management experience", 5),
+        ("7 years of full-time professional experience", 7),
+        ("Minimum 3 years of full-time work or research experience", 3),
+        (
+            "Founded 8 years ago. Years of growth and experience.",
+            0,
+        ),  # a decimal is still not a requirement
     ],
 )
 def test_experience_years(texte, ans):

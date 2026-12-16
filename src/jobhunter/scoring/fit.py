@@ -98,13 +98,25 @@ def skills_in(text: str | None) -> set[str]:
 
 # ── Required experience detector ──
 # Not the "5" of "3.5 years": a digit after a decimal point is not a number of years.
-_EXP_NUM = re.compile(r"(?<![\d.,])(\d{1,2})\s*(?:\+|ans?|an\b|années?|years?|yrs?)\+?", re.I)
+# A digit after "." or "," is a decimal ("3.5 ans") only when a digit comes before
+# the separator: "réglementaires.6 à 9 ans" is a sentence glued to the next one.
+_EXP_NUM = re.compile(
+    r"(?<!\d)(?<!\d[.,])(\d{1,2})\s*(?:\+|ans?|an\b|années?|years?|yrs?)\+?", re.I
+)
 # "years of" alone is not a context: "over 15 years of working together" is the
 # company's age. "5 years of relevant experience" still has "experien" in its window.
 _EXP_CTX = re.compile(
     r"(exp[ée]rien|experien|ann[ée]es?\s+d|d['e]\s*exp(?!ert)|years?\s+of\s+(?:relevant|related|"
     r"professional|post|combined|progressive|industry|prior|previous|practical|hands-on|"
     r"demonstrated|proven|direct|work\s+exp))",
+    re.I,
+)
+# The trigger word far to the RIGHT, after the field: « 5+ years of technical product or
+# program management experience », « 7 years of full-time professional experience ».
+# The right window (28 characters) missed them: 106 offers read 0 at 5 years or more
+# (2026-12-16). Five words at most, inside the same sentence.
+_EXP_APRES_LONG = re.compile(
+    r"^\W{0,3}(?:(?:years?|yrs?|ans|ann[ée]es?)\W{0,3})?(?:of|d'|de)\s+(?:[\w/&,'-]+\s+){0,5}?(?:exp[ée]rience|experience)\b",
     re.I,
 )
 # Years that describe someone else: "une équipe apportant en moyenne 10 ans
@@ -255,8 +267,11 @@ def experience_detail(text: str | None, titre: str | None = None) -> tuple[int, 
         # came out at exp_requise = 0. On the RIGHT we stay tight: "5 ans"
         # followed thirty characters further by an "expérience" belonging to
         # the next sentence says nothing about that number.
+        # Except right after the unit: « N years of <field> experience » (_EXP_APRES_LONG).
         ctx = t[max(0, a - 70) : min(len(t), b + 28)]
-        if not _EXP_CTX.search(ctx) or _EXP_AUTRUI.search(t[max(0, a - 30) : a]):
+        if not (_EXP_CTX.search(ctx) or _EXP_APRES_LONG.match(t[b : b + 90])):
+            continue
+        if _EXP_AUTRUI.search(t[max(0, a - 30) : a]):
             continue
         apres = t[b : b + 50]
         if _EXP_AUTRUI_APRES.search(apres):
