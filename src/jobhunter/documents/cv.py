@@ -399,9 +399,8 @@ def cvs_une_page(
         to_pdf_lot(list(docs.values()))
         suivants = []
         for k, cv in docs.items():
-            pdf: Path | None = cv.with_suffix(".pdf")
-            if not pdf.exists() or pdf.stat().st_mtime < debut:
-                pdf = None
+            fait = cv.with_suffix(".pdf")
+            pdf = fait if fait.exists() and fait.stat().st_mtime >= debut else None
             res[k] = (cv, pdf)
             # A CV retouched by hand stays as the user left it: no attempt changes it,
             # so trying again would only repeat the warning (16/12/2026: five times).
