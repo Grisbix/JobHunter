@@ -7,6 +7,7 @@ English dates never refreshed, and the format pass erasing the "retouched by han
 """
 
 from datetime import date
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -175,8 +176,71 @@ def test_pdf_par_lots(tmp_path, monkeypatch):
 
     monkeypatch.setattr(rendering, "soffice", lambda: "soffice")
     monkeypatch.setattr(rendering.subprocess, "run", run)
-    assert rendering.to_pdf_lot(fichiers, lot=2) == 5
+    assert rendering.to_pdf_lot(fichiers, lot=2, paralleles=1) == 5
     assert len(appels) == 3  # 2 + 2 + 1, not 5
+
+
+def test_pdf_lots_paralleles_profils_distincts(tmp_path, monkeypatch):
+    """Several instances at once, never two on one profile, every profile removed."""
+    import threading
+
+    fichiers = [tmp_path / f"L{i}.docx" for i in range(12)]
+    en_cours, profils_vus, pic = set(), [], [0]
+    verrou = threading.Lock()
+    ensemble = threading.Barrier(3, timeout=10)  # breaks if the three never overlap
+
+    def run(cmd, **kw):
+        profil = next(x for x in cmd if x.startswith("-env:UserInstallation="))
+        with verrou:
+            assert profil not in en_cours  # one instance per profile
+            en_cours.add(profil)
+            profils_vus.append(profil)
+            pic[0] = max(pic[0], len(en_cours))
+        ensemble.wait()
+        for x in cmd:
+            if x.endswith(".docx"):
+                (tmp_path / (Path(x).stem + ".pdf")).write_bytes(b"%")
+        with verrou:
+            en_cours.discard(profil)
+        return SimpleNamespace(returncode=0)
+
+    crees = []
+
+    def mkdtemp(prefix=""):
+        d = tmp_path / f"{prefix}{len(crees)}"
+        d.mkdir()
+        crees.append(d)
+        return str(d)
+
+    monkeypatch.setattr(rendering, "soffice", lambda: "soffice")
+    monkeypatch.setattr(rendering.subprocess, "run", run)
+    monkeypatch.setattr(rendering.tempfile, "mkdtemp", mkdtemp)
+    assert rendering.to_pdf_lot(fichiers, paralleles=3) == 12
+    assert pic[0] == 3  # 12 files spread over 3 instances, not one batch
+    assert len(set(profils_vus)) == 3
+    assert crees and not any(d.exists() for d in crees)  # profiles removed
+
+
+def test_to_pdf_profil_prive_reutilise(monkeypatch, tmp_path):
+    """A PDF alone runs on this process's own profile, the same on every call: a
+    LibreOffice hanging on the default profile cannot take it (16/12/2026, 90 min)."""
+    cmds = []
+    monkeypatch.setattr(rendering, "soffice", lambda: "soffice")
+    monkeypatch.setattr(rendering.subprocess, "run", lambda cmd, **kw: cmds.append(cmd))
+    monkeypatch.setattr(rendering, "_PROFIL", tmp_path / "profil")
+    rendering.to_pdf(tmp_path / "a.docx")
+    rendering.to_pdf(tmp_path / "b.docx")
+    profils = [x for c in cmds for x in c if x.startswith("-env:UserInstallation=")]
+    assert len(profils) == 2 and profils[0] == profils[1]
+    assert profils[0].endswith("/profil")
+
+
+def test_pdf_lot_sous_la_longueur_de_ligne(monkeypatch):
+    """Windows refuses a command line over 32 767 characters (WinError 206)."""
+    longs = [Path("C:/x/" + "n" * 200 + f"{i}.docx") for i in range(300)]
+    paquets = rendering._paquets(longs, 150, 1)
+    assert sum(len(p) for p in paquets) == 300
+    assert all(sum(len(str(f)) + 3 for f in p) <= rendering.LIGNE_MAX for p in paquets)
 
 
 def test_pdf_par_lots_sans_libreoffice(monkeypatch, tmp_path):

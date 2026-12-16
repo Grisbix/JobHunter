@@ -133,7 +133,7 @@ Added by the audit of 2026-11-03: 23 programs were missing from this page.
 | `verify_ats_slugs.py` | Does a guessed ATS feed really belong to the targeted company (lever/cic is not the CIC bank). |
 | `wtj_desc.py` | Welcome to the Jungle descriptions, from the JSON the page carries. |
 | `add_vie.py` | Adds a V.I.E offer (single-page site the scan cannot read) with CV and letter. |
-| `regenerate_docs.py` | Redoes existing letters and CVs with the current generator. |
+| `regenerate_docs.py` | Redoes existing letters and CVs with the current generator; the CVs that overflow are fitted on one page in batches (`cv.cvs_une_page`). |
 | `proofread_letters.py` | Re-reads the generated letters and reports what is wrong, changing nothing. |
 | `check_repetitions.py` | Repetitions in the generated letters. |
 | `first_launch.py` | Creates the profile from the CV (`jobhunter profile <cv>`). |
@@ -336,3 +336,16 @@ child cleanly); `test_pipeline_de_chaque_profil` still replaced `run`, so the su
 started a real daily pipeline that collected from the web for 80 minutes, in the test's
 temporary root. The test now replaces `Popen` and sets `run` to `None`, so a leftover
 call fails at once.
+
+**A step cut by its timer starts again from zero the next day.** Step 5a redoes every
+CV when `CV/Facts.json` changes, and notes the change only once it has finished. From 13
+to 16/12/2026 it never finished: the CVs that overflow one page were retried one by one,
+a LibreOffice start per CV and per attempt (3.2 s each, ~700 CVs), so the 60-minute timer
+cut it every morning and the next run redid the 1372 CVs. Any work over many documents
+goes through `rendering.to_pdf_lot`, which converts in batches on several instances at once.
+
+**LibreOffice on its default profile can be taken by another instance.** On 16/12/2026,
+every PDF of step 5 waited its full 90 s (30 folders, cut at 90 min), while the same call
+run by hand later took 1 s; the instance that held the default profile was not found.
+Every conversion now runs on a private profile: `to_pdf` one per process, `to_pdf_lot`
+one per instance.
