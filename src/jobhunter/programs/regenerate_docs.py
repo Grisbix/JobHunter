@@ -32,7 +32,6 @@ to think of « Refaire ».
 """
 
 import argparse
-import subprocess
 import sys
 import time
 import urllib.parse
@@ -48,11 +47,6 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union
 from jobhunter import paths as chemins
 
 SORTIE = {"lettre": chemins.LT_PAR_OFFRE, "cv": chemins.CV_PAR_OFFRE}
-
-# LibreOffice converts in BATCH. One conversion at a time costs 1.2 s, most
-# of which is the program start-up: 3336 letters would take more than an
-# hour. A single start-up for 150 files brings that down to a few minutes.
-LOT_PDF = 150
 
 # The fact-bank fingerprint the existing CVs were last redone with.
 ETAT_FAITS = "_cv_faits.json"
@@ -91,23 +85,14 @@ def stem_de(url):
 
 
 def convertir(fichiers, exe, dossier):
-    """The .docx -> .pdf, in batches. Returns the number of PDFs produced."""
-    faits = 0
-    for i in range(0, len(fichiers), LOT_PDF):
-        lot = fichiers[i : i + LOT_PDF]
-        try:
-            subprocess.run(
-                [exe, "--headless", "--convert-to", "pdf", "--outdir", str(dossier)]
-                + [str(f) for f in lot],
-                check=True,
-                capture_output=True,
-                timeout=60 + 8 * len(lot),
-            )
-            faits += sum(1 for f in lot if f.with_suffix(".pdf").exists())
-        except Exception as e:  # noqa: BLE001
-            print(f"  ! lot PDF {i // LOT_PDF + 1} : {type(e).__name__}")
-        print(f"    PDF … {min(i + LOT_PDF, len(fichiers))}/{len(fichiers)}")
-    return faits
+    """The .docx -> .pdf, several LibreOffice instances at once. Returns the PDFs made.
+
+    documents.rendering.to_pdf_lot: one batch at a time took 35 s for 150 CVs, six
+    instances 10 s (2026-12-16).
+    """
+    from jobhunter.documents.rendering import to_pdf_lot
+
+    return to_pdf_lot([Path(f) for f in fichiers], Path(dossier))
 
 
 def main(argv=None):
@@ -240,34 +225,43 @@ def _refaire(a):
             "Installe LibreOffice (libreoffice.org), puis relance « Refaire »."
         )
         return 2
-    print(f"\nConversion PDF, par lots de {LOT_PDF} :")
+    print(f"\nConversion PDF, {len(faits)} documents :")
     t1 = time.time()
     n = convertir(faits, exe, dossier)
     print(f"{n} PDF ecrits — {time.time() - t1:.0f} s")
     if a.cv:
         # ONE PAGE, ALWAYS. The automatic facts (cv_auto) add
-        # lines; the batch conversion does not look at pages. We redo
-        # one by one those that overflow, with the lightenings of CV/Faits.json.
-        from jobhunter.documents import _pages_pdf, cv_une_page
+        # lines; the batch conversion does not look at pages. Those that overflow are
+        # redone with the lightenings of CV/Faits.json, each attempt as one batch.
+        from jobhunter.documents import _pages_pdf
+        from jobhunter.documents.cv import cvs_une_page
 
-        par_stem = offres_de
         trop = [p for p in faits if _pages_pdf(dossier / (Path(p).stem + ".pdf")) > 1]
-        print(f"{len(trop)} CV sur plus d'une page, repris un par un")
+        print(f"{len(trop)} CV sur plus d'une page, repris par lots")
+        travaux = []
         for p in trop:
-            o = par_stem.get(Path(p).stem)
+            o = offres_de.get(Path(p).stem)
             if o is None:
                 continue
             off = dict(
                 company=o.get("entreprise") or "",
                 role=o.get("poste") or "",
                 offer_text=f"{o.get('poste', '')} {o.get('description', '')}",
+                # as in the first pass: without them, the one-page CV lost what
+                # the missions and the profile had chosen
+                missions=(o.get("missions") or "")[:400],
+                profil=(o.get("profil") or "")[:300],
                 domaine=o.get("domaine"),
                 rh=o.get("rh"),
             )
             lg = langue_offre(
                 o.get("poste") or "", o.get("description") or "", o.get("localisation") or ""
             )
-            cv_une_page(off, nom=Path(p).stem, langue=lg)
+            travaux.append((off, Path(p).stem, lg))
+        t2 = time.time()
+        res = cvs_une_page(travaux)
+        encore = sum(1 for _cv, pdf in res if pdf and _pages_pdf(pdf) > 1)
+        print(f"  repris en {time.time() - t2:.0f} s ; {encore} encore sur plus d'une page")
     return 0
 
 

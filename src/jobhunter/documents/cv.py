@@ -19,7 +19,7 @@ from jobhunter import paths as chemins
 from jobhunter import profile as _P
 from jobhunter.documents import generated as _generes
 from jobhunter.documents.common import CV_ATS, _de, _slug, titre_poste
-from jobhunter.documents.rendering import to_pdf
+from jobhunter.documents.rendering import to_pdf, to_pdf_lot
 from jobhunter.scoring.lexicon import cv_variant_key
 
 _log = _journal.journal(__name__)
@@ -364,3 +364,53 @@ def cv_une_page(
         if not pdf or _pages_pdf(pdf) <= 1:
             break
     return cv, pdf
+
+
+def cvs_une_page(
+    travaux: list[tuple[dict[str, Any], str | None, str]],
+) -> list[tuple[Path | None, Path | None]]:
+    """`cv_une_page` for many CVs at once: each attempt is one batch conversion.
+
+    `travaux` holds (offer, nom, langue). Round after round, every CV still on two
+    pages moves to its next attempt (`essais_une_page`, same order as `cv_une_page`),
+    and the round's documents are converted together (`to_pdf_lot`, several instances).
+    One LibreOffice start per CV and per attempt cost 3.2 s a CV: the 1372 CVs of a
+    fact-bank change took over an hour, cut by the daily run's timer every day from
+    13 to 16/12/2026, so never finished. Returns (docx, pdf) in the order of `travaux`.
+    """
+    import time
+
+    chemins.preparer()
+    essais = [essais_une_page(o, lg) for o, _nom, lg in travaux]
+    rang = [0] * len(travaux)
+    res: list[tuple[Path | None, Path | None]] = [(None, None)] * len(travaux)
+    en_cours = list(range(len(travaux)))
+    while en_cours:
+        docs: dict[int, Path] = {}
+        for k in en_cours:
+            offer, nom, langue = travaux[k]
+            allege, auto, retire = essais[k][rang[k]]
+            cv = tailor_cv(offer, nom=nom, langue=langue, allege=allege, auto=auto, retire=retire)
+            if cv:
+                docs[k] = cv
+                if rang[k]:  # our previous attempt's PDF: never read it as this one
+                    cv.with_suffix(".pdf").unlink(missing_ok=True)
+        debut = time.time() - 1  # an older PDF predates this run: not this attempt's
+        to_pdf_lot(list(docs.values()))
+        suivants = []
+        for k, cv in docs.items():
+            fait = cv.with_suffix(".pdf")
+            pdf = fait if fait.exists() and fait.stat().st_mtime >= debut else None
+            res[k] = (cv, pdf)
+            # A CV retouched by hand stays as the user left it: no attempt changes it,
+            # so trying again would only repeat the warning (16/12/2026: five times).
+            if (
+                pdf
+                and _pages_pdf(pdf) > 1
+                and rang[k] + 1 < len(essais[k])
+                and not _generes.retouche(cv)
+            ):
+                rang[k] += 1
+                suivants.append(k)
+        en_cours = suivants
+    return res

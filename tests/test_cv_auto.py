@@ -355,6 +355,104 @@ def test_cv_une_page_garde_les_faits_importants(monkeypatch, tmp_path):
     assert vus[-1] == (2, True, 2)  # the most important fact kept, not the generic CV
 
 
+def test_cvs_une_page_par_lots(monkeypatch, tmp_path):
+    """Many CVs: one batch conversion per round, not one per CV and attempt; each CV
+    stops at its first one-page attempt, in the order of cv_une_page."""
+    from jobhunter.documents import cv as module_cv
+
+    essais_vus: dict[str, list] = {}
+
+    def faux_tailor(offer, nom=None, langue="fr", allege=0, auto=True, retire=0):
+        essais_vus.setdefault(nom, []).append((allege, auto, retire))
+        p = tmp_path / f"{nom}.docx"
+        p.write_text(f"{allege},{auto},{retire}")
+        return p
+
+    lots = []
+
+    def faux_lot(fichiers, *a, **k):
+        lots.append(len(fichiers))
+        for f in fichiers:
+            f.with_suffix(".pdf").write_text(f.read_text())
+        return len(fichiers)
+
+    def pages(pdf):
+        allege, _auto, retire = pdf.read_text().split(",")
+        if pdf.stem == "court":
+            return 1
+        return 1 if int(retire) >= 2 else 2  # "long" fits once two facts are out
+
+    monkeypatch.setattr(module_cv, "cv_sur_mesure", lambda offer: None)
+    monkeypatch.setattr(cv_auto, "banque", lambda: TROIS)
+    monkeypatch.setattr(module_cv, "tailor_cv", faux_tailor)
+    monkeypatch.setattr(module_cv, "to_pdf_lot", faux_lot)
+    monkeypatch.setattr(module_cv, "_pages_pdf", pages)
+    monkeypatch.setattr(module_cv._generes, "retouche", lambda p: False)
+    res = module_cv.cvs_une_page(
+        [({"offer_text": "x"}, "court", "fr"), ({"offer_text": "x"}, "long", "fr")]
+    )
+    assert essais_vus["court"] == [(0, True, 0)]
+    assert essais_vus["long"][-1] == (2, True, 2)  # the most important fact kept
+    assert lots == [2, 1, 1, 1, 1]  # one conversion per round, both CVs in the first
+    assert [cv.stem for cv, _pdf in res] == ["court", "long"]
+    assert all(pdf is not None for _cv, pdf in res)
+
+
+def test_cvs_une_page_pdf_rate_pas_lu_comme_neuf(monkeypatch, tmp_path):
+    """A failed conversion: the previous attempt's PDF is not read as this one's."""
+    from jobhunter.documents import cv as module_cv
+
+    def faux_tailor(offer, nom=None, langue="fr", allege=0, auto=True, retire=0):
+        p = tmp_path / f"{nom}.docx"
+        p.write_text("x")
+        return p
+
+    tours = []
+
+    def faux_lot(fichiers, *a, **k):
+        tours.append(1)
+        if len(tours) == 1:  # the first round converts; the second fails
+            for f in fichiers:
+                f.with_suffix(".pdf").write_text("2 pages")
+        return 0
+
+    monkeypatch.setattr(module_cv, "cv_sur_mesure", lambda offer: None)
+    monkeypatch.setattr(cv_auto, "banque", lambda: TROIS)
+    monkeypatch.setattr(module_cv, "tailor_cv", faux_tailor)
+    monkeypatch.setattr(module_cv, "to_pdf_lot", faux_lot)
+    monkeypatch.setattr(module_cv, "_pages_pdf", lambda pdf: 2)
+    monkeypatch.setattr(module_cv._generes, "retouche", lambda p: False)
+    ((cv, pdf),) = module_cv.cvs_une_page([({"offer_text": "x"}, "a", "fr")])
+    assert len(tours) == 2 and pdf is None  # stops, says no PDF, no stale page count
+
+
+def test_cvs_une_page_cv_retouche_un_seul_essai(monkeypatch, tmp_path):
+    """A CV retouched by hand is kept as is: no further attempt, no repeated warning."""
+    from jobhunter.documents import cv as module_cv
+
+    vus = []
+
+    def faux_tailor(offer, nom=None, langue="fr", allege=0, auto=True, retire=0):
+        vus.append(retire)
+        p = tmp_path / f"{nom}.docx"
+        p.write_text("x")
+        return p
+
+    def faux_lot(fichiers, *a, **k):
+        for f in fichiers:
+            f.with_suffix(".pdf").write_text("2 pages")
+        return len(fichiers)
+
+    monkeypatch.setattr(module_cv, "cv_sur_mesure", lambda offer: None)
+    monkeypatch.setattr(cv_auto, "banque", lambda: TROIS)
+    monkeypatch.setattr(module_cv, "tailor_cv", faux_tailor)
+    monkeypatch.setattr(module_cv, "to_pdf_lot", faux_lot)
+    monkeypatch.setattr(module_cv, "_pages_pdf", lambda pdf: 2)
+    monkeypatch.setattr(module_cv._generes, "retouche", lambda p: True)
+    module_cv.cvs_une_page([({"offer_text": "x"}, "a", "fr")])
+    assert vus == [0]
+
+
 # ── a bank written before 12/12/2026 converts itself, with the same CV ────────────
 def _ancienne():
     """Old meaning: the LOWEST number came first under the anchor."""
