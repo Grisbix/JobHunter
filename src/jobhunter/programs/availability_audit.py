@@ -416,6 +416,15 @@ def verifier_workday(cibles, etat, pauses_max, aujourd_hui, fin=None):
             if _fini(fin):
                 c["reportee"] += len(cibles) - i
                 return c
+            if _wd.RYTHME.refuse:
+                # An anti-bot refusal is not waited out (ADR 0004): no pause, the
+                # offers stay due for the pass after the refusal's wait.
+                print(
+                    f"  ✋ Workday refuse l'entrée (défi anti-bot) — "
+                    f"{len(cibles) - i} offre(s) non controlee(s), pas de pause"
+                )
+                c["reportee"] += len(cibles) - i
+                return c
             if _wd.RYTHME.ferme:
                 attente = min(15 * 60 * 2**pauses, 60 * 60)
                 if pauses >= pauses_max or (fin is not None and time.monotonic() + attente >= fin):
@@ -843,6 +852,16 @@ def _fit(o):
         return 0
 
 
+def _seuil_bonnes():
+    """The profile's « good offer » score (`scoring.seuil_bonnes`, 8), as on every screen."""
+    from jobhunter import profile as _P
+
+    try:
+        return int(_P.get("scoring.seuil_bonnes", 8) or 8)
+    except Exception:  # noqa: BLE001 — no profile (tests, first launch): the default
+        return 8
+
+
 def choisir_cibles(q, etat, suivi, j, frais=0, sans_faibles=False):
     """The offers to check today, the most important first.
 
@@ -872,6 +891,7 @@ def choisir_cibles(q, etat, suivi, j, frais=0, sans_faibles=False):
         return jours(base + zlib.crc32(queue_io.oid(o).encode()) % 3)
 
     revue_recente = jours(2)
+    seuil_bonnes = _seuil_bonnes()
     # A site that refused entry (APEC behind DataDome, Glassdoor, Indeed)
     # will refuse again tomorrow: asking again every day proves nothing and
     # exposes us to being banned from the collection TOO. Once a month is enough.
@@ -889,6 +909,16 @@ def choisir_cibles(q, etat, suivi, j, frais=0, sans_faibles=False):
         # so only when a retention is set (`sans_faibles`), or it would stay forever.
         # One with a CV, a letter or an action is still checked.
         if sans_faibles and _fit(o) <= FIT_FAIBLE and retention.intacte(o):
+            continue
+        # WORKDAY: ONLY THE GOOD OFFERS. One request every 8 s at best, behind an
+        # anti-bot: on 2026-12-16, 1,152 of the 1,420 Workday offers due had a fit of 5
+        # to 7, never shown in the triage. Same exceptions as above.
+        if (
+            sans_faibles
+            and est_workday(o.get("url"))
+            and _fit(o) < seuil_bonnes
+            and retention.intacte(o)
+        ):
             continue
         # SEEN AGAIN BY THE COLLECTION = OPEN. If a source served the offer again in the
         # last two days (vu_le, set at merge), it is online: checking

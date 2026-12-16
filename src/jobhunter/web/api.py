@@ -729,9 +729,12 @@ TACHES: dict[str, tuple[str, list[str]]] = {
     "relance": ("Brouillon de relance", ["jobhunter.programs.follow_ups", "--brouillon-de"]),
     "regenerer_cv": ("Refaire les CV", ["jobhunter.programs.regenerate_docs", "--cv"]),
     "regenerer_lettres": ("Refaire les lettres", ["jobhunter.programs.regenerate_docs"]),
+    # One pause on a rate limit, like the morning step 4b: what is left resumes at the
+    # next check (_availability_audit.json). Four pauses kept the window busy up to
+    # 2 h 45 on LinkedIn 429s after the morning batch (the user, 2026-12-16).
     "disponibilite": (
         "Contrôle des offres fermées",
-        ["jobhunter.programs.availability_audit", "--supprime"],
+        ["jobhunter.programs.availability_audit", "--supprime", "--pauses", "1"],
     ),
     "sites_carrieres": (
         "Offres des entreprises vues",

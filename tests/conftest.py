@@ -207,7 +207,7 @@ def _compteur_api_jetable(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _rythme_workday_neuf(monkeypatch):
+def _rythme_workday_neuf(monkeypatch, tmp_path_factory):
     """Workday's shared rhythm (3.92): fresh for every test, no interval between requests.
 
     Its state is process-wide: a test that closed it (three 429s) would leave every
@@ -216,6 +216,9 @@ def _rythme_workday_neuf(monkeypatch):
     from jobhunter.sources import workday
 
     monkeypatch.setattr(workday, "WORKDAY_INTERVALLE", 0)
+    # Never the real data's refusal file: a refusal noted there would close Workday.
+    refus = tmp_path_factory.mktemp("workday") / workday.REFUS
+    monkeypatch.setattr(workday, "_refus_chemin", lambda: refus)
     workday.RYTHME.reinitialiser()
     yield
     workday.RYTHME.reinitialiser()
