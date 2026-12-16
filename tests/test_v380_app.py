@@ -50,6 +50,17 @@ def test_tri_bonnes_jamais_ouvertes_meilleures_d_abord(donnees):
     assert a.a_trier()["ids"] == ["A|P"]
 
 
+def test_tri_seulement_les_offres_recentes(donnees):
+    """« Tri du jour »: an offer collected more than TRI_JOURS days ago is not shown."""
+    a = _api(
+        [
+            {"entreprise": "A", "poste": "P", "fit": 10, "statut": _scan(api_mod.TRI_JOURS + 1)},
+            {"entreprise": "B", "poste": "P", "fit": 8, "statut": _scan(api_mod.TRI_JOURS)},
+        ]
+    )
+    assert a.a_trier() == {"total": 1, "ids": ["B|P"]}
+
+
 def test_archiver_epargne_ouvertes_suivies_bonnes_et_recentes(donnees, monkeypatch):
     offres = [
         {"entreprise": "Vieille", "poste": "P", "fit": 5, "statut": _scan(90)},
