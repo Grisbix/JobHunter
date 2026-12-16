@@ -528,16 +528,41 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"── {nom} espacée (une fois tous les {jours} jours) : {raison} ──")  # noqa: T201
         etapes = [e for e in etapes if e[1] not in sautees]
     _rendement.plan([nom for _t, nom, _f, _k in etapes], durees)
-    fresh = []
-    for titre, nom, fn, kw in etapes:
+    # WORKDAY BESIDE THE ATS. Workday waits on its own rhythm (one request every 8 s,
+    # pauses on 429, see workday.Rythme) and the ATS feeds are other hosts: one after
+    # the other, the pass of 2026-12-16 took 16 + 9 minutes. Side by side, no host is
+    # asked more often. Their incidents are told apart by their key ("workday:…").
+    a_cote = next((e for e in etapes if e[1] == "workday"), None)
+    if a_cote is None or not any(e[1] == "ats" for e in etapes):
+        a_cote = None
+    else:
+        etapes = [e for e in etapes if e is not a_cote]
+
+    def lancer(titre: str, nom: str, fn: Any, kw: dict[str, Any], **mesure: Any) -> list[Any]:
         print(titre)  # noqa: T201
         try:
-            fresh += _rendement.mesurer(nom, fn, **kw)
+            return _rendement.mesurer(nom, fn, **mesure, **kw)
         except Exception as e:  # noqa: BLE001 — one source's failure never loses the others
             # Before: an exception from any source ended the pass, and the offers of
             # the sources already run were never merged (audit 2026-10-29).
             print(f"  ! {nom} : {type(e).__name__}: {e} — source sautée, les autres continuent")  # noqa: T201
             _commun.INCIDENTS.noter(nom, type(e).__name__)
+            return []
+
+    def de_workday(source: str) -> bool:
+        return source.startswith("workday")
+
+    fresh = []
+    for titre, nom, fn, kw in etapes:
+        if nom == "ats" and a_cote is not None:
+            import concurrent.futures as cf
+
+            with cf.ThreadPoolExecutor(max_workers=1) as fond:
+                wd = fond.submit(lancer, *a_cote, _incidents=de_workday)
+                fresh += lancer(titre, nom, fn, kw, _incidents=lambda s: not de_workday(s))
+                fresh += wd.result()
+            continue
+        fresh += lancer(titre, nom, fn, kw)
 
     uniq = dedoublonner(fresh)
     # --dry writes NOTHING, not even the scan: it does not hold the lock of

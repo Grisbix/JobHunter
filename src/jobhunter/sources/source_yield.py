@@ -183,13 +183,23 @@ def plan(noms: Iterable[str], durees: dict[str, float]) -> None:
 
 def instantane() -> dict[str, dict[str, int]]:
     """Copy of the collection's incidents, to compute their difference after a call."""
-    return {s: {str(c): int(n) for c, n in par.items()} for s, par in INCIDENTS.items()}
+    # list() first: another source may add an entry from its thread meanwhile (Workday
+    # runs beside the ATS), and iterating a dict that grows raises RuntimeError.
+    return {s: {str(c): int(n) for c, n in list(par.items())} for s, par in list(INCIDENTS.items())}
 
 
-def ecart(avant: dict[str, dict[str, int]]) -> dict[str, int]:
-    """Incidents survenus depuis `avant`, toutes sources réunies : {« source cause »: n}."""
+def ecart(
+    avant: dict[str, dict[str, int]], garder: Callable[[str], bool] | None = None
+) -> dict[str, int]:
+    """Incidents survenus depuis `avant`, toutes sources réunies : {« source cause »: n}.
+
+    `garder`: only the incident sources it accepts — for a source measured while
+    another one runs beside it (see `mesurer`).
+    """
     sortie: dict[str, int] = {}
     for s, par in instantane().items():
+        if garder is not None and not garder(s):
+            continue
         for c, n in par.items():
             d = n - avant.get(s, {}).get(c, 0)
             if d > 0:
@@ -218,12 +228,17 @@ def verdict(ramenees: int, incidents: dict[str, int]) -> str:
 
 
 def mesurer(
-    nom: str, fn: Callable[..., list[dict[str, Any]]], *args: Any, **kw: Any
+    nom: str,
+    fn: Callable[..., list[dict[str, Any]]],
+    *args: Any,
+    _incidents: Callable[[str], bool] | None = None,
+    **kw: Any,
 ) -> list[dict[str, Any]]:
     """Calls a source and records its yield.
 
     The returned offers are labelled `_passe` = `nom` so that the merge counts the
-    new ones per source.
+    new ones per source. `_incidents`: which incident sources are this one's, when
+    another source runs at the same time (otherwise every incident of the span).
 
     An exception from the source propagates as before; the measurement is recorded anyway.
     """
@@ -243,7 +258,7 @@ def mesurer(
         MESURES[nom] = {
             "ramenees": len(offres),
             "duree": round(time.monotonic() - debut, 1),
-            "incidents": ecart(avant),
+            "incidents": ecart(avant, _incidents),
         }
         m = MESURES[nom]
         if g.arret:

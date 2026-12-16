@@ -336,3 +336,12 @@ child cleanly); `test_pipeline_de_chaque_profil` still replaced `run`, so the su
 started a real daily pipeline that collected from the web for 80 minutes, in the test's
 temporary root. The test now replaces `Popen` and sets `run` to `None`, so a leftover
 call fails at once.
+
+**A detail call per posting costs more than the whole list, and most of it fed nothing.**
+SmartRecruiters gives title and URL in its list, the text through one call per posting,
+made one at a time 0.4 s apart. On 16/12/2026, 834 such calls (54 accounts in one chain)
+made 13 of the 16 minutes of the ATS pass; 690 were for postings the merge then dropped
+(removed by the sort, set aside by hand) or already had with their text. `_detail_utile`
+now asks the merge's memory first, in the merge's own order. Workday, which waits on its
+own rhythm, also runs beside the ATS instead of after them: other hosts, so no host is
+asked more often.
