@@ -349,3 +349,12 @@ every PDF of step 5 waited its full 90 s (30 folders, cut at 90 min), while the 
 run by hand later took 1 s; the instance that held the default profile was not found.
 Every conversion now runs on a private profile: `to_pdf` one per process, `to_pdf_lot`
 one per instance.
+
+**A detail call per posting costs more than the whole list, and most of it fed nothing.**
+SmartRecruiters gives title and URL in its list, the text through one call per posting,
+made one at a time 0.4 s apart. On 16/12/2026, 834 such calls (54 accounts in one chain)
+made 13 of the 16 minutes of the ATS pass; 690 were for postings the merge then dropped
+(removed by the sort, set aside by hand) or already had with their text. `_detail_utile`
+now asks the merge's memory first, in the merge's own order. Workday, which waits on its
+own rhythm, also runs beside the ATS instead of after them: other hosts, so no host is
+asked more often.

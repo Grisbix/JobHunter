@@ -300,10 +300,13 @@ def fetch_ats(kind: str, slug: str) -> list[dict[str, Any]]:
                     f"smartrecruiters:{slug}",
                 )
                 out.append(o)
-        # SmartRecruiters: description through a detail call — only for the titles kept (few)
+        # SmartRecruiters: description through a detail call — only for the titles kept,
+        # and only when the merge would use it (see _detail_utile).
         if kind == "smartrecruiters":
             kept = [o for o in out if title_ok(o["titre"])]
             for o in kept:
+                if not _detail_utile(o):
+                    continue
                 try:
                     jid = o["url"].rstrip("/").split("/")[-1]
                     rd = _commun._get_borne(
@@ -487,6 +490,66 @@ SITEMAP_PAGES = 40
 SITEMAP_PAUSE = 1.0
 
 _CONNUES: set[str] | None = None
+
+# What the merge already knows, for the detail calls (SmartRecruiters): read once per
+# process, under a lock since the feeds are read from threads.
+_MEMOIRE: dict[str, Any] | None = None
+_MEMOIRE_VERROU = threading.Lock()
+
+
+def _memoire_fusion() -> dict[str, Any]:
+    """The queue's rows (key and URL → has a description), the offers set aside, the sort's rejections."""
+    global _MEMOIRE
+    with _MEMOIRE_VERROU:
+        if _MEMOIRE is None:
+            from jobhunter.programs import exclusions as _exc
+            from jobhunter.programs import sort_rejections as _rej
+            from jobhunter.storage import queue as queue_io
+            from jobhunter.text import cle
+
+            m: dict[str, Any] = {"cles": {}, "urls": {}, "refusees": set(), "rejetees": set()}
+            try:
+                for x in queue_io.charger(_commun.QUEUE):
+                    avec = bool(str(x.get("description") or "").strip())
+                    m["cles"][
+                        cle(str(x.get("entreprise", ""))) + "|" + cle(str(x.get("poste", "")))
+                    ] = avec
+                    if x.get("url"):
+                        m["urls"][_commun._norm_url(x.get("url"))] = avec
+            except Exception:  # noqa: BLE001 — unreadable queue: every detail is made, as before
+                m["cles"], m["urls"] = {}, {}
+            try:
+                m["refusees"] = set(_exc.charger())
+                m["rejetees"] = set(_rej.charger(_commun.REJETS_TRI))
+            except Exception:  # noqa: BLE001
+                m["refusees"], m["rejetees"] = set(), set()
+            _MEMOIRE = m
+        return _MEMOIRE
+
+
+def _detail_utile(o: dict[str, Any]) -> bool:
+    """Would the merge use the description a detail call brings to `o`?
+
+    Same order as merge._merge_into_queue: an offer set aside by hand is dropped; one
+    already in the queue (by key or URL) only takes a description it lacks; one the
+    sort removed and that is not in the queue is dropped. Measured on 2026-12-16: of
+    834 SmartRecruiters postings kept by title, 690 fell in one of these cases, and
+    their detail calls (one at a time, 0.4 s apart) made 13 of the 16 minutes of the
+    ATS pass.
+    """
+    from jobhunter.text import cle
+
+    m = _memoire_fusion()
+    oid = f"{str(o.get('entreprise', '')).strip()}|{str(o.get('titre', '')).strip()}"
+    if oid in m["refusees"]:
+        return False
+    key = cle(str(o.get("entreprise", ""))) + "|" + cle(str(o.get("titre", "")))
+    if key in m["cles"]:
+        return not m["cles"][key]
+    if oid in m["rejetees"]:
+        return False
+    url = _commun._norm_url(o.get("url"))
+    return not m["urls"][url] if url in m["urls"] else True
 
 
 def _connues() -> set[str]:
