@@ -43,6 +43,10 @@ ECARTEES = ("mauvaise", "pas intéressé", "expiré")
 # A follow-up is due after this many days (the J+7 template).
 JOURS_RELANCE = _JOURS_RELANCE  # storage.applications: one threshold everywhere
 _RX_SCAN = re.compile(r"^Scan (\d{4}-\d{2}-\d{2})$")
+# The daily triage shows the offers collected these last days only (the user,
+# 2026-12-16: « pourquoi dans les offres du jour j'ai une offre du 3 novembre »). The
+# older ones stay in « Toutes les offres ».
+TRI_JOURS = 14
 # A profile switch: seconds the old window stays once the new one says it is drawn.
 RELAIS_MARGE = 0.25
 
@@ -1322,7 +1326,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
         return None
 
     def a_trier(self) -> dict[str, Any]:
-        """The daily triage: good offers to process, never opened, best first.
+        """The daily triage: good offers of the last TRI_JOURS days, never opened, best first.
 
         One at a time, keep or set aside (the user went through 2 855 offers at 8 or
         more in a table, 2026-11-03). Opening one, here or elsewhere, takes it out.
@@ -1332,10 +1336,12 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
         vues = opened.lire()
         suivi = self._suivi()
         seuil = seuil_bon()
+        depuis = (date.today() - timedelta(days=TRI_JOURS)).isoformat()
         nouvelles = [
             o
             for o in self._file()
-            if _RX_SCAN.match(str(o.get("statut") or ""))
+            if (m := _RX_SCAN.match(str(o.get("statut") or "")))
+            and m.group(1) >= depuis
             and _fit(o) >= seuil
             and _oid(o) not in vues
             and not (suivi.get(_oid(o)) or {}).get("s")
