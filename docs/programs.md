@@ -343,3 +343,9 @@ to 16/12/2026 it never finished: the CVs that overflow one page were retried one
 a LibreOffice start per CV and per attempt (3.2 s each, ~700 CVs), so the 60-minute timer
 cut it every morning and the next run redid the 1372 CVs. Any work over many documents
 goes through `rendering.to_pdf_lot`, which converts in batches on several instances at once.
+
+**LibreOffice on its default profile can be taken by another instance.** On 16/12/2026,
+every PDF of step 5 waited its full 90 s (30 folders, cut at 90 min), while the same call
+run by hand later took 1 s; the instance that held the default profile was not found.
+Every conversion now runs on a private profile: `to_pdf` one per process, `to_pdf_lot`
+one per instance.

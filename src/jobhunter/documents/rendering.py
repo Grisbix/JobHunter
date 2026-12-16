@@ -150,6 +150,26 @@ def to_pdf_lot(
             shutil.rmtree(pr, ignore_errors=True)
 
 
+_PROFIL: Path | None = None
+
+
+def _profil_prive() -> Path:
+    """This process's own LibreOffice profile, made once, removed at exit.
+
+    On the default profile, a LibreOffice left hanging (a step cut by its timer while
+    it converted) takes every later conversion and never answers: on 16/12/2026 each
+    PDF of the daily run waited its 90 s until the step was cut at 90 min. A private
+    profile is the user's open LibreOffice's business no more than a stray instance's.
+    """
+    global _PROFIL
+    if _PROFIL is None:
+        import atexit
+
+        _PROFIL = Path(tempfile.mkdtemp(prefix="jh_libreoffice_"))
+        atexit.register(shutil.rmtree, _PROFIL, True)
+    return _PROFIL
+
+
 def to_pdf(docx_path: Path) -> Path | None:
     """Converts a .docx to PDF through LibreOffice, next to the file.
 
@@ -167,6 +187,7 @@ def to_pdf(docx_path: Path) -> Path | None:
             [
                 exe,
                 "--headless",
+                "-env:UserInstallation=" + _profil_prive().as_uri(),
                 "--convert-to",
                 "pdf",
                 "--outdir",

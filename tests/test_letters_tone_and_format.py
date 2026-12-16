@@ -221,6 +221,20 @@ def test_pdf_lots_paralleles_profils_distincts(tmp_path, monkeypatch):
     assert crees and not any(d.exists() for d in crees)  # profiles removed
 
 
+def test_to_pdf_profil_prive_reutilise(monkeypatch, tmp_path):
+    """A PDF alone runs on this process's own profile, the same on every call: a
+    LibreOffice hanging on the default profile cannot take it (16/12/2026, 90 min)."""
+    cmds = []
+    monkeypatch.setattr(rendering, "soffice", lambda: "soffice")
+    monkeypatch.setattr(rendering.subprocess, "run", lambda cmd, **kw: cmds.append(cmd))
+    monkeypatch.setattr(rendering, "_PROFIL", tmp_path / "profil")
+    rendering.to_pdf(tmp_path / "a.docx")
+    rendering.to_pdf(tmp_path / "b.docx")
+    profils = [x for c in cmds for x in c if x.startswith("-env:UserInstallation=")]
+    assert len(profils) == 2 and profils[0] == profils[1]
+    assert profils[0].endswith("/profil")
+
+
 def test_pdf_lot_sous_la_longueur_de_ligne(monkeypatch):
     """Windows refuses a command line over 32 767 characters (WinError 206)."""
     longs = [Path("C:/x/" + "n" * 200 + f"{i}.docx") for i in range(300)]
