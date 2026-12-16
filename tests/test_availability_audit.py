@@ -885,3 +885,12 @@ def test_workday_refuse_aucune_pause_rien_marque(pauses, monkeypatch, rythme_neu
     etat = {}
     c = a.verifier_workday([offre(i, url=WD.format(i)) for i in range(3)], etat, 4, JOUR)
     assert c["reportee"] == 3 and etat == {} and not pauses
+
+
+def test_l_app_ne_fait_qu_une_pause():
+    """Launched from the app, one pause on a 429, then the rest waits for the next check
+    (the user, 2026-12-16: four pauses meant up to 2 h 45 on LinkedIn)."""
+    from jobhunter.web import api
+
+    args = api.TACHES["disponibilite"][1]
+    assert args[args.index("--pauses") + 1] == "1"
