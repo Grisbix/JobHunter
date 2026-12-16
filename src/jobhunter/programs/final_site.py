@@ -54,6 +54,10 @@ from jobhunter.storage import queue as queue_io  # noqa: E402
 
 ETAT = _racine.dans(HERE, "_site_final.json")
 RESONDE_JOURS = 30
+# An offer missing from its employer's feed is searched again after this many days, not
+# every morning: each search is a request per offer, at Workday's pace (step 4c took
+# 22 min on 2026-12-16 searching again the same 37 missing offers, 0 found).
+RECHERCHE_JOURS = 7
 
 UA = probe_ats.UA
 
@@ -437,6 +441,14 @@ def delai(vides):
     return RESONDE_JOURS * 2 ** (min(max(vides, 1), 3) - 1)
 
 
+def a_chercher(o, jour):
+    """True when the offer is to be searched in its employer's feed this run."""
+    m = re.fullmatch(r"absente du flux (\d{4}-\d{2}-\d{2})", str(o.get("site_final") or ""))
+    if not m:
+        return True
+    return (jour - datetime.date.fromisoformat(m.group(1))).days >= RECHERCHE_JOURS
+
+
 def a_resonder(x, jour):
     """(public ATS, Workday): which ones to probe for this company?
     A found feed is not probed again; an absence, after `delai()` days."""
@@ -542,6 +554,8 @@ def main(argv=None):
     def chercher(e):
         trouvees, absentes, cache = {}, {}, {}
         for o in par_ent[e]:
+            if not a_chercher(o, jour):
+                continue
             for kind, slug in etat[e]["flux"]:
                 # These two APIs search server side: the full list is
                 # truncated (SmartRecruiters 100, Workday 20 per page).

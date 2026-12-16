@@ -853,7 +853,7 @@ def tailor_letter(offer: dict[str, Any], nom: str | None = None, langue: str = "
 
         out_sm = _ici.LT_OUT / ((nom or new_name("Lettre", role, company)) + ".docx")
         _generes.enregistrer(doc, out_sm)
-        return out_sm
+        return Path(out_sm)
 
     # INTRO. Three wording fixes, all taken from the proofreading
     # of a real letter (Crédit Mutuel AM):

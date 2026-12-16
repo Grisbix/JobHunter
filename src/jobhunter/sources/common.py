@@ -671,7 +671,7 @@ def title_ok(t: str) -> bool:
 #   sfrss      {hote}/services/rss/job/?keywords=   (SAP SuccessFactors, site carriere)
 #   oracle     {hote}/hcmRestApi/.../recruitingCEJobRequisitions   (Oracle Recruiting)
 # The last three search server side: one request per word of WORKDAY_MOTS.
-AUTRES_FLUX = [
+AUTRES_FLUX: list[tuple[str, ...]] = [
     ("workable", "quantis", "Quantis"),
     ("pinpoint", "cinven", "Cinven"),
     ("eightfold", "bcg.eightfold.ai|bcg.com", "BCG"),
@@ -758,7 +758,7 @@ AUTRES_FLUX = [
 #   - `searchText` filters server side and brings 2000 down to 70-500. The sort is by
 #     relevance, the first pages carry the good offers.
 # Hence the strategy: a few keywords, few pages each, union and dedup.
-WORKDAY_FLUX = [
+WORKDAY_FLUX: list[tuple[str, ...]] = [
     # (tenant, host, site, nom lisible)
     ("eiffage", "wd3", "Eiffage_Careers", "Eiffage"),
     ("ardian", "wd103", "ArdianCareers", "Ardian"),

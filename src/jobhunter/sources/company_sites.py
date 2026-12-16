@@ -45,6 +45,7 @@ import json
 import re
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -568,56 +569,81 @@ def scan_company_sites(n: int = PAR_PASSE) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     vu = {"outil": 0, "freehire": 0, "nom": 0, "page": 0, "jsonld": 0, "appris": 0}
     repondu: dict[str, dict[str, Any]] = {}  # feeds that gave offers this run
-    devines = lues = sites = 0
-    for i, e in enumerate(lot):
+    compte = {"devines": 0, "lues": 0, "sites": 0}
+
+    def chercher_l_outil(e: dict[str, Any]) -> dict[str, Any] | None:
+        """Its tool guessed from its name, else read from its page, else its website."""
         k = e["_cle"]
-        if i:
-            time.sleep(AGREG_PAUSE)
-        try:
-            fl = e.get("flux") or appris.get(k)
-            offres = _par_flux(e, fl) if fl else None
-            if offres is not None:
-                vu["outil"] += 1
-            else:
-                offres, fl_fh = _par_freehire(httpx, e, garde, ex)
-                if fl_fh and k not in appris:
-                    appris[k] = {**fl_fh, "par": "freehire"}
-                    vu["appris"] += 1
-                if offres:
-                    vu["freehire"] += 1
-                if offres is not None and not offres and k not in appris:
-                    # Nothing in freehire: guess its tool, else read its own page.
-                    trouve = None
-                    if devines < DEVINES:
-                        devines += 1
-                        trouve = deviner(httpx, str(e.get("nom") or k), workday)
-                    # Its offer page in the queue, else its website (a directory's).
-                    page = (pages.get(k) or [str(e.get("site_web") or "")])[0]
-                    if trouve is None and lues < PAGES and page:
-                        lues += 1
-                        trouve = lire_la_page(httpx, str(page))
-                    site = str(e.get("site_web") or "")
-                    if trouve is None and sites < JSONLD and site.startswith("http"):
-                        sites += 1
-                        trouve = par_jsonld(httpx, site)
-                    if trouve:
-                        appris[k] = trouve
-                        vu[trouve["par"]] += 1
-                        offres = _par_flux(e, trouve) or []
-                if offres is None:
-                    continue  # not asked (quota, refusal): asked again next run
-            outil = (fl or appris.get(k) or {}).get("outil", "")
-            for o in offres:
-                if not str(o.get("source") or "").startswith("sites-carrieres:"):
-                    o["source"] = f"sites-carrieres:{outil}"
-        except Exception as x:  # noqa: BLE001
-            INCIDENTS["sites-carrieres"][type(x).__name__] += 1
-            continue
+        trouve = None
+        if compte["devines"] < DEVINES:
+            compte["devines"] += 1
+            trouve = deviner(httpx, str(e.get("nom") or k), workday)
+        # Its offer page in the queue, else its website (a directory's).
+        page = (pages.get(k) or [str(e.get("site_web") or "")])[0]
+        if trouve is None and compte["lues"] < PAGES and page:
+            compte["lues"] += 1
+            trouve = lire_la_page(httpx, str(page))
+        site = str(e.get("site_web") or "")
+        if trouve is None and compte["sites"] < JSONLD and site.startswith("http"):
+            compte["sites"] += 1
+            trouve = par_jsonld(httpx, site)
+        offres = (_par_flux(e, trouve) or []) if trouve else []
+        return {"trouve": trouve, "offres": offres}
+
+    def ranger(e: dict[str, Any], fl: dict[str, Any] | None, offres: list[dict[str, Any]]) -> None:
+        k = e["_cle"]
+        outil = (fl or appris.get(k) or {}).get("outil", "")
+        for o in offres:
+            if not str(o.get("source") or "").startswith("sites-carrieres:"):
+                o["source"] = f"sites-carrieres:{outil}"
         out.extend(offres)
         if offres and (fl_lu := e.get("flux") or appris.get(k)):
             repondu[k] = fl_lu
         _, vides = _demande(demandes.get(k))
         demandes[k] = {"le": jour, "offres": len(offres), "vides": 0 if offres else vides + 1}
+
+    # The guesses ask other sites than freehire (Greenhouse, Lever, Ashby…): one worker
+    # makes them, at their own pace, while the loop goes on with freehire. Done in
+    # line, they were half of the step (566 of 1170 s, 2026-12-16).
+    a_deviner: list[tuple[dict[str, Any], Any]] = []
+    with ThreadPoolExecutor(max_workers=1) as devin:
+        for i, e in enumerate(lot):
+            k = e["_cle"]
+            if i:
+                time.sleep(AGREG_PAUSE)
+            try:
+                fl = e.get("flux") or appris.get(k)
+                offres = _par_flux(e, fl) if fl else None
+                if offres is not None:
+                    vu["outil"] += 1
+                else:
+                    offres, fl_fh = _par_freehire(httpx, e, garde, ex)
+                    if fl_fh and k not in appris:
+                        appris[k] = {**fl_fh, "par": "freehire"}
+                        vu["appris"] += 1
+                    if offres:
+                        vu["freehire"] += 1
+                    if offres is not None and not offres and k not in appris:
+                        # Nothing in freehire: its tool is guessed beside the loop.
+                        a_deviner.append((e, devin.submit(chercher_l_outil, e)))
+                        continue
+                    if offres is None:
+                        continue  # not asked (quota, refusal): asked again next run
+            except Exception as x:  # noqa: BLE001
+                INCIDENTS["sites-carrieres"][type(x).__name__] += 1
+                continue
+            ranger(e, fl, offres)
+        for e, futur in a_deviner:
+            k = e["_cle"]
+            try:
+                r = futur.result()
+            except Exception as x:  # noqa: BLE001
+                INCIDENTS["sites-carrieres"][type(x).__name__] += 1
+                continue
+            if r["trouve"]:
+                appris[k] = r["trouve"]
+                vu[r["trouve"]["par"]] += 1
+            ranger(e, appris.get(k), r["offres"])
     ecrire_json(chemin_etat(), {"demandes": demandes, "flux": appris})
     morts = feeds.suspendre_morts(_commun.SOURCES_CFG, root.scripts() / feeds.FICHIER)
     noms = {e["_cle"]: str(e.get("nom") or e["_cle"]) for e in lot}

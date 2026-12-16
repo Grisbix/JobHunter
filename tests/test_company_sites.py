@@ -305,3 +305,39 @@ def test_deviner_par_l_annuaire_workday(monkeypatch):
     trouve = cs.deviner(None, "Mirova", annuaire)
     assert trouve and trouve["cle"] == ["mirova", "wd3", "Careers"]
     assert trouve["url"] == "https://mirova.wd3.myworkdayjobs.com/Careers"
+
+
+def test_les_devinettes_n_arretent_pas_la_boucle(registre, monkeypatch):
+    """The tool guesses (other sites than freehire) run beside the loop: in line they
+    were half of step 1f (566 of 1170 s, 2026-12-16). The loop does not wait for them."""
+    import threading
+
+    companies.noter(
+        registre,
+        [{"entreprise": n, "source": "apec"} for n in ("Omega Partners", "Sigma Partners")],
+        "2026-10-20",
+    )
+    libre = threading.Event()
+    ordre = []
+
+    def deviner(_h, nom, _wd):
+        libre.wait(5)  # held until the loop asked freehire for both companies
+        ordre.append(f"devine {nom}")
+        return {"outil": "lever", "cle": nom.split()[0].lower(), "url": "u", "par": "nom"}
+
+    def freehire(_h, e, _g, _x):
+        ordre.append(f"freehire {e['nom']}")
+        if len([x for x in ordre if x.startswith("freehire")]) == 2:
+            libre.set()
+        return [], None
+
+    monkeypatch.setattr(cs, "deviner", deviner)
+    monkeypatch.setattr(cs, "_par_freehire", freehire)
+    monkeypatch.setattr(cs.time, "sleep", lambda s: None)
+    from jobhunter.sources import ats
+
+    monkeypatch.setattr(ats, "fetch_ats", lambda o, c: [{"poste": "Analyste", "source": "lever"}])
+    offres = cs.scan_company_sites()
+    assert [x.split()[0] for x in ordre[:2]] == ["freehire", "freehire"]
+    assert len(offres) == 2 and {o["source"] for o in offres} == {"sites-carrieres:lever"}
+    assert {v["par"] for v in cs.lire_etat()["flux"].values()} == {"nom"}
