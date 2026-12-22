@@ -9,7 +9,7 @@ recent at the top.
 Many more employers read at the source, and a word when a posting changes after you applied.
 
 - **2,700 more employers, those of the large European groups.** JobHunter now knows which careers site an employer uses when it runs on SuccessFactors, Phenom or Oracle, from the open registry of the career-ops project. Type a name in Sources, « Entreprises », to follow one.
-- **The companies you have already met are asked where they really publish.** The career-site pass looks a company up in the bundled directories before guessing its address on the web: in a real register of 12,400 companies, about 1,000 that had no known tool now have one. Up to 60 of them are asked on top of each run, and the known sites are read side by side.
+- **The companies you have already met are asked where they really publish.** The career-site pass looks a company up in the bundled directories before guessing its address on the web: in a real register of 12,400 companies, about 1,000 that had no known tool now have one. Up to 60 of them are asked on top of each run, and the known sites are read side by side. Companies whose offers came through a Workable short link were all given the same wrong address, and never asked again: they are now.
 - **« The posting has changed since you applied ».** Every three days, JobHunter reads the postings of your open applications again and compares them with the copy kept on the day you applied: pay, remote work, contract, language, dates, experience. A change shows on the application's card and in its detail panel. It works for LinkedIn, V.I.E and the careers sites that describe their jobs in the standard format; it changes neither the score nor your tracking.
 
 ## 3.103.0 — 2026-12-22

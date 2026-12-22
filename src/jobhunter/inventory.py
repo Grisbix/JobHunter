@@ -187,7 +187,8 @@ _RX_ATS = (
     ("recruitee", re.compile(r"//([\w-]+)\.recruitee\.com", re.I)),
     ("smartrecruiters", re.compile(r"(?:careers|jobs)\.smartrecruiters\.com/([\w-]+)", re.I)),
     ("teamtailor", re.compile(r"//([\w-]+)\.teamtailor\.com", re.I)),
-    ("workable", re.compile(r"apply\.workable\.com/([\w-]+)", re.I)),
+    # « apply.workable.com/j/7B7E6EC9C9 » is a short link: it names no company.
+    ("workable", re.compile(r"apply\.workable\.com/(?!j/)([\w-]+)", re.I)),
     ("personio", re.compile(r"//([\w-]+)\.jobs\.personio\.(?:de|com)", re.I)),
     ("breezy", re.compile(r"//([\w-]+)\.breezy\.hr", re.I)),
 )

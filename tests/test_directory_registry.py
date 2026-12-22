@@ -100,9 +100,9 @@ def test_nommees_par_annuaire(annuaire, monkeypatch):
     assert cs.nommees_par_annuaire(reg, etat, {}) == []
 
 
-def _passe(registre, monkeypatch, par_flux):  # noqa: F811
+def _passe(registre, monkeypatch, par_flux, reg=None):  # noqa: F811
     registre.with_name("companies.json").unlink(missing_ok=True)
-    reg = {"holvar": {"nom": "Holvar", "derniere_vue": "2026-12-01"}}
+    reg = reg or {"holvar": {"nom": "Holvar", "derniere_vue": "2026-12-01"}}
     monkeypatch.setattr(companies, "charger", lambda q: reg)
     monkeypatch.setattr(cs, "_par_flux", par_flux)
     demandees = []
@@ -128,6 +128,14 @@ def test_passe_par_l_annuaire(registre, annuaire, monkeypatch):  # noqa: F811
     assert len(offres) == 1 and demandees == []
     assert etat["flux"]["holvar"]["outil"] == "sfrss"  # remembered like a learned tool
     assert etat["demandes"]["holvar"]["annuaire"] == "https://careers.holvar.com/"
+
+
+def test_un_site_partage_n_est_lu_qu_une_fois(registre, annuaire, monkeypatch):  # noqa: F811
+    """« SCOR » and « SCOR SE » were read twice in one run: 49 offers, twice."""
+    reg = {"holvar": {"nom": "Holvar"}, "holvar se": {"nom": "Holvar SE"}}
+    offres, etat, _ = _passe(registre, monkeypatch, lambda e, fl: [dict(OFFRE)], reg)
+    assert len(offres) == 1
+    assert all(etat["demandes"][k]["annuaire"] for k in reg)  # neither is asked again
 
 
 @pytest.mark.parametrize("panne", [False, True])
@@ -162,6 +170,22 @@ def test_annuaire_muet_les_autres_voies_puis_plus_redemande(
 )
 def test_flux_depuis_url(url, attendu):
     assert inventory.flux_depuis_url(url) == attendu
+
+
+def test_lien_court_workable(tmp_path):
+    """« apply.workable.com/j/… » gave 61 companies the same board, « j »."""
+    court = "https://apply.workable.com/j/7B7E6EC9C9"
+    assert inventory.flux_depuis_url(court) is None
+    assert inventory.flux_depuis_url("https://apply.workable.com/jacobs/j/7B7E") == (
+        "workable",
+        "jacobs",
+    )
+    faux = {"outil": "workable", "cle": "j", "url": court}
+    bon = {"outil": "workable", "cle": "jacobs"}
+    reg = {"quantis": {"nom": "Quantis", "flux": faux}, "jacobs": {"nom": "Jacobs", "flux": bon}}
+    (tmp_path / companies.NOM_FICHIER).write_text(json.dumps(reg), encoding="utf-8")
+    lu = companies.charger(tmp_path / "q.json")
+    assert "flux" not in lu["quantis"] and lu["jacobs"]["flux"] == bon
 
 
 def test_ajouter_flux_garde_le_nom():

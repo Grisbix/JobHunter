@@ -45,7 +45,15 @@ def charger(queue: Path) -> dict[str, dict[str, Any]]:
         d = json.loads(chemin(queue).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return d if isinstance(d, dict) else {}
+    if not isinstance(d, dict):
+        return {}
+    for e in d.values():
+        # Before 3.104, Workable's short links (apply.workable.com/j/…) gave 61 companies
+        # of a real register the board « j », which nobody owns: never asked elsewhere.
+        f = e.get("flux")
+        if f and (f.get("outil"), f.get("cle")) == ("workable", "j"):
+            del e["flux"]
+    return d
 
 
 def _flux(url: str) -> dict[str, Any] | None:

@@ -669,6 +669,14 @@ def scan_company_sites(n: int = PAR_PASSE) -> list[dict[str, Any]]:
         fl = fl or flux_annuaire(str(e.get("nom") or k))
         if fl:
             connus[k] = fl
+    # « SCOR » and « SCOR SE » share one board: read once per run, for the first of them.
+    lecteurs: dict[tuple[str, str], str] = {}
+    doubles = {k for k, fl in connus.items() if lecteurs.setdefault(_ident(fl), k) != k}
+    for k in doubles:
+        demandes[k] = {"le": jour, "offres": 0, "vides": 0}
+        if connus[k].get("par") == "annuaire":
+            demandes[k]["annuaire"] = connus[k]["url"]
+    lot = [e for e in lot if e["_cle"] not in doubles]
     lus = _lire_connus(lot, connus)
     pages = _pages_par_entreprise() if lot else {}
     workday = annuaire_workday() if lot else {}
