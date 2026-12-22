@@ -257,7 +257,15 @@ ONGLETS_SOURCES.recherche = async (vue) => {
         : h("div", { class: "vide" }, "Pas encore de journal de rendement.")),
       h("div", { class: "verre panneau" },
         h("div", { class: "titre-ligne" }, h("h2", {}, "Mots-clés de collecte"), h("span", { class: "compte" }, mots.length)),
-        editeurPuces(mots, bM.sale, "nouveau mot-clé…"), bM.el),
+        editeurPuces(mots, bM.sale, "nouveau mot-clé…"), bM.el,
+        h("label", { class: "case-colonne", style: "margin-top:14px" },
+          h("input", { type: "checkbox", checked: s.saisonnier, onchange: async (e) => {
+            const oui = e.target.checked;
+            const r = await ecrire("enregistrer_saisonnier", oui);
+            if (r && r.ok) toast(oui ? "Emplois saisonniers cherchés à la prochaine collecte." : "Emplois saisonniers : recherche arrêtée.");
+            else e.target.checked = !oui;
+          } }), "Chercher aussi les emplois saisonniers"),
+        h("div", { class: "sous" }, "Tes mots-clés sont cherchés parmi les contrats saisonniers (EURES et France Travail), autour des lieux choisis. Ces offres reçoivent un bonus, réglable dans Profil.")),
       // auto-fit: Exclusions and the career sites share the row, no empty third column.
       h("div", { class: "grille ajustee" },
         carte("Exclusions", sousTitre("Contrats", "0 0 8px"), editeurPuces(excl.contrats_exclus, bE.sale, "type de contrat…"),

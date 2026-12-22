@@ -1074,6 +1074,7 @@ body tr[tabindex]:focus-visible { outline-offset: -2px; }
 /* The source's logo (3.67): in the text's colour, a letter when there is none. */
 .avec-logo { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .s.avec-logo { display: flex; }
+.s.saison { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .logo-source { flex: none; width: 16px; height: 16px; display: inline-grid; place-items: center; color: inherit; opacity: .75; }
 .logo-source svg { width: 14px; height: 14px; fill: currentColor; }
 .logo-source.initiale { border-radius: 4px; background: rgba(var(--c2-rgb), .22); font-size: var(--t-xs); font-weight: 500; line-height: 1; }

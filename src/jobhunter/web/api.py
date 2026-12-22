@@ -439,10 +439,13 @@ def offres(
 
 def fiche(o: Mapping[str, Any], suivi: Mapping[str, Any], description: str) -> dict[str, Any]:
     """Everything the detail sheet of one offer shows."""
+    from jobhunter.scoring import season
+
     k = _oid(o)  # type: ignore[arg-type]
     s = suivi.get(k) or {}
     return {
         **_ligne(o, suivi),
+        "saison": season.lire({**o, "description": description}),
         "statut": o.get("statut") or "",
         "domaine": o.get("domaine") or "",
         "source": o.get("source") or "",
@@ -1321,7 +1324,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
     def offres(self, filtres: dict[str, Any] | None = None) -> dict[str, Any]:
         """One page of the offers screen; filtres: texte, zone, fit_min, statut, tri, page, par_page, jours."""
         f = filtres or {}
-        return offres(
+        d = offres(
             self._file(),
             self._suivi(),
             texte=str(f.get("texte") or ""),
@@ -1337,6 +1340,13 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
             par_page=_par_page(f.get("par_page")),
             jours=int(f.get("jours") or 0),
         )
+        # The season and the housing, for the page's seasonal offers alone: each reads its text.
+        from jobhunter.scoring import season
+
+        for o in d["lignes"]:
+            if o["contrat"] == "Saisonnier":
+                o["saison"] = season.lire({**o, "description": self._description(o["id"])})
+        return d
 
     def offre(self, ident: str) -> dict[str, Any] | None:
         """The detail sheet of one offer, by its "entreprise|poste" identity."""
@@ -1598,6 +1608,8 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
             conf = json.loads((donnees / "sources_config.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             conf = {}
+        from jobhunter.sources import seasonal
+
         lignes = []
         try:
             texte = (donnees / root.nom("_rendement.jsonl")).read_text(encoding="utf-8")
@@ -1611,6 +1623,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
         slugs = conf.get("ats_slugs") or {}
         return {
             "mots_cles": conf.get("keywords") or [],
+            "saisonnier": seasonal.actif(),
             "ats": {k: len(v) if isinstance(v, (list, dict)) else 1 for k, v in slugs.items()},
             "contrats_exclus": conf.get("contrats_exclus") or [],
             "pays_exclus": conf.get("pays_exclus") or [],
@@ -1829,6 +1842,15 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
                 }
             nouveau["langues_parlees"] = list(dict.fromkeys(codes))
         return {"ok": True, "bak": self._ecrire_profil(nouveau)}
+
+    def enregistrer_saisonnier(self, oui: Any) -> dict[str, Any]:
+        """Switches the search for seasonal work on or off, with its ranking bonus."""
+        from jobhunter.sources import seasonal
+
+        return {
+            "ok": True,
+            "bak": self._ecrire_profil(seasonal.regler(self._profil_brut(), bool(oui))),
+        }
 
     def enregistrer_exclusions(self, d: dict[str, Any]) -> dict[str, Any]:
         """Saves the contracts and countries the collection leaves out (sources_config.json)."""

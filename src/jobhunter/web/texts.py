@@ -3211,4 +3211,34 @@ TEXTES: dict[str, tuple[str, str, str]] = {
         "Lebensläufe und Anschreiben prüfen",
         "Revisión de CV y cartas",
     ),
+    # --- Seasonal work (3.102) ---
+    "Chercher aussi les emplois saisonniers": (
+        "Also search for seasonal jobs",
+        "Auch Saisonjobs suchen",
+        "Buscar también empleos de temporada",
+    ),
+    "Tes mots-clés sont cherchés parmi les contrats saisonniers (EURES et France Travail), autour des lieux choisis. Ces offres reçoivent un bonus, réglable dans Profil.": (
+        "Your keywords are searched among seasonal contracts (EURES and France Travail), around the places you chose. These offers get a bonus, adjustable in Profile.",
+        "Deine Suchbegriffe werden unter den Saisonverträgen gesucht (EURES und France Travail), rund um die gewählten Orte. Diese Angebote erhalten einen Bonus, einstellbar im Profil.",
+        "Tus palabras clave se buscan entre los contratos de temporada (EURES y France Travail), cerca de los lugares elegidos. Estas ofertas reciben un bono, ajustable en Perfil.",
+    ),
+    "Emplois saisonniers cherchés à la prochaine collecte.": (
+        "Seasonal jobs will be searched at the next collection.",
+        "Saisonjobs werden bei der nächsten Suche gesucht.",
+        "Los empleos de temporada se buscarán en la próxima recogida.",
+    ),
+    "Emplois saisonniers : recherche arrêtée.": (
+        "Seasonal jobs: search stopped.",
+        "Saisonjobs: Suche beendet.",
+        "Empleos de temporada: búsqueda detenida.",
+    ),
+    "Saison": ("Season", "Saison", "Temporada"),
+    "Hiver": ("Winter", "Winter", "Invierno"),
+    "Été": ("Summer", "Sommer", "Verano"),
+    "dès": ("from", "ab", "desde"),
+    "jusqu'en": ("until", "bis", "hasta"),
+    "Logement": ("Housing", "Unterkunft", "Alojamiento"),
+    "Logé": ("Housing provided", "Mit Unterkunft", "Con alojamiento"),
+    "Logement possible": ("Housing possible", "Unterkunft möglich", "Alojamiento posible"),
+    "Non logé": ("No housing", "Ohne Unterkunft", "Sin alojamiento"),
 }

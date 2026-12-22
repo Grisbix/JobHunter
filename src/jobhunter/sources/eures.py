@@ -10,6 +10,7 @@ from typing import Any
 from jobhunter import log as _journal
 from jobhunter.sources import common as _commun
 from jobhunter.sources import keywords as _mots
+from jobhunter.sources import seasonal as _saisonnier
 from jobhunter.sources.common import INCIDENTS, UA, _mk, _strip_html, contrat_du_titre, title_ok
 from jobhunter.sources.efc import _RX_EFC_ESG, _RX_EFC_SENIOR, _est_graduate
 
@@ -253,12 +254,14 @@ _RX_EURES_ANONYME = re.compile(
 )
 
 
-def _eures_corps(mot: str, page: int, par_page: int, lieux: tuple[str, ...] = ()) -> dict[str, Any]:
+def _eures_corps(
+    mot: str, page: int, par_page: int, lieux: tuple[str, ...] = (), saisonnier: bool = False
+) -> dict[str, Any]:
     return {
         "resultsPerPage": par_page,
         "page": page,
         "sortSearch": "BEST_MATCH",
-        "keywords": [{"keyword": mot, "specificSearchCode": "EVERYWHERE"}],
+        "keywords": [{"keyword": mot, "specificSearchCode": "EVERYWHERE"}] if mot else [],
         "publicationPeriod": "LAST_WEEK",
         "occupationUris": [],
         "skillUris": [],
@@ -266,7 +269,7 @@ def _eures_corps(mot: str, page: int, par_page: int, lieux: tuple[str, ...] = ()
         "positionScheduleCodes": [],
         "sectorCodes": [],
         "educationAndQualificationLevelCodes": [],
-        "positionOfferingCodes": [],
+        "positionOfferingCodes": ["seasonal"] if saisonnier else [],
         "locationCodes": list(lieux),
         "euresFlagCodes": [],
         "otherBenefitsCodes": [],
@@ -301,8 +304,8 @@ def _eures_offre(j: Any, _EX: Any, mots: list[str] | None = None) -> dict[str, A
     # sustainability, or to be a graduate programme.
     if not titre or not title_ok(titre):
         return None
-    if mots:
-        if not _parle_de(titre, mots):
+    if mots is not None:  # []: any job, a profile whose only keyword is « saisonnier »
+        if mots and not _parle_de(titre, mots):
             return None
     elif (
         # Off-target and senior titles too: until 2026-12-22 they were set aside for every
@@ -313,7 +316,9 @@ def _eures_offre(j: Any, _EX: Any, mots: list[str] | None = None) -> dict[str, A
         or _RX_EFC_SENIOR.search(titre)
     ):
         return None
-    if contrat_du_titre(titre) in _EX:
+    # EURES says it in a field of its own; most seasonal titles do not.
+    contrat = _saisonnier.CONTRAT if j.get("positionOfferingCode") == "seasonal" else ""
+    if (contrat_du_titre(titre) or contrat) in _EX:
         return None
     lieu = _lieu_eures(j.get("locationMap") or {})
     soc = str((j.get("employer") or {}).get("name") or "").strip()
@@ -324,7 +329,7 @@ def _eures_offre(j: Any, _EX: Any, mots: list[str] | None = None) -> dict[str, A
         date = time.strftime("%Y-%m-%d", time.gmtime(int(j.get("creationDate")) / 1000))
     except Exception:  # noqa: BLE001
         pass
-    return _mk(
+    o = _mk(
         titre,
         EURES_FICHE.format(j.get("id")),
         soc,
@@ -333,6 +338,9 @@ def _eures_offre(j: Any, _EX: Any, mots: list[str] | None = None) -> dict[str, A
         "eures",
         _strip_html(str(j.get("description") or "")),
     )
+    if contrat and not contrat_du_titre(titre):
+        o["contrat"] = contrat
+    return o
 
 
 def scan_eures(
@@ -353,10 +361,17 @@ def scan_eures(
         # before): the search across Europe reads 50 postings, a small department is
         # never in them (Creuse: 0, its region search 47 of 170 nursing offers).
         sur_place = recherches_sur_place()
-        recherches: list[tuple[str, tuple[str, ...], frozenset[str] | None]] = [
-            (m, (), None) for m in cherches
-        ] + [(m, (n,), codes) for n, codes in sur_place for m in cherches]
-        for mot, lieux, codes in recherches:
+        ou_chercher: list[tuple[tuple[str, ...], frozenset[str] | None]] = [((), None)]
+        ou_chercher += [((n,), codes) for n, codes in sur_place]
+        # Seasonal work has its own filter, on the job alone: « serveur saisonnier » as
+        # words found 1 seasonal posting in 50 (see `seasonal`). It replaces the keywords
+        # that name the season, and adds to the others.
+        saison = _saisonnier.mots() if mots is None and _saisonnier.actif() else []
+        if saison:
+            cherches = [m for m in cherches if not _saisonnier.est_saisonnier(m)]
+        recherches = [(m, *ou, False) for ou in ou_chercher for m in cherches]
+        recherches += [(m, *ou, True) for ou in ou_chercher for m in saison]
+        for mot, lieux, codes, de_saison in recherches:
             for page in range(1, (max(pages, EURES_PAGES_OUTRE_MER) if lieux else pages) + 1):
                 if n_req:
                     time.sleep(EURES_DELAI)  # crawl-delay: 10
@@ -365,7 +380,7 @@ def scan_eures(
                     r = _commun._post_borne(
                         client,
                         EURES_URL,
-                        json=_eures_corps(mot, page, par_page, lieux),
+                        json=_eures_corps(mot, page, par_page, lieux, de_saison),
                         headers={
                             **UA,
                             "Content-Type": "application/json",
@@ -394,12 +409,16 @@ def scan_eures(
                     if not j.get("id") or j.get("id") in vus or not _du_lieu(j, codes):
                         continue
                     vus.add(j.get("id"))
-                    o = _eures_offre(j, _EX, cherches if du_profil else None)
+                    filtre = [m for m in saison if m] if de_saison else cherches
+                    o = _eures_offre(j, _EX, filtre if du_profil or de_saison else None)
                     if o:
                         offers.append(o)
                         garde += 1
                 ou = f" ({lieux[0].upper()})" if lieux else ""
-                _log.info(f"    « {mot} »{ou} p{page} : {len(jvs)} lues, {garde} retenues")
+                ou += " saisonniers" if de_saison else ""
+                _log.info(
+                    f"    « {mot or 'tous métiers'} »{ou} p{page} : {len(jvs)} lues, {garde} retenues"
+                )
                 if len(jvs) < par_page:
                     break
     _log.info(f"  ✓ EURES → {len(offers)} offres (avec description)")

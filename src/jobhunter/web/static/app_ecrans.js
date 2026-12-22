@@ -379,7 +379,9 @@ ECRANS.offres = {
               o.bonus ? h("div", { class: "bonus-rang", title: "Bonus de classement (Profil → Classement)" }, (o.bonus > 0 ? "+" : "−") + nombre(Math.abs(o.bonus))) : null),
             h("td", {}, h("div", { class: "cellule-offre" },
               h("div", {}, h("div", { class: "t", title: o.poste }, o.alerte ? h("span", { class: "alerte", title: o.signal }, o.alerte + " ") : null, o.poste),
-                h("div", { class: "s avec-logo" }, logoSource(o.source), h("span", { class: "coupe" }, o.entreprise))))),
+                h("div", { class: "s avec-logo" }, logoSource(o.source), h("span", { class: "coupe" }, o.entreprise)),
+                o.saison && (datesSaison(o.saison) || o.saison.logement) ? h("div", { class: "s saison" }, datesSaison(o.saison),
+                  o.saison.logement ? h("span", { class: "etiq gris" }, LOGEMENTS[o.saison.logement]) : null) : null))),
             cols.map(([, , cellule]) => h("td", {}, cellule(o))))))))
         : h("div", { class: "vide" }, "Aucune offre ne correspond à ces filtres."),
         pagination(d, (p) => { f.page = p; relancer(); vue.scrollTop = 0; },

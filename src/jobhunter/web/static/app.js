@@ -275,6 +275,20 @@ const jourCourt = (iso) => {
   return `${jour} ${d.getDate()}`;
 };
 const dateFr = (iso) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
+// « 2026-12 » → « déc. 2026 », « 12 » (no year in the posting) → « déc. »
+const moisCourt = (v) => {
+  const [a, m] = v.includes("-") ? v.split("-") : ["", v];
+  return new Date(Number(a) || 2000, Number(m) - 1, 1).toLocaleDateString(LOCALE, a ? { month: "short", year: "numeric" } : { month: "short" });
+};
+// A seasonal posting's dates, or failing that the season it names; null when it says neither.
+const datesSaison = (s) => {
+  if (s.debut && s.fin) return h("span", {}, `${moisCourt(s.debut)} → ${moisCourt(s.fin)}`);
+  if (s.saison) { const [nom, ans] = s.saison.split(" "); return h("span", {}, h("span", {}, nom === "hiver" ? "Hiver" : "Été"), ans ? ` ${ans}` : ""); }
+  if (s.debut) return h("span", {}, h("span", {}, "dès"), ` ${moisCourt(s.debut)}`);
+  if (s.fin) return h("span", {}, h("span", {}, "jusqu'en"), ` ${moisCourt(s.fin)}`);
+  return null;
+};
+const LOGEMENTS = { fourni: "Logé", possible: "Logement possible", non: "Non logé" };
 const classeScore = (f) => (f >= 8 ? "score" : f >= 5 ? "score moyen" : "score faible");
 
 // --- Data access: Python when in the native window, demo.json otherwise ---------------

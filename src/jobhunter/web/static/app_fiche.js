@@ -193,6 +193,8 @@ async function ouvrirOffre(id) {
       h("dt", {}, "Score fin"), h("dd", {}, o.fit_fin ? o.fit_fin.toFixed(2) : "—"),
       h("dt", {}, "Expérience"), h("dd", {}, o.exp_requise ? `${o.exp_requise} ans` : "—"),
       h("dt", {}, "Salaire"), h("dd", {}, o.salaire || "—"),
-      h("dt", {}, "Télétravail"), h("dd", {}, o.teletravail || "—")),
+      h("dt", {}, "Télétravail"), h("dd", {}, o.teletravail || "—"),
+      o.contrat === "Saisonnier" ? [h("dt", {}, "Saison"), h("dd", {}, (o.saison && datesSaison(o.saison)) || "—"),
+        h("dt", {}, "Logement"), h("dd", {}, (o.saison && LOGEMENTS[o.saison.logement]) || "—")] : null),
   ].filter(Boolean));
 }

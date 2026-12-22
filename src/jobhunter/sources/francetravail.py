@@ -10,6 +10,7 @@ from jobhunter import log as _journal
 from jobhunter import root as _racine
 from jobhunter.sources import common as _commun
 from jobhunter.sources import quota as _quota
+from jobhunter.sources import seasonal as _saisonnier
 from jobhunter.sources.common import UA, _mk, title_ok
 
 _log = _journal.journal(__name__)
@@ -35,6 +36,9 @@ FT_TOKEN_URL = (
 FT_SEARCH = "https://api.francetravail.io/partenaire/offresdemploi/v2/offres/search"
 # Its `typeContrat` codes; the others (LIB, FRA, CCE…) are left to the title and the body.
 _FT_CONTRAT = {"CDI": "CDI", "CDD": "CDD", "MIS": "Interim", "SAI": "Saisonnier"}
+
+
+FT_DEPARTEMENTS_SAISON = 12  # departments asked for seasonal work: one request each per job
 
 
 def _cause(r: Any) -> str:
@@ -114,7 +118,16 @@ def fetch_france_travail(par_mot: int = 50) -> list[dict[str, Any]]:
     from jobhunter.scoring import zones as _zones
 
     deps = ["", *_zones.departements_outre_mer()]
-    for kw, dep in [(kw, d) for kw in _commun.KEYWORDS for d in deps]:
+    mots = list(_commun.KEYWORDS)
+    # Seasonal work: its contract is a filter of the API (see `seasonal`), and it is
+    # local, so each chosen department is asked.
+    saison = _saisonnier.mots() if _saisonnier.actif() else []
+    if saison:
+        mots = [m for m in mots if not _saisonnier.est_saisonnier(m)]
+    deps_saison = ["", *_zones.departements_vises()[:FT_DEPARTEMENTS_SAISON]]
+    recherches = [(kw, d, "") for kw in mots for d in deps]
+    recherches += [(kw, d, "SAI") for kw in saison for d in deps_saison]
+    for kw, dep, type_contrat in recherches:
         if not _quota.reserver("francetravail"):
             _log.warning("  ⏸ France Travail : quota du jour atteint (tous profils) — arret")
             break
@@ -125,9 +138,10 @@ def fetch_france_travail(par_mot: int = 50) -> list[dict[str, Any]]:
                 timeout=25,
                 headers=H,
                 params={
-                    "motsCles": kw,
+                    **({"motsCles": kw} if kw else {}),
                     "range": f"0-{par_mot - 1}",
                     **({"departement": dep} if dep else {}),
+                    **({"typeContrat": type_contrat} if type_contrat else {}),
                 },
             )
             # 204 = no result, 206 = partial result (pagination): both OK
@@ -143,7 +157,11 @@ def fetch_france_travail(par_mot: int = 50) -> list[dict[str, Any]]:
 
                 time.sleep(retry_after(r.headers.get("Retry-After"), 2, 60))
                 continue
-            if r.status_code not in (200, 206):
+            if r.status_code not in (200, 204, 206):
+                # Said, not swallowed: a parameter refused by the API read as a quiet day.
+                _commun.INCIDENTS.noter("francetravail", f"HTTP {r.status_code}")
+                continue
+            if r.status_code == 204:
                 continue
             res = r.json().get("resultats") or []
         except Exception:  # noqa: BLE001

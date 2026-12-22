@@ -27,6 +27,7 @@ import shutil
 import sys
 import unicodedata
 from pathlib import Path
+from typing import Any
 
 from jobhunter import root as _racine
 
@@ -39,6 +40,7 @@ RACINE = HERE.parent
 
 from jobhunter.programs import rome_catalog  # noqa: E402
 from jobhunter.programs.skills_catalog import FAMILLES, catalogue  # noqa: E402
+from jobhunter.sources import seasonal as _saisonnier  # noqa: E402
 
 A_COMPLETER = "A COMPLETER"
 
@@ -1462,7 +1464,17 @@ def construire(cv_txt, cv_nom, rep):
         formes = list(dict.fromkeys(formes + [c for c in courants if c not in formes]))
     mots_cles = list(
         dict.fromkeys(
-            formes + ([f"{t} junior" for t in formes[:2] if "junior" not in t] if junior else [])
+            formes
+            + (
+                # « serveur saisonnier junior »: nobody writes that.
+                [
+                    f"{t} junior"
+                    for t in formes[:2]
+                    if "junior" not in t and not _saisonnier.est_saisonnier(t)
+                ]
+                if junior
+                else []
+            )
         )
     )
     top = sorted(
@@ -1470,7 +1482,7 @@ def construire(cv_txt, cv_nom, rep):
         key=lambda l: -(comps[l].get("famille") == coeur),
     )[:3]
 
-    return {
+    profil: dict[str, Any] = {
         "_lisez_moi": (
             "Ton profil. Genere par first_launch.py a partir de ton CV : RELIS-LE. "
             "Les champs vides ou « A COMPLETER » rendent les lettres plus pauvres. "
@@ -1596,6 +1608,10 @@ def construire(cv_txt, cv_nom, rep):
             ),
         },
     }
+    # « serveur saisonnier » asked for: the seasonal search and its bonus from the start.
+    if any(_saisonnier.est_saisonnier(t) for t in metiers):
+        profil = _saisonnier.regler(profil, True)
+    return profil
 
 
 def reclasser_domaines():

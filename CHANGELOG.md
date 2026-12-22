@@ -4,6 +4,15 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.102.0 — 2026-12-22
+
+A real search for seasonal work.
+
+- **« Also search for seasonal jobs »**, a switch under the collection keywords (Sources). Your keywords are then searched among seasonal contracts on EURES, which carries many French postings, and on France Travail, around the places you chose. « Serveur saisonnier » typed as a keyword missed most of the season: the postings say « Serveur (H/F) » and give the contract in a field of its own, which JobHunter ignored. On EURES, a waiter in Rhône-Alpes goes from 1 seasonal posting in the first 50 to 45 out of 45. A keyword that names the season switches the search on by itself.
+- **Dates and housing at a glance.** A seasonal offer shows its period (« Dec 2026 → Apr 2027 »), or the season it names, and « Housing provided », « Housing possible » or « No housing », in the list and in its detail panel. Nothing is guessed: a posting that does not say shows nothing.
+- **A bonus of 2 for seasonal contracts** comes with the switch, so that they rise above the permanent jobs of the same title. It shows in Profile, « Ranking », where you can change it.
+- **France Travail says when it refuses a search** instead of reporting a quiet day.
+
 ## 3.101.0 — 2026-12-22
 
 The ranking bonuses are now settings of the application, every screen follows them, and the last traces of a finance search are gone for the other trades.
