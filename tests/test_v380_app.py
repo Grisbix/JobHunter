@@ -50,6 +50,34 @@ def test_tri_bonnes_jamais_ouvertes_meilleures_d_abord(donnees):
     assert a.a_trier()["ids"] == ["A|P"]
 
 
+def test_tri_suit_le_classement(donnees, monkeypatch):
+    """The triage follows the rank (2026-12-22): a V.I.E. scored 6 that the profile
+    raises by 3 is shown, before a CDI at 8. It sorted on the bare fit, kept 8 and
+    more, and the user's V.I.E. in finance never reached it."""
+    from jobhunter.scoring import ranking
+
+    vrai = ranking.reglages
+    monkeypatch.setattr(
+        ranking, "reglages", lambda profil=None: vrai({"bonus_contrat": {"V.I.E": 3}})
+    )
+    a = _api(
+        [
+            {"entreprise": "A", "poste": "P", "fit": 8, "fit_fin": 8.1, "statut": _scan(1)},
+            {
+                "entreprise": "B",
+                "poste": "P",
+                "fit": 6,
+                "fit_fin": 6.4,
+                "contrat": "V.I.E",
+                "statut": _scan(1),
+            },
+            {"entreprise": "C", "poste": "P", "fit": 6, "fit_fin": 6.4, "statut": _scan(1)},
+            {"entreprise": "D", "poste": "P", "fit": 8, "fit_fin": 7.6, "statut": _scan(1)},
+        ]
+    )
+    assert a.a_trier() == {"total": 3, "ids": ["B|P", "A|P", "D|P"]}
+
+
 def test_tri_seulement_les_offres_recentes(donnees):
     """« Tri du jour »: an offer collected more than TRI_JOURS days ago is not shown."""
     a = _api(

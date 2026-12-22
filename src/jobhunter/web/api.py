@@ -1334,22 +1334,29 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
         One at a time, keep or set aside (the user went through 2 855 offers at 8 or
         more in a table, 2026-11-03). Opening one, here or elsewhere, takes it out.
         """
+        from jobhunter.scoring import ranking
         from jobhunter.web import opened
 
         vues = opened.lire()
         suivi = self._suivi()
         seuil = seuil_bon()
         depuis = (date.today() - timedelta(days=TRI_JOURS)).isoformat()
+        # The RANK, not the bare fit (2026-12-22): the profile's contract and zone
+        # bonuses (`classement`) brought V.I.E. offers up everywhere but here, and a
+        # V.I.E. in finance scored 6 — the user's main target — never showed.
+        r = ranking.reglages()
         nouvelles = [
             o
             for o in self._file()
             if (m := _RX_SCAN.match(str(o.get("statut") or "")))
             and m.group(1) >= depuis
-            and _fit(o) >= seuil
+            and ranking.niveau(o, r) >= seuil
             and _oid(o) not in vues
             and not (suivi.get(_oid(o)) or {}).get("s")
         ]
-        nouvelles.sort(key=lambda o: (-_fit(o), -_fit(o, "fit_fin"), str(o.get("statut") or "")))
+        nouvelles.sort(
+            key=lambda o: (-ranking.niveau(o, r), -ranking.rang(o, r), str(o.get("statut") or ""))
+        )
         # Passed ones last, in the order they were passed.
         rang = {k: i for i, k in enumerate(opened.passees())}
         nouvelles.sort(key=lambda o: rang.get(_oid(o), -1))

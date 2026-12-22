@@ -73,3 +73,22 @@ def test_un_essai_a_blanc_ne_note_rien(lot):
 def test_fichier_abime_ne_bloque_pas(lot):
     lot.refus.write_text("{abîmé", encoding="utf-8")
     assert V._refus_recent() is None
+
+
+def test_la_fiche_va_sur_l_hote_de_la_config(monkeypatch):
+    """The detail route follows the search route's host (moved in December 2026)."""
+    import io
+    import json
+
+    vus = []
+
+    def ouvrir(req, timeout=0):
+        vus.append((req.full_url, req.get_header("X-api-key")))
+        return io.BytesIO(json.dumps({"id": 7}).encode())
+
+    from jobhunter.sources import vie
+
+    monkeypatch.setattr(vie, "_vie_conf", lambda: ("k", "https://api.exemple.fr/api/Offers/search"))
+    monkeypatch.setattr(V.urllib.request, "urlopen", ouvrir)
+    assert V.fiche(7) == {"id": 7}
+    assert vus == [("https://api.exemple.fr/api/Offers/details/7", "k")]

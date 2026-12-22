@@ -6,7 +6,7 @@ R = ranking.reglages({})
 
 
 def test_reglages_par_defaut():
-    assert R == {"malus_republiee": 0.3, "republiee_des": 3, "bonus_contrat": {}}
+    assert R == {"malus_republiee": 0.3, "republiee_des": 3, "bonus_contrat": {}, "bonus_zone": {}}
 
 
 def test_rang():
@@ -19,6 +19,31 @@ def test_rang():
     r = ranking.reglages({"bonus_contrat": {"V.I.E": 0.5}, "malus_republiee": 1})
     assert ranking.rang({"fit_fin": 7.0, "contrat": "V.I.E"}, r) == 7.5
     assert ranking.rang({"fit_fin": 7.0, "contrat": "CDI", "republiee": 4}, r) == 6.0
+
+
+def test_bonus_de_zone():
+    """Abroad counted as much as the V.I.E. in the user's choices (2026-12-22)."""
+    r = ranking.reglages({"bonus_contrat": {"V.I.E": 3}, "bonus_zone": {"international": 1}})
+    vie = {"fit_fin": 6.0, "fit": 6, "contrat": "V.I.E", "zone": "international"}
+    assert ranking.rang(vie, r) == 10.0
+    assert ranking.niveau(vie, r) == 10.0
+    assert ranking.niveau({"fit_fin": 7.6, "fit": 8}, r) == 8.0  # the integer fit, not 7.6
+    assert ranking.rang({"fit_fin": 8.0, "zone": "prioritaire"}, r) == 8.0
+
+
+def test_les_dossiers_suivent_le_bonus(monkeypatch):
+    """A V.I.E. at 6 raised by 3 is equipped before a CDI at 8 (it stayed behind)."""
+    from jobhunter.programs import generate_docs as G
+
+    vrai = ranking.reglages
+    monkeypatch.setattr(
+        ranking, "reglages", lambda profil=None: vrai({"bonus_contrat": {"V.I.E": 3}})
+    )
+    offres = [
+        {"poste": "CDI", "fit": 8, "fit_fin": 8.2, "zone": "inconnu"},
+        {"poste": "VIE", "fit": 6, "fit_fin": 6.1, "contrat": "V.I.E", "zone": "inconnu"},
+    ]
+    assert [o["poste"] for o in sorted(offres, key=G.ordre)] == ["VIE", "CDI"]
 
 
 def _juges():

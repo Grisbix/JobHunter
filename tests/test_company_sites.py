@@ -255,6 +255,12 @@ def test_sans_freehire_on_devine_puis_on_lit_la_page(registre, monkeypatch):
     assert cs.lire_etat()["flux"]["omega partners"]["par"] == "page"
 
 
+def _il_y_a(jours: int) -> str:
+    import datetime
+
+    return (datetime.datetime.now() - datetime.timedelta(days=jours)).strftime("%Y-%m-%dT08:00")
+
+
 def test_flux_morts_suspendus(tmp_path):
     cfg, etat = tmp_path / "sources_config.json", tmp_path / "_flux_etat.json"
     cfg.write_text('{"flux_suspendus": []}', encoding="utf-8")
@@ -280,7 +286,9 @@ def test_flux_morts_suspendus(tmp_path):
                     "brut_le": "2026-10-27T08:00",
                     "retenues_le": "2026-03-01T08:00",
                 },
-                "workday:jeune": {"premier": "2026-10-20T08:00", "tentative": "2026-10-27T08:00"},
+                # Young relative to TODAY: a fixed date aged and the test failed on
+                # 2026-12-22, once the feed was old enough to be judged.
+                "workday:jeune": {"premier": _il_y_a(7), "tentative": _il_y_a(1)},
             }
         ),
         encoding="utf-8",

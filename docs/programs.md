@@ -368,3 +368,17 @@ offers stayed « due at once » forever. `workday.est_refus` now closes Workday 
 process at the first challenge, `_workday_refus.json` keeps it closed for
 `collecte.attente_refus_jours`, and the availability check only takes the Workday
 offers at `scoring.seuil_bonnes` or more (267 of 1,420 that day).
+
+**A 403 is not always a refusal: read the body.** From 01/12/2026 the V.I.E API answered
+403 with an HTML page « Web App - Unavailable »: Business France had switched off the
+old Azure host and moved the API to `api-mon-vie-via.businessfrance.fr`, named in the
+site's public config next to the key. Read as a refusal, it stopped the detail step for
+30 days, and the search logged « nothing to take »: about 45 V.I.E per fortnight until
+November, 6 in December, for the user's main target. `sources.vie._vie_conf` now reads
+the address in the config like the key, and a non-200 answer is an incident.
+
+**A bonus the triage does not read moves nothing.** `classement.bonus_contrat` raised
+V.I.E offers in the table and the notifications, but the daily triage sorted and kept
+offers on the bare fit (8 or more): a V.I.E in finance scored 6, the offers the user
+applies to most, never showed there. The triage and the folders follow
+`ranking.niveau` (integer fit plus bonuses) and `ranking.rang` (2026-12-22).
