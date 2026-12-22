@@ -54,6 +54,10 @@ COMMANDES = {
         "jobhunter.programs.archive_postings",
         "garde une copie de l'annonce de chaque candidature (Letters/Postings)",
     ),
+    "posting-watch": (
+        "jobhunter.programs.posting_watch",
+        "relit les annonces des candidatures et dit ce qui a change depuis l'envoi",
+    ),
     "recipes": (
         "jobhunter.programs.recipes",
         "recettes de nettoyage (noms d'entreprises, lieux, contrats) : apercu, puis --appliquer",

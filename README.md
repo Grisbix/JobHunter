@@ -309,5 +309,9 @@ the AGPL's terms — its complete source is this repository. Every bundled licen
   `tools/build_catalogue_rome.py`. [Licence Ouverte / Open Licence 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
 - **Code officiel géographique** (INSEE, through geo.api.gouv.fr): French communes,
   departments and regions — `lieux_fr.txt.gz`, built by `tools/lieux_fr.py`. Same licence.
+- **Employer registry** by the [career-ops](https://github.com/career-ops-hq/career-ops)
+  contributors: the careers sites on SuccessFactors, Phenom and Oracle Recruiting —
+  `sources/directories/registry-*.json`, built by `tools/directories.py`, which keeps only the
+  name and the address of each active board. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 <div align="center"><sub>MIT licence · built for a real job search, shared so it can serve yours</sub></div>

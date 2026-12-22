@@ -57,6 +57,7 @@ ETAPES = {
     "4": "Tri selon ton expérience et ton métier",
     "4a": "Repérage des offres republiées",
     "4a2": "Copie des annonces où tu as postulé",
+    "4a3": "Relecture des annonces où tu as postulé",
     "4b": "Vérification des offres encore ouvertes",
     "4c": "Recherche des offres sur le site de l'employeur",
     "5": "Préparation des CV et lettres",

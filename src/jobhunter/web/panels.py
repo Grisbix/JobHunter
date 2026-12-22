@@ -740,7 +740,7 @@ class PanneauxApi:
         return {"ok": True, "message": f"site carrière ajouté, lu par le navigateur : {v}"}
 
     def annuaire(self, texte: str) -> list[dict[str, Any]]:
-        """Companies of the directories (Lever, Ashby, Greenhouse; Workday if built) matching a name."""
+        """Companies of the bundled directories (and Workday's, if built) matching a name."""
         from jobhunter import inventory
         from jobhunter.sources import common as src
         from jobhunter.sources import directory
@@ -766,6 +766,7 @@ class PanneauxApi:
         from jobhunter.sources import directory
 
         trouve: tuple[str, Any]
+        nom = ""
         if outil == "workday" and directory.workday_de_jeton(jeton):
             from jobhunter.sources import discovery
 
@@ -774,10 +775,12 @@ class PanneauxApi:
                 return {"ok": False, "erreur": "Ce site Workday n'a aucune offre ouverte"}
         elif outil in directory.SUIVABLES and re.fullmatch(r"[\w.-]+", str(jeton or "")):
             trouve = (outil, jeton)
+        elif e := directory.du_registre(outil, jeton):
+            trouve, nom = (e.outil, e.jeton), e.nom
         else:
             return {"ok": False, "erreur": "Entrée d'annuaire invalide"}
         f, c = self._cfg_sources()
-        msg = inventory.ajouter_flux(c, self._defauts(), trouve)
+        msg = inventory.ajouter_flux(c, self._defauts(), trouve, nom)
         _ecrire_json(f, c)
         return {"ok": True, "message": msg}
 

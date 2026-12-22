@@ -13,6 +13,11 @@ Third source: ats-scrapers (github.com/kalil0321/ats-scrapers, MIT licence,
 `ats-companies/<tool>.csv`), at a pinned commit, for the tools JobHunter follows, Workday
 included (identifier `tenant.wd3/site`): `ats-scrapers-<tool>.json`, [name, identifier].
 
+Fourth source: the career-ops employer registry (same repository, `employers/`, CC BY 4.0,
+`directories/LICENSE-career-ops-employers.txt`), at a pinned commit, for the three tools the
+other lists leave out: SuccessFactors, Phenom and Oracle Recruiting, which most large
+European groups use. `registry-<tool>.json`, [name, key], the key as `autres_flux` writes it.
+
     uv run python tools/directories.py            # regenerates src/jobhunter/sources/directories/
     uv run python tools/directories.py --verifier # fails if the files differ
 """
@@ -22,6 +27,7 @@ import json
 import re
 import sys
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 COMMIT = "2bd2284879d2037883cbd21ee3283cf27138a671"
@@ -45,6 +51,10 @@ OUTILS_AS = (
 SOURCE_AS = (
     "https://raw.githubusercontent.com/kalil0321/ats-scrapers/{commit}/ats-companies/{outil}.csv"
 )
+COMMIT_REG = "1712521498554d4a3ce9e306e8435dc5f3538930"
+API_REG = "https://api.github.com/repos/career-ops-hq/career-ops/contents/employers/boards/{ats}?ref={commit}"
+# The registry's name of each tool, and JobHunter's.
+OUTILS_REG = {"successfactors": "sfrss", "phenom": "phenom", "oraclecloud": "oracle"}
 DEST = Path(__file__).resolve().parent.parent / "src" / "jobhunter" / "sources" / "directories"
 _RX_JETON = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 
@@ -143,6 +153,56 @@ def depuis_ats_scrapers(outil: str, csv_texte: str) -> list[list[str]]:
     return sortie
 
 
+def depuis_registre(ats: str, lignes: str) -> list[list[str]]:
+    """The active boards of one registry tool, [[name, key], ...], sorted by name.
+
+    Args:
+        ats: the registry's name of the tool ("successfactors", "phenom", "oraclecloud").
+        lignes: its .ndjson files, put end to end.
+
+    Returns:
+        The key is the site's host, or « host|site » for Oracle.
+    """
+    forme = re.compile(
+        r"[a-z0-9.-]+\.[a-z]{2,}/[A-Za-z0-9_-]+"
+        if ats == "oraclecloud"
+        else r"[a-z0-9.-]+\.[a-z]{2,}"
+    )
+    vus: set[str] = set()
+    sortie = []
+    for ligne in lignes.splitlines():
+        if not ligne.strip():
+            continue
+        e = json.loads(ligne)
+        nom = " ".join(str(e.get("name") or "").split())
+        cle = str(e.get("board") or "")
+        if e.get("retired") or not nom or len(nom) > 120 or not forme.fullmatch(cle):
+            continue
+        cle = cle.replace("/", "|")
+        if cle.lower() in vus:
+            continue
+        vus.add(cle.lower())
+        sortie.append([nom, cle])
+    return sorted(sortie, key=lambda x: (x[0].casefold(), x[1]))
+
+
+def lire_registre(ats: str) -> str:
+    """The .ndjson files of one registry tool at the pinned commit, end to end."""
+    with urllib.request.urlopen(API_REG.format(ats=ats, commit=COMMIT_REG), timeout=30) as r:  # nosec B310
+        fichiers = [
+            f["download_url"] for f in json.loads(r.read()) if f["name"].endswith(".ndjson")
+        ]
+
+    def lire(url: str) -> str:
+        if not url.startswith("https://raw.githubusercontent.com/"):
+            raise ValueError(f"registre : adresse inattendue {url}")
+        with urllib.request.urlopen(url, timeout=30) as r:  # nosec B310  (https fixe)
+            return str(r.read().decode("utf-8"))
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        return "\n".join(ex.map(lire, fichiers))
+
+
 def texte(entrees: list[list[str]]) -> str:
     """One entry per line: readable in a diff, compact."""
     lignes = ",\n".join(json.dumps(e, ensure_ascii=False) for e in entrees)
@@ -197,6 +257,16 @@ def main() -> int:
             continue
         cible.write_bytes(neuf.encode("utf-8"))
         print(f"✓ ats-scrapers {outil:<15} {len(entrees):>5} entreprises → {cible.name}")
+    for ats, outil in OUTILS_REG.items():
+        entrees = depuis_registre(ats, lire_registre(ats))
+        cible, neuf = DEST / f"registry-{outil}.json", texte(entrees)
+        if a.verifier:
+            if not cible.exists() or cible.read_text(encoding="utf-8") != neuf:
+                print(f"✗ {cible.name} diffère de career-ops@{COMMIT_REG[:7]}")
+                ecarts += 1
+            continue
+        cible.write_bytes(neuf.encode("utf-8"))
+        print(f"✓ registre     {outil:<15} {len(entrees):>5} entreprises → {cible.name}")
     return 1 if ecarts else 0
 
 

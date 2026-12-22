@@ -3217,6 +3217,40 @@ TEXTES: dict[str, tuple[str, str, str]] = {
         "Kopie der Anzeigen, auf die du dich beworben hast",
         "Copia de los anuncios a los que postulaste",
     ),
+    "Relecture des annonces où tu as postulé": (
+        "Rereading the postings you applied to",
+        "Erneutes Lesen der Anzeigen, auf die du dich beworben hast",
+        "Relectura de los anuncios a los que postulaste",
+    ),
+    # The posting edited after the application (3.104)
+    "Annonce modifiée": ("Posting edited", "Anzeige geändert", "Anuncio modificado"),
+    "L'annonce a changé depuis ta candidature": (
+        "The posting has changed since you applied",
+        "Die Anzeige hat sich seit deiner Bewerbung geändert",
+        "El anuncio ha cambiado desde tu candidatura",
+    ),
+    "Langue demandée": ("Language required", "Verlangte Sprache", "Idioma exigido"),
+    "Dates de la mission": ("Dates of the job", "Zeitraum der Stelle", "Fechas del puesto"),
+    "Expérience demandée": ("Experience required", "Verlangte Erfahrung", "Experiencia exigida"),
+    "non précisé": ("not stated", "nicht angegeben", "sin especificar"),
+    "sur site": ("on site", "vor Ort", "presencial"),
+    "complet": ("full", "vollständig", "completo"),
+    "partiel": ("partial", "teilweise", "parcial"),
+    "Texte largement réécrit": (
+        "Text largely rewritten",
+        "Text weitgehend neu geschrieben",
+        "Texto reescrito en gran parte",
+    ),
+    "Relis l'annonce avant un entretien : le poste a pu changer.": (
+        "Read the posting again before an interview: the job may have changed.",
+        "Lies die Anzeige vor einem Gespräch noch einmal: Die Stelle kann sich geändert haben.",
+        "Relee el anuncio antes de una entrevista: el puesto puede haber cambiado.",
+    ),
+    "Constaté le {d}. La copie de l'annonce du jour de ton envoi est gardée.": (
+        "Seen on {d}. The copy of the posting from the day you applied is kept.",
+        "Festgestellt am {d}. Die Kopie der Anzeige vom Tag deiner Bewerbung bleibt erhalten.",
+        "Constatado el {d}. Se conserva la copia del anuncio del día de tu candidatura.",
+    ),
     "Vérification des offres encore ouvertes": (
         "Checking which offers are still open",
         "Prüfen, welche Angebote noch offen sind",

@@ -193,7 +193,9 @@ _RX_ATS = (
 )
 # Read by sources.ats.fetch_autre, so listed in `autres_flux`, not `ats_slugs`: a Workable
 # URL pasted in the Companies panel used to land in ats_slugs, which never reads it.
-AUTRES_OUTILS = ("workable", "personio", "breezy")
+AUTRES_OUTILS = ("workable", "personio", "breezy", "sfrss", "phenom", "oracle")
+_RX_ORACLE = re.compile(r"//([a-z0-9.-]+\.oraclecloud\.com)/hcmUI/[^?#]*?/sites/([\w-]+)", re.I)
+_RX_SAP = re.compile(r"//([\w-]+\.jobs\.hr\.cloud\.sap)\b", re.I)
 _RX_WORKDAY = re.compile(
     r"//([\w-]+)\.(wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?([\w-]+)", re.I
 )
@@ -214,6 +216,10 @@ def flux_depuis_url(url: str) -> tuple[str, Any] | None:
         m = rx.search(url)
         if m and m.group(1).lower() not in ("api", "v1", "embed", "jobs", "www"):
             return outil, m.group(1)
+    if m := _RX_ORACLE.search(url):
+        return "oracle", f"{m.group(1).lower()}|{m.group(2)}"
+    if m := _RX_SAP.search(url):
+        return "sfrss", m.group(1).lower()
     return None
 
 
@@ -410,13 +416,17 @@ def _graine(cfg: dict[str, Any], cle: str, defaut: Any) -> Any:
     return cfg[cle]
 
 
-def ajouter_flux(cfg: dict[str, Any], defauts: dict[str, Any], trouve: tuple[str, Any]) -> str:
+def ajouter_flux(
+    cfg: dict[str, Any], defauts: dict[str, Any], trouve: tuple[str, Any], nom: str = ""
+) -> str:
     """Adds to `cfg` (modified in place) the feed recognised by `flux_depuis_url`.
 
     Args:
         cfg: the content of `sources_config.json`.
         defauts: the engine's lists ({"ats_slugs", "workday_flux"}).
         trouve: ("lever", "slug") or ("workday", (tenant, host, site)).
+        nom: the company's name, for a feed whose key is an address (SuccessFactors,
+            Phenom, Oracle: « ekbq.fa.em2.oraclecloud.com » names nobody).
 
     Returns:
         The message to display.
@@ -434,9 +444,11 @@ def ajouter_flux(cfg: dict[str, Any], defauts: dict[str, Any], trouve: tuple[str
         if any(x[0] == outil and str(x[1]).lower() == str(cle).lower() for x in autres):
             return f"déjà suivi : {NOMS_OUTILS.get(outil, outil)} {cle}"
         # A sitemap feed's key is « file|path|mode »: the company is its site's name.
-        nom = nom_de_site(str(cle).split("|")[0]) if outil == "sitemap" else _nom_de_slug(cle)
+        if not nom:
+            hote = "." in str(cle)
+            nom = nom_de_site(str(cle).split("|")[0]) if hote else _nom_de_slug(cle)
         autres.append([outil, cle, nom])
-        return f"＋ flux {NOMS_OUTILS.get(outil, outil)} {cle} — lu dès la prochaine collecte"
+        return f"＋ flux {NOMS_OUTILS.get(outil, outil)} {nom} — lu dès la prochaine collecte"
     slugs_par_outil = _graine(
         cfg, "ats_slugs", {k: list(v) for k, v in defauts.get("ats_slugs", {}).items()}
     )

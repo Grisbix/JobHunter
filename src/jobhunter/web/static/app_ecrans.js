@@ -463,6 +463,7 @@ ECRANS.candidatures = {
             ondragstart: (ev) => { tiree = e; ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", e.id); ev.currentTarget.classList.add("tiree"); },
             ondragend: (ev) => { ev.currentTarget.classList.remove("tiree"); } },
             h("div", { class: "t", title: e.poste }, e.poste), h("div", { class: "s" }, e.entreprise),
+            e.modifiee ? h("div", { class: "s modif", title: "L'annonce a changé depuis ta candidature" }, "Annonce modifiée") : null,
             h("div", { class: "bas" }, h("span", { title: dateFr(e.date) }, e.jours != null ? `J+${e.jours}` : (dateFr(e.date) || "—")),
               e.relance_due ? h("span", { class: e.brouillon ? "etiq gris" : "etiq" }, e.brouillon ? "Brouillon prêt" : "Relance due") : null,
               e.fit == null ? null : h("div", { class: "prog", title: `${e.fit}/10` }, h("i", { style: `width:${e.fit * 10}%` }))))),

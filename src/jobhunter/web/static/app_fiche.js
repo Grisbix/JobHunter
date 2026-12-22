@@ -129,6 +129,28 @@ function carteSignaux(o) {
       h("div", {}, h("div", { class: "t" }, titre), aide ? h("div", { class: "sous" }, aide) : null))));
 }
 
+// The posting was edited after the application (programs/posting_watch, 3.104).
+const CHANGEMENTS = {
+  salaire: "Salaire", teletravail: "Télétravail", contrat: "Contrat", langue: "Langue demandée",
+  dates: "Dates de la mission", experience: "Expérience demandée",
+};
+function carteChangements(o) {
+  const c = o.annonce_modifiee;
+  if (!c || !c.quoi || !c.quoi.length) return null;
+  const dire = (quoi, v) => !v ? h("i", {}, "non précisé")
+    : quoi === "experience" ? `${v} ans` : quoi === "langue" ? lisible(v) : v;
+  return h("div", { class: "carte signaux", role: "note" },
+    h("h3", {}, "L'annonce a changé depuis ta candidature"),
+    c.quoi.map((x) => h("div", { class: "signal" },
+      h("span", { class: "signe", "aria-hidden": "true" }, "✎"),
+      x.quoi === "texte"
+        ? h("div", {}, h("div", { class: "t" }, "Texte largement réécrit"),
+          h("div", { class: "sous" }, "Relis l'annonce avant un entretien : le poste a pu changer."))
+        : h("div", {}, h("div", { class: "t" }, CHANGEMENTS[x.quoi] || majuscule(x.quoi)),
+          h("div", { class: "sous" }, dire(x.quoi, x.avant), " → ", dire(x.quoi, x.apres))))),
+    h("div", { class: "sous" }, `Constaté le ${dateFr(c.le)}. La copie de l'annonce du jour de ton envoi est gardée.`));
+}
+
 async function ouvrirOffre(id) {
   const corps = $("tiroir-corps");
   $("tiroir").classList.remove("document", "large");
@@ -181,6 +203,7 @@ async function ouvrirOffre(id) {
           if (r) { toast("Suivi enregistré."); ouvrirOffre(o.id); redessiner(); }
         }, "plein"), o.envoi ? h("span", { class: "sous" }, `envoi ${o.envoi}`) : null));
     })(),
+    carteChangements(o),
     carteSignaux(o),
     o.pourquoi ? h("div", { class: "carte description" }, h("h3", {}, "Pourquoi ce score"),
       h("div", { translate: "no" }, traduireFit(o.pourquoi))) : null,

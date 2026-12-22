@@ -457,6 +457,7 @@ def fiche(o: Mapping[str, Any], suivi: Mapping[str, Any], description: str) -> d
         "envoi": s.get("envoi") or "",
         "pourquoi": o.get("pourquoi") or "",
         "republiee": o.get("republiee") or 0,  # programs/reposts: times reposted in 90 days
+        "annonce_modifiee": o.get("annonce_modifiee") or None,  # programs/posting_watch
         "exp_requise": o.get("exp_requise") or "",
         "salaire": o.get("salaire") or "",
         "teletravail": o.get("teletravail") or "",
@@ -502,6 +503,7 @@ def candidatures(
                 "note": v.get("n") or "",
                 "fit": _fit(o) if o else None,
                 "url": o.get("url") or "",
+                "modifiee": bool(o.get("annonce_modifiee")),  # edited since (posting_watch)
                 # Sent and waiting: days since, and whether a follow-up is due (the
                 # board showed only a date, the follow-ups lived on another screen).
                 "jours": jours,

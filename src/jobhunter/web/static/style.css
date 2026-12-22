@@ -473,6 +473,7 @@ td > .score { width: 34px; height: 34px; font-size: var(--t-m); }
 .fiche-k .bas { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 8px; font-size: var(--t-s); color: var(--gris); }
 .fiche-k .prog { flex: 1; min-width: 0; }
 .fiche-k .bas > span { white-space: nowrap; }
+.fiche-k .modif { color: var(--brun); font-weight: 600; }
 
 /* Follow-ups */
 .relances { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 24px; align-items: stretch; }

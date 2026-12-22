@@ -493,7 +493,7 @@ wheels = [
 
 [[package]]
 name = "jobhunter"
-version = "3.103.0"
+version = "3.104.0"
 source = { editable = "." }
 dependencies = [
     { name = "certifi" },

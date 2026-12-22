@@ -15,13 +15,23 @@ Plus ats-scrapers (MIT licence, `directories/LICENSE-ats-scrapers.txt`), about 5
 companies whose rows were each checked by a live offer when listed:
 `ats-scrapers-<tool>.json` for each of `SUIVABLES` and Workday (`tenant.wd3/site`).
 
-Workday has no such list to borrow: each installation builds its own from Common
+Plus the career-ops employer registry (CC BY 4.0, `directories/LICENSE-career-ops-employers.txt`),
+2,700 employers on SuccessFactors, Phenom and Oracle Recruiting (`REGISTRE`): the tools of
+most large European groups, which no other list names. Employer registry by the career-ops
+contributors, CC BY 4.0, https://github.com/career-ops-hq/career-ops; only the name and the
+address of each board are kept.
+
+`outil_de` answers the other question: a company seen in a collection, which tool? The
+career-site pass (sources.company_sites) asks it before guessing anything on the web.
+
+Workday has no complete list to borrow: each installation builds its own from Common
 Crawl (`sources.discovery`, `workday_directory.json` next to the queue), searched here
 too when present. Its identifier is `tenant.wd3/site`.
 """
 
 import functools
 import json
+import re
 import unicodedata
 from dataclasses import dataclass
 from importlib import resources
@@ -39,13 +49,17 @@ SUIVABLES = (
     "breezy",
 )
 
+# The tools of the employer registry, followed through `autres_flux`.
+REGISTRE = ("sfrss", "phenom", "oracle")
+_RX_CLE_REGISTRE = re.compile(r"[a-z0-9.-]+\.[a-z]{2,}(?:\|[A-Za-z0-9_-]+)?")
+
 
 @dataclass(frozen=True)
 class Entree:
     """A company of the directory."""
 
     nom: str
-    outil: str  # one of SUIVABLES, or "workday"
+    outil: str  # one of SUIVABLES or REGISTRE, or "workday"
     jeton: str  # the identifier of the job board
 
 
@@ -82,7 +96,56 @@ def entrees() -> tuple[Entree, ...]:
             for nom, jeton in json.loads(brut)
             if (outil, jeton.lower()) not in deja
         )
+    for outil in REGISTRE:
+        brut = dossier.joinpath(f"registry-{outil}.json").read_text(encoding="utf-8")
+        sortie.extend(Entree(nom, outil, cle) for nom, cle in json.loads(brut))
     return tuple(sortie)
+
+
+def du_registre(outil: str, cle: str) -> Entree | None:
+    """The registry's entry for this key, None if the registry does not hold it."""
+    if outil not in REGISTRE or not _RX_CLE_REGISTRE.fullmatch(str(cle or "")):
+        return None
+    return next((e for e in entrees() if e.outil == outil and e.jeton == cle), None)
+
+
+# Legal forms, and « group »: « HOLCIM LTD » in the queue is « Holcim » in a directory.
+_RX_FORME = re.compile(
+    r"\b(?:s\.?a\.?s?|s\.?e|a\.?g|gmbh|plc|ltd|limited|inc|incorporated|n\.?v|b\.?v|s\.?p\.?a|"
+    r"groupe?|holding|kg|corp|corporation|llc|llp)\b\.?",
+    re.I,
+)
+
+
+def _nom_court(nom: str) -> str:
+    """The flattened name without its legal form; the whole name if nothing else is left."""
+    return _plat(_RX_FORME.sub(" ", nom)) or _plat(nom)
+
+
+@functools.cache
+def _par_nom() -> dict[str, Entree]:
+    # The registry first: its names are checked, the other lists often take the name from
+    # the board's identifier. Workday last: it is the one the career-site pass leaves out.
+    rang = {**dict.fromkeys(REGISTRE, 0), "workday": 3}
+    out: dict[str, Entree] = {}
+    for e in sorted(entrees(), key=lambda x: rang.get(x.outil, 2)):
+        out.setdefault(_nom_court(e.nom), e)
+    return out
+
+
+def outil_de(nom: str) -> Entree | None:
+    """The job board of the company called `nom`, by its exact name; None if unknown.
+
+    No request. « Hermès » would find the board of another « hermes », and « Groupe SEB »
+    the bank SEB: a single short word is only trusted from the registry, whose names are
+    checked one by one.
+    """
+    nom = str(nom or "")
+    court, mots = _nom_court(nom), _RX_FORME.sub(" ", nom).split()
+    e = _par_nom().get(court) if len(court) >= 3 else None
+    if e and e.outil not in REGISTRE and len(court) < 8 and len(mots) < 2:
+        return None
+    return e
 
 
 _LOCALES: dict[str, Any] = {"cle": None, "entrees": ()}
@@ -110,8 +173,6 @@ def entrees_workday() -> tuple[Entree, ...]:
 
 def workday_de_jeton(jeton: str) -> tuple[str, str, str] | None:
     """« tenant.wd3/site » → (tenant, "wd3", site); None if it is not one."""
-    import re
-
     m = re.fullmatch(r"([a-z0-9-]+)\.(wd\d+)/([A-Za-z0-9_-]+)", str(jeton or ""))
     return (m.group(1), m.group(2), m.group(3)) if m else None
 

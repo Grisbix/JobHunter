@@ -12,7 +12,7 @@ keys the code reads or writes. A new key is added here before being written.
 """
 
 from os import PathLike
-from typing import TypedDict
+from typing import Any, TypedDict
 
 
 class Offre(TypedDict, total=False):
@@ -43,6 +43,9 @@ class Offre(TypedDict, total=False):
     autres_lieux: list[str]  # same job published elsewhere (scan dedup)
     signal: str  # "⚠ permis exigé · republiée ×2 · même texte : X" (programs/reposts)
     republiee: int  # times reposted over 90 days (programs/reposts, scoring.ranking)
+    # what changed in the posting since the application (programs/posting_watch):
+    # {"le": date, "quoi": [{"quoi", "avant", "apres"}]}
+    annonce_modifiee: dict[str, Any]
     teletravail: str
     salaire: str
     date_publication: str

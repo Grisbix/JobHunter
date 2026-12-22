@@ -7,7 +7,9 @@ a collection met; this source asks each of them, a slice per run, what it has op
 now, by the first way that works:
 
 1. **its recruiting tool's public API** (Greenhouse, Workday…), when an offer link
-   gave the tool — the register's, or one this source learned before;
+   gave the tool — the register's, or one this source learned before — or when a
+   bundled directory names it (`directory.outil_de`, 3.104: 1,000 companies of a real
+   register of 12,400 had their tool there, and were being guessed or given up on);
 2. **freehire** (sources.freehire), which reads 470,000 companies' career sites: its
    company search, then the company's open jobs. Its search is fuzzy (« Mirova »
    answers « Mirvac »), so only a company whose name is the same, or the same
@@ -28,7 +30,9 @@ now, by the first way that works:
 
 Followed companies are skipped (their feed is collected anyway). A company is asked
 again after `DELAI` days, doubled each time it had nothing (7, 14, 28, then 56 days);
-each run takes the `PAR_PASSE` least recently asked, the most recently seen first.
+each run takes the `PAR_PASSE` least recently asked, the most recently seen first, and
+`PAR_ANNUAIRE` more that a directory has just named, without waiting for their turn.
+The feeds known in advance are read side by side, one request at a time per site.
 What was asked when, and the tools learned, are kept in `_company_sites.json`, next
 to the queue. The freehire requests count against its daily quota. At the end of the
 run, the followed feeds dead for 60 days are suspended (sources.feeds.suspendre_morts),
@@ -45,6 +49,7 @@ import json
 import re
 import time
 import unicodedata
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
@@ -62,6 +67,9 @@ _log = _journal.journal(__name__)
 
 NOM_ETAT = "_company_sites.json"
 PAR_PASSE = 150
+PAR_ANNUAIRE = 60  # more companies per run, whose tool a directory has just named
+# Of which, at most: Oracle's sites share one domain, read one after the other (15 s each).
+PAR_OUTIL = {"oracle": 12}
 DELAI = 7  # days before a company is asked again; doubled for each empty answer
 PAR_ENTREPRISE = 50  # open jobs read per company (freehire's maximum page)
 ENTITES = 3  # freehire companies kept per name (« Amundi », « Amundi Ireland »…)
@@ -162,6 +170,69 @@ def delai(vides: int) -> int:
     return int(DELAI * 2 ** min(max(vides, 0), 3))
 
 
+def flux_annuaire(nom: str) -> dict[str, Any] | None:
+    """The company's feed as the bundled directories know it (no request), or None.
+
+    Never Workday: all its tenants share one front, which answers more requests with a
+    refusal, and a refusal stops the followed Workday companies for days. The directory
+    still names them in Entreprises suivies, to follow one by choice.
+    """
+    from jobhunter import inventory
+    from jobhunter.sources import directory
+
+    e = directory.outil_de(nom)
+    if e is None or e.outil == "workday":
+        return None
+    if e.outil in directory.REGISTRE:
+        url = f"https://{e.jeton.split('|')[0]}/"
+    else:
+        url = inventory.URL_FLUX.get(e.outil, "").format(e.jeton)
+    return {"outil": e.outil, "cle": e.jeton, "url": url, "par": "annuaire"}
+
+
+def _ident(fl: dict[str, Any]) -> tuple[str, str]:
+    """(tool, key) of a feed, as `_suivis` compares them."""
+    c = fl.get("cle")
+    return str(fl.get("outil")), str(c[0] if isinstance(c, list) else c).lower()
+
+
+def nommees_par_annuaire(
+    reg: dict[str, dict[str, Any]],
+    etat: dict[str, Any],
+    appris: dict[str, Any],
+    n: int = PAR_ANNUAIRE,
+) -> list[dict[str, Any]]:
+    """The companies whose tool a directory names and that were never asked there.
+
+    Asked whatever their delay: a company given up on for 56 days may have its board in
+    a new directory.
+
+    The most recently seen first. Each carries its feed in `_annuaire`.
+    """
+    flux_suivis, noms_suivis = _suivis()
+    out = []
+    for k, e in reg.items():
+        nom = str(e.get("nom") or k)
+        if e.get("flux") or appris.get(k) or _plat(nom) in noms_suivis:
+            continue
+        fl = flux_annuaire(nom)
+        if fl is None or _ident(fl) in flux_suivis:
+            continue
+        v = etat.get(k)
+        if isinstance(v, dict) and v.get("annuaire") == fl["url"]:
+            continue
+        out.append({**e, "_cle": k, "_annuaire": fl})
+    out.sort(key=lambda e: _inverse(str(e.get("derniere_vue") or "")) or "~" * 12)
+    gardees: list[dict[str, Any]] = []
+    par_outil: Counter[str] = Counter()
+    for e in out:
+        outil = e["_annuaire"]["outil"]
+        if len(gardees) < n and par_outil[outil] < PAR_OUTIL.get(outil, n):
+            par_outil[outil] += 1
+            gardees.append(e)
+    return gardees
+
+
 def a_demander(
     reg: dict[str, dict[str, Any]],
     etat: dict[str, Any],
@@ -187,9 +258,7 @@ def a_demander(
     for k, e in reg.items():
         fl = e.get("flux") or appris.get(k) or {}
         if fl:
-            c = fl.get("cle")
-            ident = (fl.get("outil"), str(c[0] if isinstance(c, list) else c).lower())
-            if ident in flux_suivis:
+            if _ident(fl) in flux_suivis:
                 continue
         if _plat(e.get("nom") or k) in noms_suivis:
             continue
@@ -548,6 +617,32 @@ def suivre_seules(
     return faits
 
 
+def _lire_connus(
+    lot: list[dict[str, Any]], connus: dict[str, dict[str, Any]]
+) -> dict[str, list[dict[str, Any]] | None]:
+    """{company: its offers} for the feeds known in advance, several sites at once.
+
+    One request at a time per site (`ats._en_chaines`). None: the tool cannot be read
+    here. A company whose reading failed is left out: it is asked again next run.
+    """
+    from jobhunter.sources import ats as _ats
+
+    def lire(e: dict[str, Any], fl: dict[str, Any]) -> list[Any]:
+        try:
+            return [_par_flux(e, fl)]
+        except Exception as x:  # noqa: BLE001
+            INCIDENTS["sites-carrieres"][type(x).__name__] += 1
+            return []
+
+    cibles = [e for e in lot if e["_cle"] in connus]
+    taches: list[tuple[str, Any, tuple[Any, ...]]] = []
+    for e in cibles:
+        fl = connus[e["_cle"]]
+        taches.append((_ats.domaine(*_ident(fl)), lire, (e, fl)))
+    lus = _ats._en_chaines(taches)
+    return {e["_cle"]: r[0] for e, (r, _) in zip(cibles, lus, strict=True) if r}
+
+
 def scan_company_sites(n: int = PAR_PASSE) -> list[dict[str, Any]]:
     """Asks `n` companies of the register what they have open now.
 
@@ -564,13 +659,23 @@ def scan_company_sites(n: int = PAR_PASSE) -> list[dict[str, Any]]:
     reg = companies.charger(_commun.QUEUE)
     etat = lire_etat()
     demandes, appris = etat["demandes"], etat["flux"]
-    lot = a_demander(reg, demandes, jour, n, appris)
+    nommees = nommees_par_annuaire(reg, demandes, appris)
+    deja = {e["_cle"] for e in nommees}
+    lot = nommees + [e for e in a_demander(reg, demandes, jour, n, appris) if e["_cle"] not in deja]
+    connus: dict[str, dict[str, Any]] = {}
+    for e in lot:
+        k = e["_cle"]
+        fl = e.get("flux") or appris.get(k) or e.get("_annuaire")
+        fl = fl or flux_annuaire(str(e.get("nom") or k))
+        if fl:
+            connus[k] = fl
+    lus = _lire_connus(lot, connus)
     pages = _pages_par_entreprise() if lot else {}
     workday = annuaire_workday() if lot else {}
     ex = _commun.contrats_exclus()
     garde = _Garde("freehire")
     out: list[dict[str, Any]] = []
-    vu = {"outil": 0, "freehire": 0, "nom": 0, "page": 0, "jsonld": 0, "appris": 0}
+    vu = {"annuaire": 0, "outil": 0, "freehire": 0, "nom": 0, "page": 0, "jsonld": 0, "appris": 0}
     repondu: dict[str, dict[str, Any]] = {}  # feeds that gave offers this run
     compte = {"devines": 0, "lues": 0, "sites": 0}
 
@@ -604,6 +709,8 @@ def scan_company_sites(n: int = PAR_PASSE) -> list[dict[str, Any]]:
             repondu[k] = fl_lu
         _, vides = _demande(demandes.get(k))
         demandes[k] = {"le": jour, "offres": len(offres), "vides": 0 if offres else vides + 1}
+        if connus.get(k, {}).get("par") == "annuaire":
+            demandes[k]["annuaire"] = connus[k]["url"]
 
     # The guesses ask other sites than freehire (Greenhouse, Lever, Ashby…): one worker
     # makes them, at their own pace, while the loop goes on with freehire. Done in
@@ -612,26 +719,40 @@ def scan_company_sites(n: int = PAR_PASSE) -> list[dict[str, Any]]:
     with ThreadPoolExecutor(max_workers=1) as devin:
         for i, e in enumerate(lot):
             k = e["_cle"]
+            fl = connus.get(k)
+            nommee = bool(fl and fl.get("par") == "annuaire")
+            if fl and not nommee and k not in lus:
+                continue  # its reading failed: asked again next run
+            offres = lus.get(k)
+            if nommee:
+                if offres:  # the directory was right: remembered like a learned tool
+                    appris[k] = fl
+                    vu["annuaire"] += 1
+                else:  # an old address, or nothing for this profile: the other ways
+                    fl, offres = None, None
+            if offres is not None:
+                vu["outil"] += 1
+                ranger(e, fl, offres)
+                continue
             if i:
                 time.sleep(AGREG_PAUSE)
             try:
-                fl = e.get("flux") or appris.get(k)
-                offres = _par_flux(e, fl) if fl else None
-                if offres is not None:
-                    vu["outil"] += 1
-                else:
-                    offres, fl_fh = _par_freehire(httpx, e, garde, ex)
-                    if fl_fh and k not in appris:
-                        appris[k] = {**fl_fh, "par": "freehire"}
-                        vu["appris"] += 1
-                    if offres:
-                        vu["freehire"] += 1
-                    if offres is not None and not offres and k not in appris:
-                        # Nothing in freehire: its tool is guessed beside the loop.
-                        a_deviner.append((e, devin.submit(chercher_l_outil, e)))
-                        continue
-                    if offres is None:
-                        continue  # not asked (quota, refusal): asked again next run
+                offres, fl_fh = _par_freehire(httpx, e, garde, ex)
+                if fl_fh and k not in appris:
+                    appris[k] = {**fl_fh, "par": "freehire"}
+                    vu["appris"] += 1
+                if offres:
+                    vu["freehire"] += 1
+                if offres is not None and not offres and k not in appris:
+                    # Nothing in freehire: its tool is guessed beside the loop.
+                    a_deviner.append((e, devin.submit(chercher_l_outil, e)))
+                    continue
+                if offres is None:  # not asked (quota, refusal): asked again next run
+                    if connus.get(k, {}).get("par") == "annuaire":  # but not its board
+                        ancien, vides = _demande(demandes.get(k))
+                        demandes[k] = {"le": ancien, "offres": 0, "vides": vides}
+                        demandes[k]["annuaire"] = connus[k]["url"]
+                    continue
             except Exception as x:  # noqa: BLE001
                 INCIDENTS["sites-carrieres"][type(x).__name__] += 1
                 continue
@@ -653,7 +774,8 @@ def scan_company_sites(n: int = PAR_PASSE) -> list[dict[str, Any]]:
     suivies = suivre_seules(_commun.SOURCES_CFG, repondu, noms)
     _log.info(
         f"  ✓ sites carrières → {len(out)} offres ({vu['outil']} entreprises par leur outil, "
-        f"{vu['freehire']} par freehire ; outils appris : {vu['appris']} par freehire, "
+        f"{vu['freehire']} par freehire ; outils appris : {vu['annuaire']} par les annuaires, "
+        f"{vu['appris']} par freehire, "
         f"{vu['nom']} par le nom, {vu['page']} par leur page, "
         f"{vu['jsonld']} par leur site (JobPosting) ; "
         f"{sum(k not in demandes for k in reg)} jamais demandées)"

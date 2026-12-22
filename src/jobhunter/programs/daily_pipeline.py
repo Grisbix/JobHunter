@@ -115,6 +115,7 @@ _COMPTEURS = {
     "dispo": re.compile(r"(\d+)\s+retirees"),
     "reposts": re.compile(r"(\d+)\s+republi"),
     "postings": re.compile(r"(\d+)\s+annonce\(s\)\s+gard"),
+    "suivi_annonces": re.compile(r"(\d+)\s+modifi[ée]e\(s\) depuis l'envoi"),
     "site": re.compile(r"(\d+)\s+offre\(s\)\s+retrouvee"),
     "docs": re.compile(r"(\d+)\s*/\s*\d+\s+offres\s+[ée]quip"),
     "pdf": re.compile(r"(\d+)\s+sans\s+PDF"),
@@ -659,6 +660,13 @@ def _executer(a, journal, a_voir):
     pa = ["-m", "jobhunter.programs.archive_postings"] + (["--dry"] if a.rapide else [])
     code, n, _ = etape("4a2/5 Annonces des candidatures", pa, "postings", timeout=10 * 60)
     bilan.append(("annonces", code, n))
+
+    # 4a3: those postings read again and compared with the copy (every three days,
+    # jobhunter.posting_changes): a salary gone or « remote » turned « hybrid » since
+    # the application shows on the offer's sheet.
+    sa = ["-m", "jobhunter.programs.posting_watch"] + (["--dry"] if a.rapide else [])
+    code, n, _ = etape("4a3/5 Annonces modifiees", sa, "suivi_annonces", timeout=10 * 60)
+    bilan.append(("annonces modifiees", code, n))
 
     # 4b, BEFORE THE FOLDERS: we do not generate a CV for a closed offer.
     # On 2026-10-02, a full audit found one verified offer out of three

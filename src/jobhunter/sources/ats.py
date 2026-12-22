@@ -936,6 +936,25 @@ def fetch_autre(kind: str, cle: str, nom: str) -> list[dict[str, Any]]:
     return [o for o in out if o["titre"] and o["url"] and title_ok(o["titre"])]
 
 
+_PHENOM_BASES: dict[str, str] = {}
+
+
+def _phenom_base(httpx: Any, hote: str) -> str:
+    """« careers.givaudan.com » → « careers.givaudan.com/global/en », asked once per run.
+
+    A Phenom site sends its bare host to the visitor's language; the results page only
+    exists under it. "" if the site refuses or sends elsewhere.
+    """
+    if hote not in _PHENOM_BASES:
+        r = _commun._get_borne(
+            httpx, f"https://{hote}/", timeout=20, headers=UA, follow_redirects=True
+        )
+        u = urlparse(str(r.url))
+        ok = not _ats_ko("phenom", hote, r) and u.netloc.lower() == hote.lower()
+        _PHENOM_BASES[hote] = f"{hote}{u.path.rstrip('/')}" if ok else ""
+    return _PHENOM_BASES[hote]
+
+
 def _cherche_autre(httpx: Any, kind: str, cle: str, mot: str) -> list[Any]:
     """[(title, url, place, date, description)] for a keyword, server side."""
     if kind == "eightfold":
@@ -1011,11 +1030,14 @@ def _cherche_autre(httpx: Any, kind: str, cle: str, mot: str) -> list[Any]:
     if kind == "phenom":
         # The results page embeds its offers as JSON (phApp.ddo), 10 per
         # page. It is the server render that every visitor receives.
+        base = cle if "/" in cle else _phenom_base(httpx, cle)
+        if not base:
+            return []
         res = []
         for depart in (0, 10):
             r = _commun._get_borne(
                 httpx,
-                f"https://{cle}/search-results?keywords={quote(mot)}&from={depart}",
+                f"https://{base}/search-results?keywords={quote(mot)}&from={depart}",
                 timeout=20,
                 headers=UA,
             )
@@ -1033,7 +1055,7 @@ def _cherche_autre(httpx: Any, kind: str, cle: str, mot: str) -> list[Any]:
             res += [
                 (
                     j.get("title", ""),
-                    f"https://{cle}/job/{j.get('jobId', '')}",
+                    f"https://{base}/job/{j.get('jobId', '')}",
                     j.get("cityStateCountry") or j.get("location") or "",
                     str(j.get("postedDate") or "")[:10],
                     j.get("descriptionTeaser") or "",
