@@ -7,6 +7,7 @@ from typing import Any
 
 from jobhunter.log import avalee
 from jobhunter.navigation.page import dismiss_cookies
+from jobhunter.navigation.send_guard import cliquer
 
 # ── Wizbii 2-step: click "Continuer avec email" before the form appears ──
 _WIZBII_EMAIL_BTN_JS = r"""
@@ -73,7 +74,8 @@ def click_portal_login(page: Any) -> bool:
     try:
         r = page.evaluate(_PORTAL_LOGIN_JS)
         if r and r.get("found"):
-            page.locator('[data-wn-portal="1"]').first.click(timeout=4000)
+            if not cliquer(page, '[data-wn-portal="1"]'):
+                return False
             page.wait_for_timeout(2000)
             return True
     except Exception:  # noqa: BLE001
@@ -152,18 +154,14 @@ def expand_hamburger_menu(page: Any) -> dict[str, Any]:
     # Click strategies
     clicked = False
     try:
-        page.locator('[data-wn-hamburger="1"]').first.click(timeout=3000)
+        clicked = cliquer(page, '[data-wn-hamburger="1"]', 3000)
         page.wait_for_timeout(800)
-        clicked = True
     except Exception:  # noqa: BLE001
         avalee()
     if not clicked:
         try:
-            page.evaluate(
-                """const el=document.querySelector('[data-wn-hamburger=\"1\"]'); if(el){el.click();el.dispatchEvent(new MouseEvent('click',{bubbles:true}));}"""
-            )
+            clicked = cliquer(page, '[data-wn-hamburger="1"]', par_script=True)
             page.wait_for_timeout(800)
-            clicked = True
         except Exception:  # noqa: BLE001
             avalee()
     return {"expanded": clicked, "label": r.get("label", ""), "selector": r.get("selector", "")}

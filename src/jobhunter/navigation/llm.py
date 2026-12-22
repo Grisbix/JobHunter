@@ -9,6 +9,7 @@ from typing import Any
 from jobhunter.log import avalee
 from jobhunter.navigation.browser import human_click, human_scroll, human_type
 from jobhunter.navigation.page import analyze
+from jobhunter.navigation.send_guard import cliquer, refus
 from jobhunter.network import exiger_http
 
 # ── FALLBACK VISION (Ollama llava) : screenshot -> label bouton -> clic ────────
@@ -98,7 +99,8 @@ def vision_pick(
     try:
         r = page.evaluate(_click_by_text_js(label))
         if r and r.get("found"):
-            page.locator('[data-wn-vpick="1"]').first.click(timeout=4000)
+            if not cliquer(page, '[data-wn-vpick="1"]'):
+                return {"clicked": False, "label": label, "note": "bouton d'envoi : à toi"}
             return {"clicked": True, "label": r.get("label", label), "note": "vision OK"}
     except Exception as e:  # noqa: BLE001
         return {"clicked": False, "label": label, "note": "clic KO: %s" % type(e).__name__}
@@ -298,6 +300,13 @@ def llm_agent(
                 avalee()
                 txt = ""
             if NEVER.search(txt or ""):
+                return {
+                    "ok": False,
+                    "steps": step + 1,
+                    "log": log,
+                    "note": "refus clic submit final: %s" % txt[:40],
+                }
+            if refus(page, sel):
                 return {
                     "ok": False,
                     "steps": step + 1,

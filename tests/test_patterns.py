@@ -17,6 +17,7 @@ from jobhunter import navigation as w
 from jobhunter.programs import apply_runner as ar
 
 PROF = {
+    "civilite": "monsieur",
     "prenom": "Camille",
     "nom": "Exemple",
     "full": "Camille Exemple",
@@ -306,6 +307,26 @@ def test_radio_civilite(page, pieces, html, coche):
     page.set_content(html)
     w.fill_application(page, PROF, *pieces)
     assert page.eval_on_selector(coche, "e=>e.checked") is True
+
+
+CIVILITE = """<form><label><input type=radio name=civ value=mme> Madame</label>
+  <label><input type=radio name=civ value=m> Monsieur</label>
+  <label>Title<select name=title><option value="">--</option><option>Mr</option><option>Mrs</option></select></label>
+  <label>Pays<select name=pays><option value="">--</option><option>France</option></select></label>
+  <label>Nom<input name=nom></label></form>"""
+LU = """() => [(document.querySelector('input[name=civ]:checked')||{}).value || '',
+  document.querySelector('select[name=title]').value, document.querySelector('select[name=pays]').value]"""
+
+
+@pytest.mark.parametrize(
+    ("civilite", "attendu"),
+    [("monsieur", ["m", "Mr", ""]), ("Mme", ["mme", "Mrs", ""]), ("", ["", "", ""])],
+)
+def test_civilite_du_profil_jamais_devinee(page, pieces, civilite, attendu):
+    """« Monsieur » and « France » were chosen for every user, whatever the profile."""
+    page.set_content(CIVILITE)
+    w.fill_application(page, {"nom": "Exemple", "civilite": civilite}, *pieces)
+    assert page.evaluate(LU) == attendu
 
 
 @pytest.fixture

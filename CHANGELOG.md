@@ -6,8 +6,12 @@ recent at the top.
 
 ## 3.103.0 — 2026-12-22
 
-Breakdowns are now said out loud, and a redone letter keeps its country's manners.
+The guided application can no longer send by itself, breakdowns are said out loud, and a redone letter keeps its country's manners.
 
+- **JobHunter never clicks « Send ».** On a form with several screens, the guided application could go looking for a careers page from inside the form, and take « Submit application » for a link to follow: the application left without your final click. Every click and every Enter key of the navigation now goes through one guard that refuses a send button, or any button it cannot read.
+- **The guided application waits for you.** A LinkedIn sign-in or a form left unfinished no longer jumps to the next offer. A CAPTCHA or an emailed code is announced as blocked, not as « ready ».
+- **« Fill again » fills the right boxes.** It used an older filler that could put your phone in the social security number and your name in the manager's. An offer you skipped comes back when you tick it again.
+- **Your title is never guessed.** « Mr » was ticked for everyone. It now comes from `formulaire.civilite` in the profile (« monsieur » or « madame »); without it, the box is left to you. The country is no longer « France » by default.
 - **« Check the collection » on the home screen.** When the morning run cannot make PDFs, or when a source has brought nothing or has been refused for five collections in a row, the home screen says so for two weeks, and Settings, « Dernière collecte », keeps the full list. Until now this was a line in a log: no PDF came out for five days, and no V.I.E for three weeks, under a summary that said « ok ».
 - **Missing PDFs are made again every morning**, whatever stopped them the day before.
 - **A redone letter keeps its place.** For an offer in the United States or Canada, « Dear Hiring Manager » turned into « Dear Sir or Madam » when the letter was made again, and was wrong from the start for a V.I.E there. An offer added by its link in English also got a French CV and letter.

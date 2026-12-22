@@ -261,106 +261,13 @@ def describe_page(page: Any) -> str:
 
 
 # JS: scans ALL the form fields (input, textarea, select) with their context
-_SCAN_FORM_FIELDS_JS = r"""
-(() => {
-  const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const labelText = el => {
-    let t = '';
-    if (el.id){ const l = document.querySelector(`label[for="${el.id}"]`); if(l) t += ' ' + l.textContent; }
-    const p = el.closest('label'); if(p) t += ' ' + p.textContent;
-    // sibling text nodes
-    const prev = el.previousElementSibling;
-    if (prev && ['LABEL','SPAN','DIV'].includes(prev.tagName)) t += ' ' + prev.textContent;
-    const next = el.nextElementSibling;
-    if (next && ['LABEL','SPAN','DIV'].includes(next.tagName)) t += ' ' + next.textContent;
-    // parent container text
-    const parent = el.closest('.form-group,.field,.input-group,.form-field') || el.parentElement;
-    if (parent) t += ' ' + (parent.textContent||'').slice(0,200);
-    return t;
-  };
-  const bad = ['hidden','submit','button','image','reset','search'];
-  const fields = [];
-  // text inputs, email, tel, etc.
-  [...document.querySelectorAll('input,textarea,select')].forEach((el,i) => {
-    const t = (el.type||'').toLowerCase();
-    if (bad.includes(t) && el.tagName !== 'SELECT') return;
-    if (t === 'checkbox' || t === 'radio') return; // handled separately
-    const ctx = norm([el.name,el.id,el.placeholder,el.getAttribute('aria-label'),labelText(el),el.type].join(' '));
-    fields.push({
-      idx: i, tag: el.tagName, type: t, ctx,
-      name: el.name||'', id: el.id||'',
-      placeholder: el.placeholder||'',
-      currentValue: el.value||'',
-      visible: el.offsetParent !== null,
-      required: el.required || el.getAttribute('aria-required') === 'true' || false,
-      options: el.tagName === 'SELECT' ? [...el.options].map(o => ({text: o.text, value: o.value, selected: o.selected})) : null
-    });
-    el.setAttribute('data-ao-idx', i);
-  });
-  // checkboxes & radios
-  const checkboxes = [...document.querySelectorAll('input[type=checkbox],input[type=radio]')].map((el,i) => {
-    const ctx = norm([el.name,el.id,el.value,el.getAttribute('aria-label'),labelText(el)].join(' '));
-    el.setAttribute('data-ao-cb', i);
-    return { idx: i, tag: el.tagName, type: el.type, ctx, name: el.name||'', id: el.id||'', value: el.value||'', checked: el.checked, visible: el.offsetParent !== null, required: el.required || false };
-  });
-  // file inputs
-  const fileInputs = [...document.querySelectorAll('input[type=file]')].map((el,i) => {
-    const ctx = norm([el.name,el.id,el.getAttribute('aria-label'),labelText(el)].join(' '));
-    el.setAttribute('data-ao-file', i);
-    return { idx: i, ctx, name: el.name||'', id: el.id||'', accept: el.accept||'', visible: el.offsetParent !== null };
-  });
-  // submit buttons
-  const submits = [...document.querySelectorAll('button[type=submit],input[type=submit],button:not([type]),a[role=button],button[type]')].map((el,i) => {
-    const t = (el.innerText||el.value||el.getAttribute('aria-label')||'').trim();
-    if (!t || t.length > 60) return null;
-    return { idx: i, text: t, tag: el.tagName, visible: el.offsetParent !== null };
-  }).filter(Boolean);
-  return { fields, checkboxes, fileInputs, submits, url: location.href, title: document.title };
-})()
-"""
-
-
-_OPEN_RX = r"(postuler|postulez|candidater|je postule|je candidate|d[eé]poser (une |votre |ma )?candidature|apply now|apply for( this)?|apply|i'?m interested)"
-
-
 _SUBMIT_RX = r"(envoyer ma candidature|soumettre|submit application|submit your application|confirmer et envoyer|valider (et )?envoyer|finaliser (ma |la )?candidature|envoyer definitivement)"
-
-
-def try_open_form(page: Any) -> Any:
-    """Clicks a 'Postuler/Apply' button to open the form.
-
-    NEVER a final submit. Returns the clicked label or ''. (Defined in web_nav for
-    apply_to_offer — was missing → NameError).
-    """
-    js = r"""
-    ([openRx, submitRx]) => {
-      const o=new RegExp(openRx,'i'), s=new RegExp(submitRx,'i');
-      const _deep=(root,acc)=>{root.querySelectorAll('a,button,[role=button],input[type=button],input[type=submit]').forEach(e=>acc.push(e));root.querySelectorAll('*').forEach(e=>{if(e.shadowRoot)_deep(e.shadowRoot,acc);});return acc;};
-      for(const el of _deep(document,[])){
-        const t=(el.innerText||el.value||el.getAttribute('aria-label')||'').trim();
-        if(!t) continue;
-        const tn=t.normalize('NFD').replace(/[̀-ͯ]/g,'');
-        if(s.test(tn)) continue;
-        if(o.test(tn)){ const r=el.getBoundingClientRect(); if(r.width>0&&r.height>0){ el.setAttribute('data-pw-apply','1'); return t.slice(0,50); } }
-      }
-      return '';
-    }"""
-    try:
-        label = page.evaluate(js, [_OPEN_RX, _SUBMIT_RX])
-        if label:
-            page.locator('[data-pw-apply="1"]').first.click(timeout=4000)
-            page.wait_for_timeout(2500)
-            return label
-    except Exception:  # noqa: BLE001
-        avalee()
-    return ""
 
 
 def highlight_submit(page: Any) -> Any:
     """Highlights the final send button in RED + scroll.
 
-    Does NOT click (the human clicks). Returns the label or ''. (Defined in web_nav for
-    apply_to_offer — was missing → NameError).
+    Does NOT click (the human clicks). Returns the label or ''.
     """
     js = r"""
     (submitRx) => {

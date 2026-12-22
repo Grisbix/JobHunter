@@ -20,6 +20,9 @@ They have held since the start of the project and are not to be reopened in pass
 - **No automatic submission.** The final send click is the user's. Ten
   automatic submissions in July produced zero confirmations. Add no
   `--auto` / `--submit` flag to `apply_runner.py`.
+- **Every click goes through `navigation/send_guard.py`** (`cliquer`, `valider_au_clavier`),
+  never `.click()` or `press("Enter")` directly: before 3.103, `goto_careers` took
+  « Submit application » for a careers link and sent the form. Tested.
 - **No anti-bot bypass**: no TLS fingerprint, no IP rotation, no CAPTCHA
   solving, no "stealth" engine (patchright, rebrowser), no masking of
   the automation (`navigator.webdriver`, `--enable-automation`,

@@ -20,6 +20,7 @@ from jobhunter.navigation.page import (
     pick_js,
 )
 from jobhunter.navigation.segment import detect_ats
+from jobhunter.navigation.send_guard import cliquer, refus, valider_au_clavier
 from jobhunter.navigation.steps import (
     _unstick,
     click_portal_login,
@@ -245,12 +246,15 @@ def search_careers(page: Any, query: str) -> dict[str, Any]:
         return {"searched": False}
     if not r or not r.get("found"):
         return {"searched": False}
+    # The only visible field of a form screen was taken for a search box: the job title was
+    # typed into it, and Enter sent the form.
+    if refus(page, '[data-wn-search="1"]', touche=True):
+        return {"searched": False}
     try:
         loc = page.locator('[data-wn-search="1"]').first
-        loc.click(timeout=3000)
         loc.fill(str(query)[:60], timeout=3000)
         page.wait_for_timeout(400)
-        loc.press("Enter", timeout=3000)
+        valider_au_clavier(page, '[data-wn-search="1"]')
         page.wait_for_timeout(2500)
         return {"searched": True, "ph": r.get("ph", ""), "q": str(query)[:60]}
     except Exception:  # noqa: BLE001
@@ -270,7 +274,7 @@ def search_careers(page: Any, query: str) -> dict[str, Any]:
 #  2. Scan the innerText of ALL visible elements for career keywords, climb up to the clickable parent
 #  3. Scan data-attributes (data-nav, data-track, data-category, data-section, data-href)
 #  4. Scan structures nav/menu/header (<nav>, [class*=nav], [class*=menu], [class*=header])
-#  5. For JS-only elements (no href, onclick/event): returns the element for a .click() JS dispatch
+#  5. For JS-only elements (no href, onclick/event): returns the element for a click through the DOM
 #  6. Scoring: href match (+4), text match (+3), header/nav context (+2), short text (+1)
 _DEEP_CAREER_SCAN_JS = r"""
 (() => {
@@ -367,7 +371,8 @@ _DEEP_CAREER_SCAN_JS = r"""
     let score = 0, reason = '';
     if (CAREER_HREF.test(href)) { score += 4; reason = 'js_href_match'; }
     if (_isCareerText(txt)) { score += 3; if (!reason) reason = 'js_text_match'; }
-    if (txt.length > 0 && txt.length < 40) score += 1;
+    // The bonus only ranks real career links: alone, it made ANY short button a candidate.
+    if (score > 0 && txt.length > 0 && txt.length < 40) score += 1;
     if (score > 0) candidates.push({el, score, reason, href: href});
   }
 
@@ -387,7 +392,7 @@ _DEEP_CAREER_SCAN_JS = r"""
       score += 3;
       if (!reason) reason = 'text_match';
     }
-    if (txt.length > 0 && txt.length < 40) score += 1; // texte court = plus probable
+    if (score > 0 && txt.length > 0 && txt.length < 40) score += 1; // texte court = plus probable
     // Exclure les faux positifs
     const badHref = /(newsletter|subscribe|investor|press|media|contact|about|privacy|terms|cookie|legal|sitemap|mentions|CGU|CGV)/i;
     if (badHref.test(href) && score < 5) score = 0;
@@ -455,7 +460,7 @@ _DEEP_CAREER_SCAN_JS = r"""
           let score = 0;
           if (CAREER_HREF.test(href)) score += 4;
           if (_isCareerText(txt)) score += 3;
-          if (txt.length > 0 && txt.length < 40) score += 1;
+          if (score > 0 && txt.length > 0 && txt.length < 40) score += 1;
           const badHref = /(newsletter|subscribe|investor|press|media|contact|about|privacy|terms|cookie|legal|sitemap)/i;
           if (badHref.test(href) && score < 5) score = 0;
           if (score > 0) {
@@ -580,71 +585,23 @@ def goto_careers(page: Any) -> dict[str, Any]:
 
     # ── Click: try multiple strategies ──
     clicked = False
-    # Strategy 1: Playwright native click via data attribute
-    if not clicked:
+    # A native click, then through the DOM when something covers the link. A send button is
+    # refused by the guard, and nothing else is then tried on this page.
+    for par_script in (False, True):
         try:
-            page.locator('[data-wn-dcareer="1"]').first.click(timeout=4000)
-            page.wait_for_timeout(3500)
-            try:
-                page.wait_for_load_state("domcontentloaded", timeout=5000)
-            except Exception:  # noqa: BLE001
-                avalee()
-            clicked = True
+            clicked = cliquer(page, '[data-wn-dcareer="1"],[data-wn-pick="1"]', 4000, par_script)
         except Exception:  # noqa: BLE001
             avalee()
-    # Strategy 2: JS click via evaluate (bypasses Playwright actionability checks)
-    if not clicked:
+            continue
+        if not clicked:
+            return {"clicked": False, "reason": "send_button", "label": label}
+        page.wait_for_timeout(3500)
         try:
-            page.evaluate(
-                """const el = document.querySelector('[data-wn-dcareer="1"]'); if(el) { el.click(); return true; } return false;"""
-            )
-            page.wait_for_timeout(3500)
-            try:
-                page.wait_for_load_state("domcontentloaded", timeout=5000)
-            except Exception:  # noqa: BLE001
-                avalee()
-            clicked = True
+            page.wait_for_load_state("domcontentloaded", timeout=5000)
         except Exception:  # noqa: BLE001
             avalee()
-    # Strategy 3: For JS-only links (no href), dispatch MouseEvent
-    if not clicked and is_js_only:
-        try:
-            page.evaluate("""
-              const el = document.querySelector('[data-wn-dcareer="1"]');
-              if (el) {
-                el.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window}));
-                return true;
-              }
-              return false;
-            """)
-            page.wait_for_timeout(3500)
-            try:
-                page.wait_for_load_state("domcontentloaded", timeout=5000)
-            except Exception:  # noqa: BLE001
-                avalee()
-            clicked = True
-        except Exception:  # noqa: BLE001
-            avalee()
-    # Strategy 4: If element has no href but has parent <a>, click parent
-    if not clicked:
-        try:
-            page.evaluate("""
-              const el = document.querySelector('[data-wn-dcareer="1"]');
-              if (el) {
-                const parent = el.closest('a[href]');
-                if (parent) { parent.click(); return true; }
-              }
-              return false;
-            """)
-            page.wait_for_timeout(3500)
-            try:
-                page.wait_for_load_state("domcontentloaded", timeout=5000)
-            except Exception:  # noqa: BLE001
-                avalee()
-            clicked = True
-        except Exception:  # noqa: BLE001
-            avalee()
-    # Strategy 5: navigate directly to href if available
+        break
+    # Last: go to the address itself.
     if not clicked and href and not is_js_only:
         try:
             # resolve relative URLs
@@ -861,7 +818,8 @@ def drill_to_offer(page: Any, role_hint: str = "", job_rx: str = "") -> dict[str
     if not r or not r.get("found"):
         return {"clicked": False}
     try:
-        page.locator('[data-wn-drill="1"]').first.click(timeout=4000)
+        if not cliquer(page, '[data-wn-drill="1"]'):
+            return {"clicked": False, "label": r.get("label", "")}
         page.wait_for_timeout(2000)
         return {"clicked": True, "label": r.get("label", ""), "n": r.get("n", 0)}
     except Exception:  # noqa: BLE001

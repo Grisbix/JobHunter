@@ -6,6 +6,7 @@ Part of jobhunter.navigation (formerly Scripts/web_nav.py, phase 3.6).
 from typing import Any
 
 from jobhunter.log import avalee
+from jobhunter.navigation.send_guard import cliquer
 
 # ── COOKIES ──
 COOKIE_JS = r"""
@@ -354,7 +355,8 @@ def click_for_task(page: Any, task: str) -> Any:
     try:
         r = page.evaluate(pick_js(task))
         if r and r.get("found"):
-            page.locator('[data-wn-pick="1"]').first.click(timeout=4000)
+            if not cliquer(page, '[data-wn-pick="1"]'):
+                return None
             page.wait_for_timeout(1500)
             return r.get("label")
     except Exception:  # noqa: BLE001

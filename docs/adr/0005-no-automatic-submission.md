@@ -11,7 +11,9 @@ Passwords for job sites give access to personal data.
 ## Decision
 
 - Navigation fills in, uploads the documents and **highlights** the send button; the final
-  click is always human. No `--auto` / `--submit` flag, and no send command in
+  click is always human. Every programmed click or Enter goes through
+  `navigation/send_guard.py`, which refuses a send button and any button it cannot read;
+  a test fails if a navigation module clicks without it (3.103). No `--auto` / `--submit` flag, and no send command in
   the CLI (tested).
 - `login_flow` never types a password, whatever its argument (tested); the form
   profile never contains one.

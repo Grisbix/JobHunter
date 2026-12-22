@@ -35,7 +35,9 @@ Decision: docs/adr/0005-no-automatic-submission.md
 """
 
 import argparse
+import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -70,80 +72,16 @@ PROFILE = _profil.formulaire()
 # persistent login store — MUST be off OneDrive (sync breaks Chrome's profile lock -> exit 21)
 PW_USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "apply_runner_chrome"
 
-# ---- field heuristics: regex (on name+id+placeholder+aria-label+label text) -> profile key ----
-import re
-
-# _norm() lived here: a manual and incomplete accent table (no ë, no ï, no ù,
-# no ü), and above all called NOWHERE. Removed. If the need comes back:
-# jutil.sans_accent(), which goes through NFD and forgets no letter.
-
-# order = priority (specific before generic). Each key exists in apply_profile.json.
-FIELD_MAP = [
-    (
-        r"(e-?mail|courriel|identifiant|username|login)",
-        "email",
-    ),  # TalentSoft/ASP.NET: "Identifiant"
-    (r"(first.?name|pr[eé]nom|given.?name|vorname)", "prenom"),
-    (r"(last.?name|surname|family.?name|nom de famille|nachname)", "nom"),
-    (r"(date.?de.?naissance|birth|naissance|geburt|d\.?o\.?b)", "date_naissance"),
-    (r"(nationalit|nationality)", "nationalite"),
-    (r"(linked ?in)", "linkedin"),
-    (r"(github)", "github"),
-    (r"(portfolio|site ?web|website|url perso|personal (site|web))", "site_web"),
-    (r"(phone|t[eé]l[eé]?(phone)?|portable|mobile|num[eé]ro|handy)", "tel"),
-    (r"(city|ville|localit|commune|stadt)", "ville"),
-    (r"(zip|postal|code postal|\bcp\b|plz)", "cp"),
-    (r"(country|pays|land)", "pays"),
-    (r"(address|adresse|rue|street|stra[sß]e)", "adresse"),
-    (
-        r"(disponibilit|availability|date de d[eé]but|start date|preavis|pr[eé]avis)",
-        "disponibilite",
-    ),
-    (r"(salaire|salary|r[eé]mun[eé]ration|pr[eé]tention|expected|gehalt)", "salaire_souhaite"),
-    (r"(mobilit|mobility|relocation|d[eé]m[eé]nag)", "mobilite"),
-    (r"(permis|driver|driving licen|f[üu]hrerschein)", "permis"),
-    (
-        r"(niveau.?(d')?[eé]tude|degree|dipl[oô]me|education level|study level|abschluss)",
-        "niveau_etudes",
-    ),
-    (
-        r"(poste actuel|dernier poste|current (position|job|role)|current employer|employeur actuel)",
-        "dernier_poste",
-    ),
-    (r"(langue|language|sprach)", "langues"),
-    (r"(comp[eé]tence|skills|comp[eé]tences cl[eé])", "competences"),
-    (
-        r"(full.?name|nom complet|votre nom|\bname\b|vollst[aä]ndiger name)",
-        "full",
-    ),  # generic last
-]
-COVER_RE = r"(message|motivation|lettre|cover|pourquoi|presentation|about you|commentaire|tell us|parlez|why|motiv)"
-
-AUTOFILL_JS = r"""
-() => {
-  const out = [];
-  const norm = s => (s||'').toLowerCase()
-     .normalize('NFD').replace(/[̀-ͯ]/g,'');
-  const labelText = el => {
-    let t = '';
-    if (el.id){ const l=document.querySelector(`label[for="${el.id}"]`); if(l) t+=' '+l.textContent; }
-    const p = el.closest('label'); if(p) t+=' '+p.textContent;
-    return t;
-  };
-  const fields = [...document.querySelectorAll('input,textarea,select')];
-  for (const el of fields){
-    const type=(el.type||'').toLowerCase();
-    if(['hidden','submit','button','checkbox','radio','file','password'].includes(type)) continue;
-    if(el.value && el.value.trim()) continue;            // don't overwrite
-    const key = norm([el.name,el.id,el.placeholder,el.getAttribute('aria-label'),labelText(el)].join(' '));
-    out.push({tag:el.tagName, type, key,
-      ref: el.name||el.id||el.placeholder||'' , idx: fields.indexOf(el)});
-  }
-  // expose for python via data-pw-idx
-  fields.forEach((el,i)=>el.setAttribute('data-pw-idx', i));
-  return out;
+# This program's own log: which offers were opened, and what became of them.
+FAITS = "apply_runner_done.json"
+_ENVOYEES = {"ENVOYÉ", "ENVOYE"}
+_SAUTEES = {"SAUTÉ", "SAUTE"}
+# LinkedIn answers that need the user in Chrome, and what the application tells them.
+_LINKEDIN_A_TOI = {
+    "need_login": "connexion LinkedIn",
+    "stuck": "formulaire LinkedIn à finir à la main",
+    "max_screens": "formulaire LinkedIn à finir à la main",
 }
-"""
 
 
 def _piece(u):
@@ -155,141 +93,7 @@ def _piece(u):
     return str(finale) if finale else brut
 
 
-def autofill(page):
-    metas = page.evaluate(AUTOFILL_JS)
-    filled = 0
-    for m in metas:
-        key = m["key"]
-        val = None
-        if m["tag"] == "TEXTAREA" and re.search(COVER_RE, key):
-            val = PROFILE.get("message")
-        else:
-            if re.search(COVER_RE, key) and m["tag"] != "TEXTAREA":
-                continue
-            for rx, pk in FIELD_MAP:
-                if re.search(rx, key):
-                    val = PROFILE.get(pk)
-                    break
-        if not val:
-            continue
-        try:
-            loc = page.locator(f'[data-pw-idx="{m["idx"]}"]')
-            if m["tag"] == "SELECT":
-                # dropdown: picks the option whose label/value contains the profile value
-                if not _select_match(loc, str(val)):
-                    continue
-            else:
-                loc.fill(val, timeout=2000)
-            filled += 1
-        except Exception:  # noqa: BLE001
-            avalee()
-    filled += fill_selects_radios(page)  # title, country, level through <select>/radio
-    # No password field is filled: project rule (ADR 0005).
-    return filled
-
-
-def _select_match(loc, val):
-    """Selects in a <select> the option matching `val` (by label then value)."""
-    v = val.strip().lower()
-    try:
-        opts = loc.locator("option")
-        n = opts.count()
-        for i in range(n):
-            o = opts.nth(i)
-            txt = (o.inner_text(timeout=800) or "").strip().lower()
-            ov = (o.get_attribute("value") or "").strip().lower()
-            if v and (v in txt or txt in v or v == ov):
-                loc.select_option(index=i, timeout=2000)
-                return True
-    except Exception:  # noqa: BLE001
-        avalee()
-    return False
-
-
-def fill_selects_radios(page):
-    """Fills the title of address (M./Monsieur) through <select> or radio, and country=France if the <select> is empty.
-    Light, best-effort. Returns the number filled."""
-    n = 0
-    # title: radio or select containing "monsieur/m." (profile = man)
-    js = r"""
-    () => {
-      const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-      let done=0;
-      // radios civilité
-      for(const r of document.querySelectorAll('input[type=radio]')){
-        const k=norm([r.name,r.id,r.value,(document.querySelector(`label[for="${r.id}"]`)||{}).textContent].join(' '));
-        if(/civilit|monsieur|\bm\.?\b|\bmr\b|male|masculin|herr/.test(k) && !/madame|mme|female|frau/.test(k)){
-          if(!r.checked){ r.click(); done++; break; }
-        }
-      }
-      // selects pays / civilité vides
-      for(const s of document.querySelectorAll('select')){
-        if(s.value && s.value.trim()) continue;
-        const k=norm([s.name,s.id,s.getAttribute('aria-label'),(document.querySelector(`label[for="${s.id}"]`)||{}).textContent].join(' '));
-        if(/civilit|title|anrede/.test(k)){
-          for(const o of s.options){ if(/monsieur|^m\.?$|^mr$|male|herr/.test(norm(o.text))){ s.value=o.value; s.dispatchEvent(new Event('change',{bubbles:true})); done++; break; } }
-        } else if(/pays|country|land/.test(k)){
-          for(const o of s.options){ if(/france|français/.test(norm(o.text))){ s.value=o.value; s.dispatchEvent(new Event('change',{bubbles:true})); done++; break; } }
-        }
-      }
-      return done;
-    }"""
-    try:
-        n += int(page.evaluate(js) or 0)
-    except Exception:  # noqa: BLE001
-        avalee()
-    return n
-
-
-def upload_files(page, cv, letter):
-    done = []
-    inputs = page.locator('input[type="file"]')
-    n = inputs.count()
-    files = [f for f in (cv, letter) if f and Path(f).exists()]
-    for i in range(min(n, len(files))):
-        try:
-            inputs.nth(i).set_input_files(files[i], timeout=3000)
-            done.append(Path(files[i]).name)
-        except Exception:  # noqa: BLE001
-            avalee()
-    if n == 1 and cv and Path(cv).exists():  # single input -> at least CV
-        pass
-    return done
-
-
-# words that OPEN an application form (safe to click) vs SUBMIT (never click)
-OPEN_RX = r"(postuler|candidater|je postule|déposer ma candidature|apply now|apply|i'?m interested|postule)"
 SUBMIT_RX = r"(envoyer|soumettre|submit|valider|confirmer|envoyer ma candidature|send application|créer le compte|create account|s'inscrire maintenant)"
-# controls that OPEN a signup form (safe to click) — not the final create-account submit
-REGISTER_RX = r"(créer un compte|creer un compte|s'inscrire|sign ?up|register|créer mon espace|nouveau compte|create an account|inscription)"
-
-
-def try_open_form(page):
-    """Click an 'apply/postuler' control to reach the form. Never clicks a submit button."""
-    js = r"""
-    ([openRx, submitRx]) => {
-      const o = new RegExp(openRx, 'i'), s = new RegExp(submitRx, 'i');
-      const els = [...document.querySelectorAll('a,button,[role=button],input[type=button]')];
-      for (const el of els) {
-        const t = (el.innerText||el.value||el.getAttribute('aria-label')||'').trim();
-        if (!t) continue;
-        if (s.test(t)) continue;          // skip submit buttons
-        if (o.test(t)) {
-          const r = el.getBoundingClientRect();
-          if (r.width>0 && r.height>0) { el.setAttribute('data-pw-apply','1'); return t; }
-        }
-      }
-      return '';
-    }"""
-    try:
-        label = page.evaluate(js, [OPEN_RX, SUBMIT_RX])
-        if label:
-            page.locator('[data-pw-apply="1"]').first.click(timeout=4000)
-            page.wait_for_timeout(2500)
-            return label
-    except Exception:  # noqa: BLE001
-        avalee()
-    return ""
 
 
 def highlight_submit(page):
@@ -327,17 +131,6 @@ def highlight_submit(page):
         return ""
 
 
-def accept_consent(page):
-    """Ticks the MANDATORY consent boxes: navigation.forms.accept_consent (one rule).
-
-    This module had its own copy, which also ticked « données transmises à des tiers »
-    (audit 2026-11-03).
-    """
-    from jobhunter.navigation.forms import accept_consent as _accepter
-
-    return _accepter(page)
-
-
 # ── Who answers "envoyé ?": the keyboard (terminal) or the application (pilote) ──
 class _Terminal:
     """Historic behaviour: prompts and keys in a console."""
@@ -370,9 +163,7 @@ class _Pilote:
     pilote = True
 
     def evenement(self, type_, **champs):
-        import json as _j
-
-        print("@JH " + _j.dumps({"type": type_, **champs}, ensure_ascii=False), flush=True)
+        print("@JH " + json.dumps({"type": type_, **champs}, ensure_ascii=False), flush=True)
 
     def commande(self, invite):
         self.evenement("attente")
@@ -415,23 +206,32 @@ def declarer_envoi(page, d):
     return {"etat": obs["etat"], **preuve}
 
 
+def _conclure(ui, page, d, cmd, marquer):
+    """« s »: sent, says the user, the page is observed; « k »: skipped."""
+    if cmd == "k":
+        marquer("SAUTÉ")
+        ui.evenement("resultat", etat="sauté")
+        return
+    marquer("ENVOYÉ")
+    try:
+        res = declarer_envoi(page, d)
+        print(f"  📮 envoi {res['etat']} — {res['texte'][:90]}")
+        ui.evenement("resultat", **res)
+    except Exception as e:  # noqa: BLE001
+        print(f"  ! suivi non écrit ({type(e).__name__}) — confirme dans l'app")
+        ui.evenement("resultat", etat="erreur", texte=type(e).__name__)
+
+
 def _decision_pilote(ui, page, d, marquer):
-    """Waits for the application's decision for an offer already ready (LinkedIn Easy
-    Apply). Returns the final key: s (sent), k (skipped) or q (quit)."""
+    """Waits for the application's decision on a LinkedIn offer.
+
+    Returns the final key: s (sent), k (skipped), r (start this offer again) or q (quit).
+    """
     while True:
         cmd = ui.commande("")
-        if cmd == "s":
-            marquer("ENVOYÉ")
-            try:
-                ui.evenement("resultat", **declarer_envoi(page, d))
-            except Exception as e:  # noqa: BLE001
-                ui.evenement("resultat", etat="erreur", texte=type(e).__name__)
-            return cmd
-        if cmd == "k":
-            marquer("SAUTÉ")
-            ui.evenement("resultat", etat="sauté")
-            return cmd
-        if cmd == "q":
+        if cmd in ("s", "k"):
+            _conclure(ui, page, d, cmd, marquer)
+        if cmd in ("s", "k", "r", "q"):
             return cmd
         if cmd == "o":
             try:
@@ -440,7 +240,7 @@ def _decision_pilote(ui, page, d, marquer):
                 avalee()
 
 
-def main(argv=None):
+def _arguments(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument(
         "--canal",
@@ -448,7 +248,7 @@ def main(argv=None):
         choices=["auto", "manuel", "linkedin", "all"],
         help="auto=portails directs (défaut), manuel=linkedin/indeed, linkedin=Easy Apply semi-auto (session réutilisée, stop Envoyer), all=tout.",
     )
-    ap.add_argument("--start", type=int, default=1, help="skip to Nth offer")
+    ap.add_argument("--start", type=int, default=1, help="reprendre à la Nième offre affichée")
     ap.add_argument(
         "--selection",
         default=None,
@@ -467,7 +267,7 @@ def main(argv=None):
     ap.add_argument(
         "--auto",
         action="store_true",
-        help="enchaîne : ouvre le form, autofill, surligne Envoyer, stop. Tu cliques Envoyer + Entrée.",
+        help="enchaîne : ouvre le form, remplit, surligne Envoyer, stop. Tu cliques Envoyer + Entrée.",
     )
     ap.add_argument(
         "--chrome",
@@ -475,7 +275,7 @@ def main(argv=None):
         help="Réutilise le profil dédié partagé avec acces.py, sans recopier ni effacer les sessions.",
     )
     ap.add_argument(
-        "--no-input", action="store_true", help="Pas de prompt après autofill — observe Chrome 30s"
+        "--no-input", action="store_true", help="Pas de question après le remplissage : Chrome 30 s"
     )
     ap.add_argument(
         "--fast",
@@ -486,7 +286,7 @@ def main(argv=None):
         "--auth",
         default="auto",
         choices=["auto", "register", "login"],
-        help="Sur écran login : auto=tente inscription puis login, register=force inscription, login=force connexion (compte existant).",
+        help="Sur écran login : register=création de compte, laissée à toi ; sinon l'e-mail seul est rempli.",
     )
     ap.add_argument(
         "--wizard",
@@ -503,503 +303,455 @@ def main(argv=None):
         action="store_true",
         help="piloté par l'application (événements sur stdout, commandes sur stdin) — aucun clic d'envoi",
     )
-    args = ap.parse_args(argv)
+    return ap.parse_args(argv)
+
+
+def _lire_selection(chemin):
+    """The offers ticked in the application, as « company|job » keys; None = unreadable."""
+    try:
+        choix = json.loads(Path(chemin).read_text(encoding="utf-8"))
+        cles = {f"{s.get('entreprise', '')}|{s.get('poste', '')}" for s in choix}
+    except Exception as e:  # noqa: BLE001
+        print(f"! lecture --selection KO: {e}")
+        return None
+    print(f"Sélection : {len(cles)} offre(s) cochée(s) depuis l'app.")
+    return cles
+
+
+def _retenue(x, canal, cles):
+    """Is this offer of the queue part of the session?"""
+    if cles is not None:  # explicit choice: channel and priority no longer matter
+        return f"{x['entreprise']}|{x['poste']}" in cles
+    if canal == "linkedin":  # by HOST: the canal field stays "manuel"
+        return "linkedin.com" in (x.get("url") or "")
+    return x.get("priorite") == "prio" and canal in ("all", x.get("canal"))
+
+
+def offres_a_traiter(file, canal, cles, faits, suivies=frozenset()):
+    """The offers to open, best score first: the ones already sent are left out.
+
+    Args:
+        file: the queue.
+        canal: auto, manuel, linkedin or all; ignored with an explicit choice.
+        cles: « company|job » keys ticked in the application, or None.
+        faits: this program's own log (key → status).
+        suivies: keys that already have an application in the tracker.
+
+    An offer SKIPPED earlier comes back when the user ticks it again: it used to be
+    passed over without a word, and the session ended at once.
+    """
+    passees = _ENVOYEES if cles is not None else _ENVOYEES | _SAUTEES
+    rows = []
+    for x in file:
+        cle = f"{x['entreprise']}|{x['poste']}"
+        if not _retenue(x, canal, cles):
+            continue
+        if str(faits.get(cle, "")).strip().upper() in passees:
+            continue
+        if cles is None and cle in suivies:  # applied by hand or from the application
+            continue
+        if not str(x.get("url") or "").startswith("http"):  # nothing to open
+            continue
+        rows.append(
+            {
+                "comp": x["entreprise"],
+                "role": x["poste"],
+                "url": x["url"],
+                "cv": _piece(x.get("cv")),
+                "lt": _piece(x.get("lettre")),
+                "score": x.get("skills_match", 0) or 0,
+            }
+        )
+    return sorted(rows, key=lambda d: -d["score"])
+
+
+class _Seance:
+    """One guided session: a Chrome, the offers one after the other, the user's answers.
+
+    Each step of an offer is a method, in the order `traiter` calls them. None of them
+    clicks a send button (navigation.send_guard refuses it).
+    """
+
+    def __init__(self, ui, args, page, total, faits):
+        self.ui, self.args, self.page, self.total = ui, args, page, total
+        self.faits = faits  # « company|job » → status (apply_runner_done.json)
+
+    def marquer(self, d, statut):
+        """Writes the status, atomically: this file says what was already applied to, and
+        a Chrome closed abruptly must not leave it half written."""
+        self.faits[f"{d['comp']}|{d['role']}"] = statut
+        _jutil_m.jwrite(_racine.scripts() / FAITS, self.faits)
+
+    def pause(self, normal, rapide):
+        time.sleep(rapide if self.args.fast else normal)
+
+    # ── before the page: the letter's date, the documents ─────────────────────
+    def preparer_dossier(self, d):
+        # The letter that leaves carries today's date: it was written when the offer came
+        # in, weeks ago for most (1,032 letters still said September on 06/12/2026).
+        try:
+            from jobhunter.links import chemin_de
+            from jobhunter.programs.refresh_letters import dater
+
+            lettre = chemin_de(d["lt"]) if d["lt"] else None
+            if lettre is not None and dater(lettre):
+                print("  📅 lettre datée du jour")
+        except Exception as e:  # noqa: BLE001
+            print(f"  ! date de la lettre non mise à jour ({type(e).__name__})")
+        try:
+            from jobhunter.documents.checks import controler_dossier
+
+            problemes = controler_dossier({"cv": d["cv"], "lettre": d["lt"]})
+        except Exception as e:  # noqa: BLE001
+            problemes = [f"contrôle impossible ({type(e).__name__})"]
+        print(
+            "  ⚠ dossier à revoir : " + " ; ".join(problemes) if problemes else "  🗂 dossier : prêt"
+        )
+        self.ui.evenement("dossier", problemes=problemes)
+        noms = [Path(d[k]).name if d[k] else "—" for k in ("cv", "lt")]
+        print(f"  URL : {d['url']}\n  CV  : {noms[0]} | Lettre: {noms[1]}")
+
+    # ── reaching the form ─────────────────────────────────────────────────────
+    def ouvrir(self, d):
+        """Opens the posting; a dead address goes through the company's own site."""
+        from jobhunter.navigation import robust_goto
+
+        try:
+            g = robust_goto(self.page, d["url"], tries=3)
+            if not g["ok"]:
+                print("  ! navigation:", g["note"])
+                if not self.par_le_site(d):
+                    self.noter_lien(d["url"], link_status="MORT")
+        except Exception as e:  # noqa: BLE001
+            print("  ! navigation:", type(e).__name__)
+        self.pause(1.5, 0.5)
+
+    def par_le_site(self, d):
+        """Company's site → careers → offer. True when it leads somewhere."""
+        from jobhunter.navigation import homepage_fallback
+
+        hf = homepage_fallback(self.page, d["comp"], d["role"])
+        if not hf.get("ok"):
+            print(f"  ✗ fallback homepage: {hf.get('note', '?')}")
+            return False
+        print(
+            f"  🏠 fallback: {hf['homepage']} → carrières={hf.get('careers')} → {hf.get('kind', '?')}"
+        )
+        self.noter_lien(d["url"], hf.get("homepage"), "HOMEPAGE_FALLBACK")
+        return True
+
+    @staticmethod
+    def noter_lien(*args, **champs):
+        from jobhunter.programs.queue_tools import writeback
+
+        try:
+            writeback(*args, **champs)
+        except Exception:  # noqa: BLE001
+            avalee()
+
+    def atteindre_formulaire(self, d):
+        """Moves from the posting to the form. Returns what stops the program ("" = nothing)."""
+        from jobhunter.navigation import describe_page, dismiss_cookies
+
+        try:
+            ck = dismiss_cookies(self.page)
+            self.pause(1, 0.3)
+            if ck.get("done") not in ("none", "err"):
+                print(f"  🍪 cookies: {ck.get('done')}")
+            if not self.args.fast:
+                try:
+                    print("  🗺️ " + describe_page(self.page).replace("\n", "\n  "))
+                except Exception:  # noqa: BLE001
+                    avalee()
+            r = self.naviguer(d)
+            if r["status"] == "blocked":
+                print(f"  ⚠️  {r['kind'].upper()} détecté — À TOI (je ne contourne pas).")
+                return str(r["kind"])
+            if r["status"] == "ok":
+                print(f"  ✅ nav: {r['kind']} ({r['note']})")
+                self.compte(r["kind"])
+            else:
+                print(f"  🔁 nav: {r['note']} (kind={r['kind']})")
+        except Exception as e:  # noqa: BLE001
+            print("  ! web_nav:", type(e).__name__)
+        return ""
+
+    def naviguer(self, d):
+        """The strategies in order, each one only while the form is not reached."""
+        from jobhunter.navigation import (
+            dismiss_cookies,
+            find_offer,
+            goto_careers,
+            llm_agent,
+            retry,
+            smart_step,
+        )
+
+        page = self.page
+        r = smart_step(page, task="apply", max_tries=5)
+        # dead page (404, offer filled) → the company's own site
+        if r["status"] == "stuck" and r.get("kind") == "dead" and self.par_le_site(d):
+            r = smart_step(page, task="apply", max_tries=4)
+        # corporate home → its Careers section
+        if r["status"] == "stuck" and r["kind"] in ("other", "offer_list"):
+            gc = retry(page, lambda: goto_careers(page), lambda x: x.get("clicked"), 3)
+            if gc and gc.get("clicked"):
+                print(f"  🧭 carrières: '{gc.get('label', '')}' → {gc.get('kind', '?')}")
+                dismiss_cookies(page)
+                r = smart_step(page, task="apply", max_tries=4)
+        # list of offers → the right one (ATS pattern, search by job title)
+        if r["status"] == "stuck" and r["kind"] in ("offer_list", "apply_cta", "other"):
+            fo = find_offer(page, d["role"])
+            print(
+                f"  🔎 find_offer [{fo.get('ats', '?')}] via {fo.get('via', '?')} → {fo.get('kind', '?')}"
+            )
+            if fo.get("reached"):
+                r = smart_step(page, task="apply", max_tries=3)
+        # last resort, on request: the local model reads the page and decides
+        if self.args.agent and r["status"] == "stuck":
+            but = "atteindre le formulaire de candidature et le remplir"
+            ag = llm_agent(page, but, max_steps=6, profile=PROFILE)
+            print(f"  🤖 agent LLM: {ag.get('note', '?')} ({ag.get('steps', 0)} étapes)")
+            if ag.get("ok"):
+                r = smart_step(page, task="apply", max_tries=2)
+        return r
+
+    def compte(self, kind):
+        """Login or sign-up page: the e-mail at most, never a password nor an account."""
+        from jobhunter.navigation import login_flow
+
+        if kind == "login" and self.args.auth != "register":
+            lg = login_flow(self.page, PROFILE.get("email", ""), "")
+            print(f"     🔑 e-mail rempli ({len(lg['steps'])} étape(s)), mot de passe : à toi")
+        elif kind in ("login", "register"):
+            print("     ⚠️  création de compte : à toi, à la main")
+
+    # ── LinkedIn Easy Apply: fills, stops before Send ─────────────────────────
+    def linkedin(self, d):
+        """Returns None when the common path must take over, else True (next offer) or
+        False (quit)."""
+        from jobhunter.navigation import dismiss_cookies, linkedin_easy_apply
+
+        while True:
+            try:
+                dismiss_cookies(self.page)
+                la = linkedin_easy_apply(
+                    self.page, PROFILE, cv=d["cv"], letter=d["lt"], fast=self.args.fast
+                )
+            except Exception as e:  # noqa: BLE001
+                print("  ! linkedin:", type(e).__name__)
+                return None
+            kind = la.get("kind")
+            print(f"  🔗 LinkedIn: {kind} — {la.get('note', '')}")
+            if kind == "external":  # the ATS behind: common path
+                return None
+            if kind == "ready_to_submit":
+                self.marquer(d, "À VÉRIFIER LinkedIn")
+                bouton = la.get("submit_label", "")
+                print(f"     ⬛ ENVOYER surligné rouge: «{bouton}» — clique TOI-MÊME.")
+                self.ui.evenement("pret", couverture=None, documents="", bouton=bouton)
+            elif kind in _LINKEDIN_A_TOI:
+                self.marquer(d, "LOGIN LinkedIn" if kind == "need_login" else f"LinkedIn {kind}")
+                self.ui.evenement("bloque", raison=_LINKEDIN_A_TOI[kind])
+            else:  # offer closed, no button: nothing to do here
+                self.marquer(d, f"LinkedIn {kind}")
+                return True
+            if not self.ui.pilote:  # at the keyboard, the tabs are reviewed at the end
+                self.pause(3, 0.5)
+                return True
+            # The application waits: it used to leave for the next offer at once, before
+            # the user could log in or finish the form by hand.
+            touche = _decision_pilote(self.ui, self.page, d, lambda v: self.marquer(d, v))
+            if touche != "r":
+                return touche != "q"
+
+    # ── the form ──────────────────────────────────────────────────────────────
+    def remplir(self, d):
+        """Fills every field and attaches the documents. Returns the filler's report."""
+        from jobhunter.navigation import fill_application, run_wizard, wait_for_form
+
+        def une_page(pg):
+            return fill_application(pg, PROFILE, cv=d["cv"], letter=d["lt"])
+
+        try:
+            # fields drawn late (React/Vue)
+            if wait_for_form(self.page, min_inputs=1, timeout_ms=7000) == 0:
+                print("  ⏳ aucun champ visible — vérifie à la main")
+            fa = une_page(self.page)
+            print(
+                f"  📝 couverture {fa['cover_pct']}% ({fa['filled']}/{fa['total']} champs)"
+                f" | 📎 {fa['docs'] or 'aucun fichier'}"
+                + (f" | ☑️ CGU {fa['consent']}" if fa["consent"] else "")
+                + (f" | ⚠️ non-mappés: {fa['unmatched']}" if fa["unmatched"] else "")
+            )
+            if self.args.wizard:
+                wz = run_wizard(self.page, fill_fn=lambda p: une_page(p)["filled"], max_screens=6)
+                print(f"  🧩 wizard: {wz['screens']} écran(s), stop={wz['stopped']}")
+            return fa
+        except Exception as e:  # noqa: BLE001
+            print(f"  ! remplissage: {type(e).__name__} — à la main")
+            return {}
+
+    def presenter(self, d, bloque=""):
+        """Fills the form then tells the user it is their turn (or what blocks)."""
+        from jobhunter.navigation import otp_present
+
+        fa = self.remplir(d)
+        bouton = highlight_submit(self.page) if self.args.auto else ""
+        if self.args.auto:
+            print(f"  ⬛ bouton à cliquer surligné rouge: «{bouton or 'non trouvé'}»")
+        # A code received by e-mail is read and typed by the user: no mailbox is opened.
+        if not bloque and otp_present(self.page):
+            bloque = "code reçu par courriel"
+        if bloque:
+            print(f"  📨 à toi : {bloque}")
+            self.ui.evenement("bloque", raison=bloque)
+        else:
+            self.ui.evenement(
+                "pret",
+                couverture=fa.get("cover_pct"),
+                documents=str(fa.get("docs") or ""),
+                bouton=bouton,
+            )
+
+    def invite(self, i, d):
+        if self.args.fast:
+            return f"  ⚡[{i}/{self.total}] {d['comp'][:24]} → clique ENVOYER puis [Entrée]=✅suivant  [k]saut [q]quit > "
+        if self.args.auto:
+            return "  → vérifie, clique ENVOYER sur le site, puis [Entrée]=envoyé  [k]sauté  [r]re-remplir  [q]quitter > "
+        return "  [s]envoyé [k]sauté [r]re-remplir [o]ouvrir-url [q]quitter > "
+
+    def attendre(self, i, d, bloque=""):
+        """The user's answers, until the offer is settled. False = quit."""
+        while True:
+            cmd = self.ui.commande(self.invite(i, d))
+            if cmd == "" and not self.ui.pilote:
+                cmd = "s" if self.args.auto else "r"
+            if cmd in ("s", "k"):
+                self.conclure(d, cmd)
+                return True
+            if cmd == "q":
+                print("Sauvegardé. Relance la même commande : les offres envoyées sont passées.")
+                return False
+            if cmd == "r":
+                # What blocked is solved: the posting is behind it, the form further on.
+                bloque = self.atteindre_formulaire(d) if bloque else ""
+                self.presenter(d, bloque)
+            elif cmd == "o":
+                self.rouvrir(d)
+
+    def rouvrir(self, d):
+        try:
+            self.page.goto(d["url"], timeout=45000)
+            time.sleep(1.5)
+        except Exception as e:  # noqa: BLE001
+            print("  ! navigation:", type(e).__name__)
+
+    def conclure(self, d, cmd):
+        """Records « sent » (with what the page shows) or « skipped »."""
+        _conclure(self.ui, self.page, d, cmd, lambda v: self.marquer(d, v))
+
+    # ── one offer, all the offers ─────────────────────────────────────────────
+    def traiter(self, i, d):
+        """One offer from its page to the user's answer. False = quit."""
+        print("=" * 70)
+        print(f"[{i}/{self.total}] {d['comp']} — {d['role']}")
+        self.ui.evenement(
+            "offre", i=i, total=self.total, entreprise=d["comp"], poste=d["role"], url=d["url"]
+        )
+        self.preparer_dossier(d)
+        self.ouvrir(d)
+        if _liens.sur_site(d["url"], "linkedin.com"):
+            suite = self.linkedin(d)
+            if suite is not None:
+                return suite
+        bloque = self.atteindre_formulaire(d)
+        self.presenter(d, bloque)
+        if self.args.no_input:
+            print("  ⏳ Chrome reste ouvert 30s — vérifie et clique Envoyer")
+            time.sleep(30)
+            self.marquer(d, "À VÉRIFIER")
+            return True
+        return self.attendre(i, d, bloque)
+
+    def derouler(self, rows):
+        """Every offer; one that breaks does not stop the next. False = the user quit."""
+        for i, d in enumerate(rows, 1):
+            if i < self.args.start:
+                continue
+            try:
+                if not self.traiter(i, d):
+                    return False
+            except Exception as e:  # noqa: BLE001
+                print(f"  ! ERREUR offre: {type(e).__name__}: {str(e)[:80]} — skip")
+                self.marquer(d, "ERREUR SKIP")
+        print("\nFini. Toutes les offres parcourues.")
+        return True
+
+
+def _ouvrir_chrome(p, args):
+    """Chrome on the profile DEDICATED to JobHunter, never the user's own Chrome: that one
+    carries their sessions and passwords. None if it does not start."""
+    from jobhunter.navigation import block_resources
+    from jobhunter.navigation.browser import contexte_persistant
+
+    print(f"Profil persistant dédié: {PW_USER_DIR} (connecte-toi 1 fois, à la main, ça reste)")
+    try:
+        ctx = contexte_persistant(
+            p.chromium,
+            user_data_dir=str(PW_USER_DIR),
+            headless=False,
+            args=["--start-maximized"],
+            no_viewport=True,
+        )
+    except Exception as e:  # noqa: BLE001
+        print(f"\n! Échec lancement Chrome: {type(e).__name__}: {e}")
+        return None
+    if not args.no_turbo:  # images, fonts and ads blocked: pages 2 to 5 times faster
+        block_resources(ctx, images=args.images)
+        print("🚀 TURBO : images/polices/pubs bloquées. --no-turbo pour désactiver.")
+    return ctx
+
+
+def main(argv=None):
+    args = _arguments(argv)
     ui = _Pilote() if args.pilote else _Terminal()
     if args.pilote:
         args.auto = True  # surligne Envoyer ; « envoye » vient de l'application
-
-    # The application passes --chrome after a login through acces.py. That profile
-    # already exists: cloning it again would erase the stored sessions.
     if args.chrome:
         print("--chrome : réutilisation du profil dédié partagé avec acces.py")
-
-    # --- source: apply_queue.json ONLY (Excel removed from the pipeline) ---
     if not (args.selection or args.canal):
-        args.canal = "auto"  # default: direct offers (the Excel no longer exists)
+        args.canal = "auto"
         print("(pas de --canal/--selection → défaut : --canal auto)")
-    queues = []
-    QUEUE_DONE = _racine.scripts() / "apply_runner_done.json"
-    queue_done = {}
-    import json as _json
 
-    # The queue goes through its access contract (ADR 0002), never through a direct json.load.
+    # The queue and the tracker go through their access contracts (ADR 0002).
+    from jobhunter.storage import applications as suivi_io
     from jobhunter.storage import queue as queue_io
 
-    q = queue_io.charger(descriptions=False)
-    if QUEUE_DONE.exists():
-        queue_done = _json.loads(QUEUE_DONE.read_text(encoding="utf-8"))
-    # --selection: explicit list of ticked offers (takes precedence, ignores canal/prio)
-    sel_keys = None
+    file = queue_io.charger(descriptions=False)
+    faits_f = _racine.scripts() / FAITS
+    faits = json.loads(faits_f.read_text(encoding="utf-8")) if faits_f.exists() else {}
+    cles = None
     if args.selection:
-        try:
-            _sel = _json.loads(Path(args.selection).read_text(encoding="utf-8"))
-            sel_keys = {f"{s.get('entreprise', '')}|{s.get('poste', '')}" for s in _sel}
-            print(f"Sélection : {len(sel_keys)} offre(s) cochée(s) depuis l'app.")
-        except Exception as e:  # noqa: BLE001
-            print(f"! lecture --selection KO: {e}")
+        cles = _lire_selection(args.selection)
+        if cles is None:
             return
-    rows = []
-    li_mode = args.canal == "linkedin"
-    for x in q:
-        key = f"{x['entreprise']}|{x['poste']}"
-        if sel_keys is not None:
-            if key not in sel_keys:
-                continue
-        else:
-            if not li_mode and x.get("priorite") != "prio":
-                continue
-            if li_mode:
-                # linkedin canal: selection by HOST (the canal field stays "manuel")
-                if "linkedin.com" not in (x.get("url") or ""):
-                    continue
-            elif args.canal != "all" and x.get("canal") != args.canal:
-                continue
-        rows.append(
-            dict(
-                r=None,
-                comp=x["entreprise"],
-                role=x["poste"],
-                url=x.get("url") or "",
-                cv=_piece(x.get("cv")),
-                lt=_piece(x.get("lettre")),
-                status=queue_done.get(key, ""),
-            )
-        )
-    rows.sort(
-        key=lambda d: (
-            -next(
-                (
-                    y.get("skills_match", 0)
-                    for y in q
-                    if y["entreprise"] == d["comp"] and y["poste"] == d["role"]
-                ),
-                0,
-            )
-        )
-    )
-    queues.append((f"queue:{args.selection and 'selection' or args.canal}", None, rows, None))
-
-    def mark(ws, d, ix, val):
-        """Writes the status into apply_runner_done.json (ws/ix kept for compatibility).
-
-        ATOMIC WRITE. `open(..., "w")` truncates the file BEFORE writing: a cut in
-        the middle — and this program runs in a console open for hours, next to a
-        Chrome that is sometimes closed abruptly — left an empty or half-written
-        file. This file says what the user has already applied to; losing it makes
-        them apply again. jutil writes next to it then switches in one go.
-        """
-        queue_done[f"{d['comp']}|{d['role']}"] = val
-        _jutil_m.jwrite(QUEUE_DONE, queue_done)
-
-    total = sum(len(r) for _, _, r, _ in queues)
-    print(f"Offres chargées: {total}  (feuilles: {', '.join(s for s, _, _, _ in queues)})")
+    suivies = {oid for oid, c in suivi_io.charger().items() if suivi_io.retient(c)}
+    rows = offres_a_traiter(file, args.canal, cles, faits, suivies)
+    print(f"Offres à ouvrir: {len(rows)}")
     print("Profil:", PROFILE["full"], "|", PROFILE["email"])
     print("AUCUN envoi auto. Tu vérifies + cliques Envoyer toi-même.\n")
 
-    # Chrome profile DEDICATED to JobHunter, never the personal Chrome profile: that one
-    # carries the user's stored sessions and passwords.
-    launch_args = ["--start-maximized"]
-    udir = str(PW_USER_DIR)
-    print(f"Profil persistant dédié: {udir} (connecte-toi 1 fois, à la main, ça reste)")
     from playwright.sync_api import sync_playwright
 
-    from jobhunter.navigation.browser import contexte_persistant
-
     with sync_playwright() as p:
-        try:
-            ctx = contexte_persistant(
-                p.chromium,
-                user_data_dir=udir,
-                headless=False,
-                args=launch_args,
-                no_viewport=True,
-            )
-            # TURBO (default): blocks images/fonts/media/ads → pages 2-5× faster.
-            # --images to reload everything if a site breaks. --no-turbo to disable.
-            if not getattr(args, "no_turbo", False):
-                try:
-                    from jobhunter.navigation import block_resources
-
-                    block_resources(ctx, images=getattr(args, "images", False))
-                    print(
-                        "🚀 TURBO : images/polices/pubs bloquées (plus rapide). --no-turbo pour désactiver."
-                    )
-                except Exception:  # noqa: BLE001
-                    avalee()
-        except Exception as e:  # noqa: BLE001
-            print(f"\n! Échec lancement Chrome: {type(e).__name__}: {e}")
+        ctx = _ouvrir_chrome(p, args)
+        if ctx is None:
             return
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
-        seen = 0
-        for sheet, ws, rows, ix in queues:
-            for d in rows:
-                if str(d["status"]).strip().upper() in ("ENVOYÉ", "ENVOYE", "SAUTÉ", "SAUTE"):
-                    continue
-                # guard: no http URL -> nothing to open, we skip (manual search required)
-                if not str(d.get("url") or "").startswith("http"):
-                    continue
-                seen += 1
-                if seen < args.start:
-                    continue
-                try:
-                    print("=" * 70)
-                    print(f"[{seen}/{total}] {d['comp']} — {d['role']}")
-                    fa = {}  # filling of THIS offer (empty on failure)
-                    ui.evenement(
-                        "offre",
-                        i=seen,
-                        total=total,
-                        entreprise=d["comp"],
-                        poste=d["role"],
-                        url=d["url"],
-                    )
-                    # The letter that leaves carries today's date: it was written
-                    # when the offer came in, weeks ago for most (1,032 letters
-                    # still said September on 06/12/2026). One letter, one PDF.
-                    try:
-                        from jobhunter.links import chemin_de
-                        from jobhunter.programs.refresh_letters import dater
-
-                        _lettre = chemin_de(d["lt"]) if d["lt"] else None
-                        if _lettre is not None and dater(_lettre):
-                            print("  📅 lettre datée du jour")
-                    except Exception as e:  # noqa: BLE001
-                        print(f"  ! date de la lettre non mise à jour ({type(e).__name__})")
-                    try:
-                        from jobhunter.documents.checks import controler_dossier
-
-                        _dossier = controler_dossier({"cv": d["cv"], "lettre": d["lt"]})
-                    except Exception as e:  # noqa: BLE001
-                        _dossier = [f"contrôle impossible ({type(e).__name__})"]
-                    print(
-                        "  🗂 dossier : prêt"
-                        if not _dossier
-                        else "  ⚠ dossier à revoir : " + " ; ".join(_dossier)
-                    )
-                    ui.evenement("dossier", problemes=_dossier)
-                    print("  URL :", d["url"])
-                    print(
-                        "  CV  :",
-                        Path(d["cv"]).name if d["cv"] else "—",
-                        "| Lettre:",
-                        Path(d["lt"]).name if d["lt"] else "—",
-                    )
-                    try:
-                        from jobhunter.navigation import homepage_fallback, robust_goto
-
-                        g = robust_goto(page, d["url"], tries=3)
-                        if not g["ok"]:
-                            print("  ! navigation:", g["note"])
-                            # BASE PIPELINE: dead URL → official site → careers → offer
-                            hf = homepage_fallback(page, d["comp"], d.get("role", ""))
-                            try:
-                                from jobhunter.programs.queue_tools import writeback
-
-                                if hf.get("ok"):
-                                    writeback(d["url"], hf.get("homepage"), "HOMEPAGE_FALLBACK")
-                                else:
-                                    writeback(d["url"], link_status="MORT")
-                            except Exception:  # noqa: BLE001
-                                avalee()
-                            if hf.get("ok"):
-                                print(
-                                    f"  🏠 fallback: {hf['homepage']} → carrières={hf.get('careers')} → {hf.get('kind', '?')}"
-                                )
-                            else:
-                                print(f"  ✗ fallback homepage: {hf.get('note', '?')}")
-                    except Exception as e:  # noqa: BLE001
-                        try:
-                            page.goto(d["url"], timeout=45000, wait_until="domcontentloaded")
-                        except Exception:  # noqa: BLE001
-                            print("  ! navigation:", type(e).__name__)
-                    _fast = getattr(args, "fast", False)
-                    time.sleep(0.5 if _fast else 1.5)
-                    # ── LinkedIn Easy Apply SEMI-AUTOMATIC: session reused, fills in, STOP before Send ──
-                    if _liens.sur_site(d.get("url"), "linkedin.com"):
-                        try:
-                            from jobhunter.navigation import dismiss_cookies, linkedin_easy_apply
-
-                            dismiss_cookies(page)
-                            la = linkedin_easy_apply(
-                                page, PROFILE, cv=d["cv"], letter=d["lt"], fast=_fast
-                            )
-                            print(
-                                f"  🔗 LinkedIn: {la.get('kind')} — {la.get('note', '')}"
-                                + (f" ({la.get('screens')} écran(s))" if la.get("screens") else "")
-                            )
-                            if la.get("kind") == "need_login":
-                                print(
-                                    "     ⚠️  connecte-toi à LinkedIn dans la fenêtre, puis relance sur cette offre (--start)."
-                                )
-                                mark(ws, d, ix, "LOGIN LinkedIn")
-                                ui.evenement("bloque", raison="connexion LinkedIn")
-                                continue
-                            if la.get("kind") == "ready_to_submit":
-                                print(
-                                    f"     ⬛ ENVOYER surligné rouge: «{la.get('submit_label', '')}» — clique TOI-MÊME."
-                                )
-                                mark(ws, d, ix, "À VÉRIFIER LinkedIn")
-                                if ui.pilote:
-                                    # the application waits for the user's decision
-                                    ui.evenement(
-                                        "pret",
-                                        couverture=None,
-                                        documents="",
-                                        bouton=la.get("submit_label", ""),
-                                    )
-                                    if (
-                                        _decision_pilote(ui, page, d, lambda v: mark(ws, d, ix, v))
-                                        == "q"
-                                    ):
-                                        ctx.close()
-                                        return
-                                    continue
-                                time.sleep(0.5 if _fast else 3)
-                                continue
-                            if la.get("kind") == "external":
-                                # external application: lets the generic pipeline handle it (ATS behind)
-                                pass
-                            else:
-                                mark(ws, d, ix, "LinkedIn " + str(la.get("kind")))
-                                continue
-                        except Exception as e:  # noqa: BLE001
-                            print("  ! linkedin:", type(e).__name__)
-                    # smart navigation + self-resolution LOOP (self-healing)
-                    try:
-                        from jobhunter.navigation import (
-                            describe_page,
-                            dismiss_cookies,
-                            find_offer,
-                            goto_careers,
-                            login_flow,
-                            retry,
-                            smart_step,
-                        )
-
-                        ck = dismiss_cookies(page)
-                        time.sleep(0.3 if _fast else 1)
-                        if ck.get("done") not in ("none", "err"):
-                            print(f"  🍪 cookies: {ck.get('done')}")
-                        # FULL recognition of the page (skipped with --fast for speed)
-                        if not _fast:
-                            try:
-                                print("  🗺️ " + describe_page(page).replace("\n", "\n  "))
-                            except Exception:  # noqa: BLE001
-                                avalee()
-                        # task targeted by intent: apply (opens the form), handles register if detected
-                        r = smart_step(page, task="apply", max_tries=5)
-                        # dead page (ATS 404 / offer filled) → BASE PIPELINE homepage→careers
-                        if r["status"] == "stuck" and r.get("kind") == "dead":
-                            from jobhunter.navigation import homepage_fallback
-
-                            hf = homepage_fallback(page, d["comp"], d.get("role", ""))
-                            if hf.get("ok"):
-                                print(
-                                    f"  🏠 offre morte → fallback: {hf['homepage']} → {hf.get('kind', '?')}"
-                                )
-                                try:
-                                    from jobhunter.programs.queue_tools import writeback
-
-                                    writeback(d["url"], hf.get("homepage"), "HOMEPAGE_FALLBACK")
-                                except Exception:  # noqa: BLE001
-                                    avalee()
-                                r = smart_step(page, task="apply", max_tries=4)
-                        # corporate homepage -> Carrières/Nous rejoindre section before offer/login
-                        if r["status"] == "stuck" and r["kind"] in ("other", "offer_list"):
-                            gc = retry(
-                                page, lambda: goto_careers(page), lambda x: x.get("clicked"), 3
-                            )
-                            if gc.get("clicked"):
-                                print(
-                                    f"  🧭 carrières: '{gc.get('label', '')}' → {gc.get('kind', '?')} (essai {gc.get('tries', 1)})"
-                                )
-                                dismiss_cookies(page)
-                                r = smart_step(page, task="apply", max_tries=4)
-                        # UNIFIED offer search: ATS + keyword search + drill (ATS pattern)
-                        if r["status"] == "stuck" and r["kind"] in (
-                            "offer_list",
-                            "apply_cta",
-                            "other",
-                        ):
-                            fo = find_offer(page, d.get("role", ""))
-                            print(
-                                f"  🔎 find_offer [{fo.get('ats', '?')}] via {fo.get('via', '?')} → {fo.get('kind', '?')}"
-                            )
-                            if fo.get("reached"):
-                                r = smart_step(page, task="apply", max_tries=3)
-                        # last resort: LLM agent (reads the page, decides) — if --agent + Ollama
-                        if getattr(args, "agent", False) and r["status"] == "stuck":
-                            from jobhunter.navigation import llm_agent
-
-                            ag = llm_agent(
-                                page,
-                                "atteindre le formulaire de candidature et le remplir",
-                                max_steps=6,
-                                profile=PROFILE,
-                            )
-                            print(
-                                f"  🤖 agent LLM: {ag.get('note', '?')} ({ag.get('steps', 0)} étapes)"
-                            )
-                            if ag.get("ok"):
-                                r = smart_step(page, task="apply", max_tries=2)
-                        if r["status"] == "blocked":
-                            print(
-                                f"  ⚠️  {r['kind'].upper()} détecté — À TOI (je ne contourne pas). Résous puis [r]."
-                            )
-                            ui.evenement("bloque", raison=str(r["kind"]))
-                        elif r["status"] == "ok":
-                            print(f"  ✅ nav: {r['kind']} ({r['note']})")
-                            if r["kind"] == "login":
-                                # #auth: the email is filled in, never a password nor a new account
-                                auth = getattr(args, "auth", "auto")
-                                if auth != "register":
-                                    # Login: the email only, the password stays the user's.
-                                    lg = login_flow(page, PROFILE.get("email", ""), "")
-                                    print(f"     🔑 login 2-étapes : {len(lg['steps'])} étape(s)")
-                                else:
-                                    # Never an account created by the program (project rule).
-                                    print("     ⚠️  création de compte : à toi, à la main")
-                            elif r["kind"] == "register":
-                                print(
-                                    "     inscription : à toi (aucun compte créé par le programme)"
-                                )
-                        else:
-                            print(f"  🔁 nav: {r['note']} (kind={r['kind']})")
-                    except Exception as e:  # noqa: BLE001
-                        print("  ! web_nav:", type(e).__name__)
-                    # #6 wait for inputs rendered late (React/Vue: Wizbii, Meeschaert)
-                    try:
-                        from jobhunter.navigation import wait_for_form
-
-                        ni = wait_for_form(page, min_inputs=1, timeout_ms=7000)
-                        if ni == 0:
-                            print(
-                                "  ⏳ aucun champ visible (form dynamique non rendu) — vérifie à la main"
-                            )
-                    except Exception:  # noqa: BLE001
-                        avalee()
-                    # UNIVERSAL FILLING: all the fields + selects + radios + T&Cs + all the docs
-                    try:
-                        from jobhunter.navigation import fill_application
-
-                        fa = fill_application(page, PROFILE, cv=d["cv"], letter=d["lt"])
-                        f, up, cons = fa["filled"], fa["docs"], fa["consent"]
-                        print(
-                            f"  📝 couverture {fa['cover_pct']}% ({f}/{fa['total']} champs) | 📎 {up or 'aucun fichier'}"
-                            + (f" | ☑️ CGU {cons}" if cons else "")
-                            + (f" | ⚠️ non-mappés: {fa['unmatched']}" if fa.get("unmatched") else "")
-                        )
-                    except Exception as e:  # noqa: BLE001
-                        print("  ! fill:", type(e).__name__)
-                        try:
-                            f = autofill(page)
-                            up = upload_files(page, d["cv"], d["lt"])
-                            cons = accept_consent(page)
-                        except Exception as e2:  # noqa: BLE001
-                            print(f"  ! autofill: {type(e2).__name__} — skip offre")
-                            mark(ws, d, ix, "SKIP AUTOFILL")
-                            continue
-                    # --wizard: multi-screen form (Workday/iCIMS) -> fill+Next in a loop
-                    if getattr(args, "wizard", False):
-                        try:
-                            from jobhunter.navigation import fill_application as _fa
-                            from jobhunter.navigation import run_wizard
-
-                            wz = run_wizard(
-                                page,
-                                fill_fn=lambda pg: _fa(pg, PROFILE, cv=d["cv"], letter=d["lt"])[
-                                    "filled"
-                                ],
-                                max_screens=6,
-                            )
-                            print(
-                                f"  🧩 wizard: {wz.get('screens', 0)} écran(s), stop={wz.get('stopped', '?')}"
-                            )
-                        except Exception as e:  # noqa: BLE001
-                            print("  ! wizard:", type(e).__name__)
-                    sub = ""
-                    if args.auto:
-                        sub = highlight_submit(page)
-                        print(
-                            f"  ⬛ bouton à cliquer surligné rouge: «{sub or 'non trouvé — clique manuellement'}»"
-                        )
-                    ui.evenement(
-                        "pret",
-                        couverture=fa.get("cover_pct"),
-                        documents=str(fa.get("docs") or ""),
-                        bouton=sub,
-                    )
-                    if getattr(args, "no_input", False):
-                        print("  ⏳ Chrome reste ouvert 30s — vérifie et clique Envoyer")
-                        time.sleep(30)
-                        mark(ws, d, ix, "À VÉRIFIER")
-                        continue
-                    # Page asking for a code received by email (OTP): it is up to the user to read it and
-                    # type it. No program reads their mailbox (project rule).
-                    try:
-                        from jobhunter.navigation import otp_present as _otp_present
-
-                        if _otp_present(page):
-                            print(
-                                "  📨 page de code email (OTP) détectée — saisis le code reçu par mail, puis continue"
-                            )
-                            ui.evenement("bloque", raison="code reçu par courriel")
-                    except Exception:  # noqa: BLE001
-                        avalee()
-                    while True:
-                        if getattr(args, "fast", False):
-                            prompt = f"  ⚡[{seen}/{total}] {d['comp'][:24]} → clique ENVOYER puis [Entrée]=✅suivant  [k]saut [q]quit > "
-                        elif args.auto:
-                            prompt = "  → vérifie, clique ENVOYER sur le site, puis [Entrée]=envoyé  [k]sauté  [r]re-remplir  [q]quitter > "
-                        else:
-                            prompt = (
-                                "  [s]envoyé [k]sauté [r]re-remplir [o]ouvrir-url [q]quitter > "
-                            )
-                        cmd = ui.commande(prompt)
-                        if args.auto and cmd == "" and not ui.pilote:
-                            cmd = "s"
-                        if cmd == "s":
-                            mark(ws, d, ix, "ENVOYÉ")
-                            try:
-                                res = declarer_envoi(page, d)
-                                print(f"  📮 envoi {res['etat']} — {res['texte'][:90]}")
-                                ui.evenement("resultat", **res)
-                            except Exception as e:  # noqa: BLE001
-                                print(
-                                    f"  ! suivi non écrit ({type(e).__name__}) — confirme dans l'app"
-                                )
-                                ui.evenement("resultat", etat="erreur", texte=type(e).__name__)
-                            break
-                        if cmd == "k":
-                            mark(ws, d, ix, "SAUTÉ")
-                            ui.evenement("resultat", etat="sauté")
-                            break
-                        elif cmd == "r" or (cmd == "" and not ui.pilote):
-                            f = autofill(page)
-                            try:
-                                from jobhunter.navigation import smart_upload as _su
-
-                                up = _su(page, d["cv"], d["lt"])
-                            except Exception:  # noqa: BLE001
-                                up = upload_files(page, d["cv"], d["lt"])
-                            print(f"  re-fill: {f} champs | upload: {up}")
-                        elif cmd == "o":
-                            page.goto(d["url"], timeout=45000)
-                            time.sleep(1.5)
-                        elif cmd == "q":
-                            print("Sauvegardé. Reprends avec --start", seen)
-                            ctx.close()
-                            return
-                except Exception as _e:  # noqa: BLE001
-                    print(f"  ! ERREUR offre: {type(_e).__name__}: {str(_e)[:80]} — skip")
-                    try:
-                        mark(ws, d, ix, "ERREUR SKIP")
-                    except Exception:  # noqa: BLE001
-                        avalee()
-                    continue
-        print("\nFini. Toutes les offres parcourues.")
-        # Do NOT close Chrome until you have validated/clicked Send.
-        ui.fin()
+        # Chrome closes only once the user has checked and clicked Send.
+        if _Seance(ui, args, page, len(rows), faits).derouler(rows):
+            ui.fin()
         ctx.close()
 
 

@@ -8,6 +8,7 @@ import re as _re_block
 from typing import Any
 
 from jobhunter.log import avalee
+from jobhunter.navigation.send_guard import cliquer
 
 # System browsers tried when Playwright's Chromium is not installed:
 # the installed application (jobhunter.frozen) does not ship it, and Edge is present on
@@ -98,10 +99,9 @@ def human_type(page: Any, selector: str, text: str, click_first: bool = True) ->
 
 
 def human_click(page: Any, selector: str, steps: int | None = None, timeout: int = 4000) -> bool:
-    """Clicks the element. Returns True if clicked."""
+    """Clicks the element. Returns True if clicked, False if it sends something."""
     try:
-        page.locator(selector).first.click(timeout=timeout)
-        return True
+        return cliquer(page, selector, timeout)
     except Exception:  # noqa: BLE001
         avalee()
         return False

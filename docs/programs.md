@@ -155,6 +155,11 @@ actions the user does themselves.
 
 ## Code pitfalls, learned the hard way
 
+**A generic « click the best candidate » ends up on the send button.** The careers-page
+search scored any short button; inside a multi-screen form the best one was « Submit
+application ». Clicks go through `navigation/send_guard.py`, which judges the element at the
+moment of the click, whatever chose it.
+
 **`\b` in a regex written through a shell heredoc.** It becomes either the backspace
 character `\x08`, or a literal backslash. In both cases the pattern compiles, raises
 nothing, and **never matches again**. Three occurrences. `job_sources.py` and

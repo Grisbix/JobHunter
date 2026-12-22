@@ -9,6 +9,7 @@ from typing import Any
 
 from jobhunter.log import avalee
 from jobhunter.navigation.page import analyze
+from jobhunter.navigation.send_guard import cliquer
 
 # ── Multi-step LOGIN (SmartRecruiters email→continue→password + generic ones) ──
 _LOGIN_JS = r"""
@@ -125,7 +126,8 @@ def login_flow(page: Any, email: str, pwd: str, max_steps: int = 3) -> dict[str,
             except Exception:  # noqa: BLE001
                 avalee()
             try:
-                page.locator('[data-wn-next="1"]').first.click(timeout=4000)
+                if not cliquer(page, '[data-wn-next="1"]'):
+                    break
                 page.wait_for_timeout(2000)
             except Exception:  # noqa: BLE001
                 avalee()
@@ -187,7 +189,8 @@ def switch_to_register(page: Any) -> dict[str, Any]:
     if not r or not r.get("found"):
         return {"switched": False}
     try:
-        page.locator('[data-wn-reg="1"]').first.click(timeout=4000)
+        if not cliquer(page, '[data-wn-reg="1"]'):
+            return {"switched": False, "label": r.get("label", "")}
         page.wait_for_timeout(1800)
     except Exception:  # noqa: BLE001
         return {"switched": False, "label": r.get("label", "")}

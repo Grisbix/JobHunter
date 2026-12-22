@@ -327,6 +327,7 @@ ALIAS_CHAMPS = {
     ],
 }
 _CHAMPS_FORMULAIRE = (
+    "civilite",  # « monsieur » or « madame »; empty = the program ticks nothing
     "tel_local",
     "cp",
     "pays",

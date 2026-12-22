@@ -9,22 +9,12 @@ import random as _rnd
 import re as _re_lex
 from typing import Any
 
-from jobhunter import root as _racine
 from jobhunter.log import avalee
-from jobhunter.navigation import browser as _navigateur
-from jobhunter.navigation.browser import human_click, human_pause
-from jobhunter.navigation.careers import drill_to_offer, smart_step
+from jobhunter.navigation.browser import human_click
 from jobhunter.navigation.page import (
     _COUNT_VISIBLE_INPUTS_JS,
-    analyze,
     dismiss_cookies,
     wait_for_form,
-)
-from jobhunter.navigation.segment import (
-    _ATS_DETECT_JS,
-    _SCAN_FORM_FIELDS_JS,
-    highlight_submit,
-    try_open_form,
 )
 
 # ── #3 MULTI-SCREEN WIZARD (Workday/iCIMS: apply = 4-6 pages) ─────────────────
@@ -48,6 +38,23 @@ _WIZARD_NEXT_JS = r"""
 """
 
 
+def _empreinte(page: Any) -> str:
+    """What tells one screen of a form from the next: address, visible fields, titles."""
+    try:
+        return str(
+            page.evaluate(
+                """() => location.href + '|' + [...document.querySelectorAll(
+                  'input,select,textarea,h1,h2,h3,legend,button')].filter(e => e.getClientRects().length)
+                  .map(e => /^(H|L|B)/.test(e.tagName) ? e.innerText
+                    : [e.name, e.id, e.type, e.placeholder, e.ariaLabel].join('.'))
+                  .join('|')"""
+            )
+        )
+    except Exception:  # noqa: BLE001
+        avalee()
+        return ""
+
+
 def run_wizard(page: Any, fill_fn: Any = None, max_screens: int = 6) -> dict[str, Any]:
     """#3 Goes through a MULTI-SCREEN application form (Workday/iCIMS/SmartRecruiters).
 
@@ -57,7 +64,6 @@ def run_wizard(page: Any, fill_fn: Any = None, max_screens: int = 6) -> dict[str
     filling callback (the runner's autofill). Returns {screens, filled_total, stopped}.
     """
     filled_total, screens = 0, 0
-    seen_urls = []
     for _ in range(max(1, max_screens)):
         screens += 1
         dismiss_cookies(page)
@@ -83,24 +89,15 @@ def run_wizard(page: Any, fill_fn: Any = None, max_screens: int = 6) -> dict[str
                 "filled_total": filled_total,
                 "stopped": "final_submit" if nav.get("final") else "no_next",
             }
-        cur = None
-        try:
-            cur = page.url
-        except Exception:  # noqa: BLE001
-            avalee()
-        try:
-            human_click(page, '[data-wn-wnext="1"]')
-            page.wait_for_timeout(_rnd.randint(1200, 2200))
-        except Exception:  # noqa: BLE001
-            avalee()
+        avant = _empreinte(page)
+        if not human_click(page, '[data-wn-wnext="1"]'):
             return {"screens": screens, "filled_total": filled_total, "stopped": "click_fail"}
-        # no progress (URL + DOM identical) -> stop
-        try:
-            if cur and page.url == cur and cur in seen_urls:
-                return {"screens": screens, "filled_total": filled_total, "stopped": "no_progress"}
-            seen_urls.append(cur)
-        except Exception:  # noqa: BLE001
-            avalee()
+        page.wait_for_timeout(_rnd.randint(1200, 2200))
+        # Same address and same fields: a required field is missing, the site stays there.
+        # The address alone said « no progress » on the second screen of every site that
+        # keeps one address for the whole form (Workday).
+        if avant and _empreinte(page) == avant:
+            return {"screens": screens, "filled_total": filled_total, "stopped": "no_progress"}
     return {"screens": screens, "filled_total": filled_total, "stopped": "max_screens"}
 
 
@@ -152,460 +149,6 @@ def accept_consent(page: Any) -> Any:
     except Exception:  # noqa: BLE001
         avalee()
         return 0
-
-
-def _handle_smartrecruiters_iframe(page: Any) -> Any:
-    r"""SmartRecruiters: click Apply button, wait for the application iframe, and return the frame object (or None if not applicable).
-
-    SmartRecruiters loads the application form inside a dynamically created
-    iframe after clicking an "Apply"/"Postuler" button. This function:
-      1. Detects the Apply button using ATS-specific selectors
-      2. Clicks it
-      3. Waits up to 15 s for the iframe to appear
-      4. Returns the iframe's Frame object so callers can switch context
-
-    Returns:
-        playwright.sync_api.Frame or None
-    """
-    import time as _time
-
-    # Don't proceed if a form is already visible on the main page
-    try:
-        n_inputs = page.evaluate(_COUNT_VISIBLE_INPUTS_JS)
-        if n_inputs >= 2:
-            return None
-    except Exception:  # noqa: BLE001
-        avalee()
-
-    # SmartRecruiters / generic ATS Apply button selectors (ordered by specificity)
-    APPLY_SELECTORS = [
-        "button[data-apply-button]",
-        "button.sr-apply-button",
-        '[data-qa="apply-button"]',
-        "a[data-apply-button]",
-        'button:has-text("Apply")',
-        'button:has-text("Postuler")',
-        'button:has-text("Candidater")',
-        'button:has-text("Candidature")',
-        'a:has-text("Apply")',
-        'a:has-text("Postuler")',
-        'a:has-text("Candidater")',
-        '[class*="apply-button"]',
-        '[class*="postuler"]',
-        '[class*="candidater"]',
-        # Generic fallback — any visible "postuler/apply" button
-        'button:has-text("postuler"):not(:has-text("envoyer"))',
-        'button:has-text("apply"):not(:has-text("submit"))',
-    ]
-
-    clicked = False
-    for sel in APPLY_SELECTORS:
-        try:
-            loc = page.locator(sel).first
-            if loc.count() and loc.is_visible():
-                loc.click(timeout=5000)
-                clicked = True
-                break
-        except Exception:  # noqa: BLE001
-            avalee()
-            continue
-
-    if not clicked:
-        return None
-
-    # Wait for the iframe to appear (up to 15 s)
-    deadline = _time.time() + 15
-    while _time.time() < deadline:
-        try:
-            for f in page.frames:
-                if f == page.main_frame:
-                    continue
-                url = (f.url or "").lower()
-                # Accept frames with smartrecruiters/apply URLs OR about:blank frames
-                # that contain form fields (some ATS write forms into about:blank iframes)
-                has_keyword = "smartrecruiters" in url or "/apply" in url
-                if has_keyword or url in ("", "about:blank"):
-                    # Verify the frame actually has form content
-                    try:
-                        n = f.evaluate(_COUNT_VISIBLE_INPUTS_JS)
-                        if n > 0:
-                            # Give content a moment to fully render
-                            try:
-                                f.wait_for_timeout(1000)
-                            except Exception:  # noqa: BLE001
-                                avalee()
-                            return f
-                    except Exception:  # noqa: BLE001
-                        # Cross-origin — still worth returning the frame
-                        avalee()
-                        if has_keyword:
-                            return f
-        except Exception:  # noqa: BLE001
-            avalee()
-        try:
-            page.wait_for_timeout(500)
-        except Exception:  # noqa: BLE001
-            avalee()
-            break
-
-    return None
-
-
-def apply_to_offer(
-    page: Any,
-    offer_url: str,
-    profile: dict[str, Any],
-    cv_path: Any = None,
-    lettre_path: Any = None,
-    submit_highlight: bool = True,
-) -> Any:
-    """Navigates to a job offer, fills ALL the form fields, uploads the CV + cover letter, and highlights the submit button.
-
-    Args:
-        page: Playwright page object
-        offer_url: URL of the job offer
-        profile: dict with the profile fields (apply_profile.json)
-        cv_path: absolute path to the PDF CV (optional, takes precedence over profile)
-        lettre_path: absolute path to the PDF letter (optional, takes precedence over profile)
-        submit_highlight: if True, highlights the submit button in red (without clicking)
-
-    Returns:
-        dict: {success, filled_count, uploaded, submit_found, submit_label, ats_type, errors, steps}
-    """
-    import re as _re
-    import time as _time
-    from pathlib import Path as _P
-
-    result: dict[str, Any] = {
-        "success": False,
-        "filled_count": 0,
-        "uploaded": [],
-        "submit_found": False,
-        "submit_label": "",
-        "ats_type": "unknown",
-        "errors": [],
-        "steps": [],
-        "url": offer_url,
-    }
-
-    ROOT = _racine.racine()  # project root (marker, JOBHUNTER_RACINE)
-
-    def _resolve_path(p: Any) -> str | None:
-        if not p:
-            return None
-        pp = _P(p)
-        if pp.is_absolute() and pp.exists():
-            return str(pp)
-        # try relative to root
-        abs_p = ROOT / p
-        if abs_p.exists():
-            return str(abs_p)
-        return str(pp) if pp.exists() else None
-
-    # resolve CV and letter paths
-    cv = _resolve_path(cv_path)
-    letter = _resolve_path(lettre_path)
-    if not cv:
-        # try from profile cv_paths
-        # The finance profile's historical keys first, then any domain of the profile:
-        # another trade's profile has neither « ESG_Finance_Durable » nor « default ».
-        for domain_key in ["ESG_Finance_Durable", "default", *profile.get("cv_paths", {})]:
-            p = profile.get("cv_paths", {}).get(domain_key)
-            trouve = _resolve_path(p)
-            if trouve:
-                cv = trouve
-                break
-    if not letter:
-        for domain_key in ["ESG_Finance_Durable", "default", *profile.get("lettre_paths", {})]:
-            p = profile.get("lettre_paths", {}).get(domain_key)
-            trouve = _resolve_path(p)
-            if trouve:
-                letter = trouve
-                break
-
-    # ── Step 1: Navigate ──
-    try:
-        r = _navigateur.robust_goto(page, offer_url, tries=3)
-        if not r["ok"]:
-            result["errors"].append(f"Navigation échouée: {r.get('note', '?')}")
-            return result
-        result["steps"].append("navigated")
-    except Exception as e:  # noqa: BLE001
-        result["errors"].append(f"Goto error: {e}")
-        return result
-
-    _time.sleep(0.5)
-    dismiss_cookies(page)
-    human_pause(page, 500, 1000)
-
-    # ── Step 2: Detect ATS ──
-    try:
-        ats = page.evaluate(_ATS_DETECT_JS)
-        result["ats_type"] = ats.get("name", "unknown")
-        result["steps"].append(f"ats:{result['ats_type']}")
-    except Exception:  # noqa: BLE001
-        avalee()
-
-    # ── SmartRecruiters: iframe flow — click Apply & switch to iframe ──
-    if result["ats_type"] == "smartrecruiters":
-        sr_frame = _handle_smartrecruiters_iframe(page)
-        if sr_frame is not None:
-            result["steps"].append("sr_iframe_entered")
-            page = sr_frame  # subsequent ops use the iframe context
-
-    # ── Step 3: Try to open the form ──
-    for attempt in range(4):
-        info = analyze(page)
-        kind = info.get("kind", "other")
-        if kind in ("apply_form", "register", "login"):
-            result["steps"].append(f"form_visible:{kind}")
-            break
-        if kind == "apply_cta":
-            clicked = try_open_form(page)
-            if clicked:
-                result["steps"].append("clicked_apply_cta")
-                page.wait_for_timeout(2000)
-                continue
-        elif kind == "offer_list":
-            # try clicking first offer
-            dr = drill_to_offer(page, "")
-            if dr.get("found"):
-                result["steps"].append("drilled_to_offer")
-                page.wait_for_timeout(2000)
-                continue
-        # try smart_step
-        r = smart_step(page, task="apply", max_tries=2)
-        if r["status"] == "ok":
-            result["steps"].append(f"smart_step:{r['kind']}")
-            break
-        elif r["status"] == "blocked":
-            result["errors"].append(f"Blocked: {r.get('note', '')}")
-            return result
-        page.wait_for_timeout(1000)
-
-    # Wait for dynamic form to render
-    wait_for_form(page, min_inputs=1, timeout_ms=8000)
-    human_pause(page, 300, 700)
-
-    # ── Step 4: Scan form fields ──
-    try:
-        scan = page.evaluate(_SCAN_FORM_FIELDS_JS)
-    except Exception as e:  # noqa: BLE001
-        result["errors"].append(f"Scan error: {e}")
-        scan = {"fields": [], "checkboxes": [], "fileInputs": [], "submits": []}
-
-    # ── Step 5: Fill text/email/tel/textarea/select fields ──
-    field_aliases = profile.get("field_aliases", {})
-    filled = 0
-
-    # Build reverse mapping: canonical key -> list of aliases
-    canonical_map = {}
-    for canonical, aliases in field_aliases.items():
-        for alias in aliases:
-            canonical_map[alias] = canonical
-
-    def _find_profile_value(ctx: str) -> Any:
-        """Match field context to profile key and return the value."""
-        # Check each canonical key's aliases
-        for alias, canonical in canonical_map.items():
-            if _re.search(_re.escape(alias), ctx):
-                return profile.get(canonical, "")
-        # Fallback: direct regex matching
-        for canonical, aliases in field_aliases.items():
-            for alias in aliases:
-                if _re.search(_re.escape(alias), ctx):
-                    return profile.get(canonical, "")
-        return None
-
-    for f in scan.get("fields", []):
-        if f["currentValue"] and f["currentValue"].strip():
-            continue  # already filled
-        ctx = f["ctx"]
-        val = _find_profile_value(ctx)
-
-        # Special cases: detect motivation/message fields
-        if not val and f["tag"] == "TEXTAREA":
-            if _re.search(
-                r"(message|motivation|cover|lettre|pourquoi|presentation|about|commentaire|additional)",
-                ctx,
-            ):
-                val = profile.get("message", "")
-        if not val and f["tag"] == "SELECT":
-            # Match dropdown context with profile keys
-            if _re.search(r"(country|pays)", ctx):
-                val = profile.get("pays", "France")
-            elif _re.search(r"(availability|disponibilite|start|date_debut|notice|preavis)", ctx):
-                val = profile.get("disponibilite", "Immédiate")
-            elif _re.search(r"(salary|salaire|remuneration|pretention|wage)", ctx):
-                val = profile.get("salaire_souhaite", "")
-
-        if not val:
-            continue
-
-        try:
-            loc = page.locator(f'[data-ao-idx="{f["idx"]}"]')
-            if not loc.count():
-                continue
-
-            if f["tag"] == "SELECT":
-                # Try to select matching option
-                val_lower = val.lower()
-                options = f.get("options") or []
-                matched = None
-                for opt in options:
-                    if val_lower in opt["text"].lower():
-                        matched = opt["value"]
-                        break
-                if matched:
-                    loc.select_option(matched, timeout=2000)
-                    filled += 1
-                elif options:
-                    # try clicking the select then the option
-                    loc.click(timeout=2000)
-                    page.wait_for_timeout(300)
-                    # find option by text
-                    for opt in options:
-                        if val_lower in opt["text"].lower()[:20]:
-                            try:
-                                page.locator(f'option[value="{opt["value"]}"]').click(timeout=1000)
-                                filled += 1
-                                break
-                            except Exception:  # noqa: BLE001
-                                avalee()
-            else:
-                loc.click(timeout=1000)
-                loc.fill(str(val), timeout=3000)
-                filled += 1
-                human_pause(page, 50, 150)
-        except Exception as e:  # noqa: BLE001
-            result["errors"].append(f"Fill '{f['name'] or f['id']}' failed: {e}")
-
-    result["filled_count"] = filled
-    result["steps"].append(f"filled:{filled}")
-
-    # ── Step 6: Handle checkboxes (consent CGU/RGPD) ──
-    cb_checked = accept_consent(page)
-    if cb_checked:
-        result["steps"].append(f"consent:{cb_checked}")
-
-    # Handle radios: select first option for empty required radios
-    radio_js = r"""
-    () => {
-      let n = 0;
-      const groups = {};
-      [...document.querySelectorAll('input[type=radio]')].forEach(r => {
-        const name = r.name || r.id || 'unnamed';
-        if (!groups[name]) groups[name] = [];
-        groups[name].push(r);
-      });
-      for (const [name, radios] of Object.entries(groups)) {
-        if (radios.every(r => !r.checked) && radios.some(r => r.required)) {
-          try { radios[0].click(); n++; } catch(e){}
-        }
-      }
-      return n;
-    }
-    """
-    try:
-        n_radios = page.evaluate(radio_js)
-        if n_radios:
-            result["steps"].append(f"radios:{n_radios}")
-    except Exception:  # noqa: BLE001
-        avalee()
-
-    # ── Step 7: Upload CV + cover letter ──
-    if cv or letter:
-        # First try smart_upload
-        try:
-            up = smart_upload(page, cv, letter)
-            if up:
-                result["uploaded"] = up
-                result["steps"].append(f"uploaded:{len(up)}")
-        except Exception:  # noqa: BLE001
-            avalee()
-
-        # Fallback: direct file input approach if smart_upload didn't work
-        if not result["uploaded"]:
-            file_inputs = scan.get("fileInputs", [])
-            if file_inputs:
-                files_to_upload = [f for f in (cv, letter) if f]
-                for i, fi in enumerate(file_inputs):
-                    if i >= len(files_to_upload):
-                        break
-                    try:
-                        loc = page.locator(f'[data-ao-file="{fi["idx"]}"]')
-                        if loc.count():
-                            loc.set_input_files(files_to_upload[i], timeout=3000)
-                            result["uploaded"].append(_P(files_to_upload[i]).name)
-                            result["steps"].append(f"uploaded:{_P(files_to_upload[i]).name}")
-                    except Exception as e:  # noqa: BLE001
-                        result["errors"].append(f"Upload failed: {e}")
-            elif cv or letter:
-                # Try generic file input selector
-                try:
-                    inputs = page.locator('input[type="file"]')
-                    files_to_upload = [f for f in (cv, letter) if f]
-                    for i in range(min(inputs.count(), len(files_to_upload))):
-                        inputs.nth(i).set_input_files(files_to_upload[i], timeout=3000)
-                        result["uploaded"].append(_P(files_to_upload[i]).name)
-                except Exception as e:  # noqa: BLE001
-                    result["errors"].append(f"Generic upload failed: {e}")
-
-    # ── Step 8: Highlight submit button ──
-    if submit_highlight:
-        submit_js = r"""
-        () => {
-          const SUBMIT_RX = /(envoyer|soumettre|submit|valider|confirmer|send|apply|postuler|je postule|finalize|complete)/i;
-          const NEVER = /(cancel|annuler|cancel|reset|reinitialiser|delete|supprimer|save (draft|brouillon)|preview|apercu)/i;
-          const els = [...document.querySelectorAll('button,input[type=submit],a,[role=button]')];
-          let best = null, bestScore = -1;
-          for (const el of els) {
-            const t = (el.innerText||el.value||el.getAttribute('aria-label')||'').trim().toLowerCase();
-            if (!t || t.length > 60 || NEVER.test(t)) continue;
-            const r = el.getBoundingClientRect();
-            if (r.width === 0 || r.height === 0) continue;
-            let s = 0;
-            if (el.type === 'submit' || el.tagName === 'BUTTON') s += 2;
-            if (SUBMIT_RX.test(t)) s += 3;
-            if (/(envoyer|soumettre|submit)/i.test(t)) s += 2;
-            if (el.classList && /submit|send|apply/i.test(el.className)) s += 1;
-            if (s > bestScore) { bestScore = s; best = el; }
-          }
-          if (best && bestScore >= 3) {
-            best.style.outline = '3px solid red';
-            best.style.outlineOffset = '2px';
-            best.style.boxShadow = '0 0 10px red';
-            best.style.animation = 'pulse 1s infinite';
-            const style = document.createElement('style');
-            style.textContent = '@keyframes pulse { 0%,100% { box-shadow: 0 0 5px red; } 50% { box-shadow: 0 0 20px red; } }';
-            document.head.appendChild(style);
-            best.scrollIntoView({block:'center', behavior:'smooth'});
-            best.setAttribute('data-ao-submit', '1');
-            return { found: true, label: (best.innerText||best.value||'').trim().slice(0,50), score: bestScore };
-          }
-          return { found: false };
-        }
-        """
-        try:
-            sub = page.evaluate(submit_js)
-            if sub.get("found"):
-                result["submit_found"] = True
-                result["submit_label"] = sub.get("label", "")
-                result["steps"].append(f"submit_highlighted:{sub['label']}")
-            else:
-                # Fallback to existing highlight_submit function
-                sub2 = highlight_submit(page)
-                if sub2:
-                    result["submit_found"] = True
-                    result["submit_label"] = sub2
-                    result["steps"].append(f"submit_highlighted_fallback:{sub2}")
-                else:
-                    result["errors"].append("Submit button not found")
-        except Exception as e:  # noqa: BLE001
-            result["errors"].append(f"Submit highlight error: {e}")
-
-    result["success"] = filled > 0 or bool(result["uploaded"])
-    return result
 
 
 def smart_upload(page: Any, cv: Any, letter: Any) -> Any:
@@ -827,6 +370,21 @@ def accept_consent_dialog(page: Any) -> Any:
         return {"clicked": ""}
 
 
+_HOMME = ("monsieur", "m", "mr", "male", "homme", "herr")
+_FEMME = ("madame", "mme", "mrs", "ms", "female", "femme", "frau")
+_RX_TITRES = r"\b(monsieur|madame|mme|mrs?|ms|m|male|female|homme|femme|herr|frau)\b"
+
+
+def _civilite(valeur: Any) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """(words of the user's title, words of the other), or nothing when the profile is silent."""
+    v = _fold(valeur or "").rstrip(".")
+    if v in _HOMME:
+        return _HOMME, _FEMME
+    if v in _FEMME:
+        return _FEMME, _HOMME
+    return (), ()
+
+
 def _best_form_target(page: Any) -> Any:
     """Returns the context (page OR iframe) that contains the real form.
 
@@ -882,6 +440,7 @@ def fill_application(
             "total": 0,
             "filled": 0,
             "uploaded": 0,
+            "docs": [],
             "consent": 0,
             "cover_pct": 0,
             "unmatched": [],
@@ -910,43 +469,30 @@ def fill_application(
                 filled += 1
         except Exception:  # noqa: BLE001
             avalee()
-    # SELECT without a profile value: title -> Monsieur, country -> France
-    for f in [x for x in fields if x["tag"] == "SELECT" and not x["filled"]]:
-        if _re_lex.search(r"(civilit|title|anrede)", f["key"]):
-            if _pick_option(
+    # Title of address: the profile's (`formulaire.civilite`), never a guess. It used to
+    # tick « Monsieur » and pick « France » for every user of the program.
+    oui, non = _civilite(profile.get("civilite"))
+    if oui:
+        for f in [x for x in fields if x["tag"] == "SELECT" and not x["filled"]]:
+            if _re_lex.search(r"(civilit|title|anrede|salutation)", f["key"]) and _pick_option(
                 page.locator(f'[data-wn-fa="{f["i"]}"]').first,
                 f.get("options", []),
-                "monsieur",
-                extra=("m.", "mr", "male", "herr"),
+                oui[0],
+                oui[1:],
             ):
                 filled += 1
-        elif _re_lex.search(r"(pays|country|land)", f["key"]):
-            if _pick_option(
-                page.locator(f'[data-wn-fa="{f["i"]}"]').first,
-                f.get("options", []),
-                "france",
-                extra=("fr",),
-                iso=True,
-            ):
-                filled += 1
-    # title RADIO (Monsieur / M.)
-    radios = [f for f in fields if f["type"] == "radio"]
-    if radios and not any(
-        f.get("checked")
-        for f in radios
-        if _re_lex.search(r"civilit|monsieur|male|masculin", f.get("rvalue", ""))
-    ):
-        for f in radios:
-            rv = f.get("rvalue", "")
-            if _re_lex.search(
-                r"(civilit|monsieur|\bm\.?\b|\bmr\b|male|masculin|herr)", rv
-            ) and not _re_lex.search(r"(madame|mme|female|frau)", rv):
-                try:
-                    page.locator(f'[data-wn-fa="{f["i"]}"]').first.check(timeout=1500)
-                    filled += 1
-                    break
-                except Exception:  # noqa: BLE001
-                    avalee()
+        radios = [f for f in fields if f["type"] == "radio"]
+        titres = [f for f in radios if _re_lex.search(_RX_TITRES, f.get("rvalue", ""))]
+        if not any(f.get("checked") for f in titres):
+            for f in titres:
+                mots = set(_re_lex.findall(r"[a-z]+", f.get("rvalue", "")))
+                if mots & set(oui) and not mots & set(non):
+                    try:
+                        page.locator(f'[data-wn-fa="{f["i"]}"]').first.check(timeout=1500)
+                        filled += 1
+                        break
+                    except Exception:  # noqa: BLE001
+                        avalee()
     # mandatory consent CHECKBOX (T&Cs/GDPR) — not marketing
     consent = 0
     for f in [x for x in fields if x["type"] == "checkbox" and not x.get("checked")]:

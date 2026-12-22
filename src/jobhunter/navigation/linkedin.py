@@ -8,6 +8,7 @@ from typing import Any
 from jobhunter.log import avalee
 from jobhunter.navigation.forms import fill_application
 from jobhunter.navigation.segment import highlight_submit
+from jobhunter.navigation.send_guard import cliquer
 
 
 def linkedin_ready(page: Any) -> Any:
@@ -80,13 +81,15 @@ def linkedin_easy_apply(
         const a=norm(b.getAttribute('aria-label')), t=norm(b.innerText);
         const easy=/candidature simplifiee|easy apply/.test(a+' '+t);
         const apply=/postuler|apply|candidater/.test(a+' '+t);
-        if(easy){ b.scrollIntoView({block:'center'}); b.click(); return 'easy'; }
+        if(easy){ b.scrollIntoView({block:'center'}); b.setAttribute('data-wn-li','1'); return 'easy'; }
         if(apply && b.classList.contains('jobs-apply-button')){ return 'external'; }
       }
       return 'none';
     }"""
     try:
         kind = page.evaluate(open_js)
+        if kind == "easy" and not cliquer(page, '[data-wn-li="1"]', par_script=True):
+            kind = "none"
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "kind": "err", "screens": 0, "note": type(e).__name__}
     if kind == "external":
@@ -139,14 +142,17 @@ def linkedin_easy_apply(
         adv = r"""
         (rx) => {
           const s=new RegExp(rx,'i');
+          document.querySelectorAll('[data-wn-li]').forEach(e => e.removeAttribute('data-wn-li'));
           for(const b of document.querySelectorAll('button,[role=button]')){
             const t=(b.innerText||b.getAttribute('aria-label')||'').normalize('NFD').replace(/[̀-ͯ]/g,'');
-            if(t && s.test(t) && !b.disabled){ b.scrollIntoView({block:'center'}); b.click(); return t.trim().slice(0,40); }
+            if(t && s.test(t) && !b.disabled){ b.scrollIntoView({block:'center'}); b.setAttribute('data-wn-li','1'); return t.trim().slice(0,40); }
           }
           return '';
         }"""
         try:
             nxt = page.evaluate(adv, _LI_NEXT_RX)
+            if nxt and not cliquer(page, '[data-wn-li="1"]', par_script=True):
+                nxt = ""
         except Exception:  # noqa: BLE001
             avalee()
             nxt = ""
