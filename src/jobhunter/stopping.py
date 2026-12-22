@@ -124,6 +124,31 @@ def _entree_est_un_tuyau() -> bool:
         return False
 
 
+def _entree_privee() -> Any:
+    """The stop pipe on a descriptor of our own; standard input becomes the null device.
+
+    A program started from here inherits standard input. While our thread waits on that
+    pipe, Windows blocks whoever touches it: from 2026-12-17 LibreOffice, started by the
+    pipeline's folders step, hung on it until its 90 s ran out, and no CV or letter got
+    its PDF for six days. With the pipe moved away, every child gets an empty input.
+    """
+    entree = sys.stdin.fileno()
+    prive = os.dup(entree)  # not inheritable
+    nul = os.open(os.devnull, os.O_RDONLY)
+    try:
+        os.dup2(nul, entree)
+    finally:
+        os.close(nul)
+    if sys.platform == "win32":
+        # Popen reads the console API's handle, which dup2 leaves alone in a program
+        # without a console (pythonw, the installed application).
+        import ctypes
+        import msvcrt
+
+        ctypes.windll.kernel32.SetStdHandle(-10, ctypes.c_void_p(msvcrt.get_osfhandle(entree)))
+    return os.fdopen(prive, encoding="utf-8", errors="replace")
+
+
 def depuis_environnement() -> bool:
     """Started by the application (`JH_ARRET_ENTREE=1`, stdin a pipe): watch its input.
 
@@ -131,7 +156,7 @@ def depuis_environnement() -> bool:
     """
     if os.environ.pop(VARIABLE, None) != "1" or not _entree_est_un_tuyau():
         return False
-    return surveiller_entree()
+    return surveiller_entree(_entree_privee())
 
 
 # --- In the application ------------------------------------------------------------------

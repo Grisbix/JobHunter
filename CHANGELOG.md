@@ -6,11 +6,13 @@ recent at the top.
 
 ## 3.102.0 — 2026-12-22
 
-A real search for seasonal work.
+A real search for seasonal work, PDFs that come out again, and closed V.I.E offers that leave.
 
 - **« Also search for seasonal jobs »**, a switch under the collection keywords (Sources). Your keywords are then searched among seasonal contracts on EURES, which carries many French postings, and on France Travail, around the places you chose. « Serveur saisonnier » typed as a keyword missed most of the season: the postings say « Serveur (H/F) » and give the contract in a field of its own, which JobHunter ignored. On EURES, a waiter in Rhône-Alpes goes from 1 seasonal posting in the first 50 to 45 out of 45. A keyword that names the season switches the search on by itself.
 - **Dates and housing at a glance.** A seasonal offer shows its period (« Dec 2026 → Apr 2027 »), or the season it names, and « Housing provided », « Housing possible » or « No housing », in the list and in its detail panel. Nothing is guessed: a posting that does not say shows nothing.
 - **A bonus of 2 for seasonal contracts** comes with the switch, so that they rise above the permanent jobs of the same title. It shows in Profile, « Ranking », where you can change it.
+- **CVs and letters get their PDF again.** Since 3.94, documents prepared by the daily run or by the application stayed in Word format: LibreOffice hung on the signal JobHunter uses to stop its programs, 90 seconds per file. The missing PDFs are made at the application's next document check.
+- **Closed V.I.E offers leave your queue.** Business France shows the same page whether an offer is open or withdrawn, so JobHunter kept them all: 177 of 322 in a real queue. Each day it now compares your V.I.E with the full list online; the next sort removes the missing ones, never one you applied to.
 - **France Travail says when it refuses a search** instead of reporting a quiet day.
 - **Required experience is read when it is written in words, in German and in Spanish.** « Minimum six years of experience », « au moins cinq ans », « mindestens 3 Jahre Berufserfahrung », « mehrjährige Berufserfahrung », « 4 años de experiencia » all counted as « nothing asked », so the experience limit let these offers through: 617 in a real queue of 15,000. Conversely, « up to 2 years of experience », « no more than 3 years » and « bis zu drei Jahre » are a ceiling, not a requirement: such an offer is no longer penalised or removed. « Between 2 and 4 years » asks for 2.
 

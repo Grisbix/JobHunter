@@ -122,6 +122,21 @@ def test_programme_cooperatif_finit_son_travail():
     assert p.wait(20) == 0
 
 
+def test_un_programme_lance_par_lui_n_herite_pas_du_tuyau():
+    """LibreOffice hung on the inherited stop pipe: no PDF from 17 to 22/12/2026."""
+    p = _lancer(
+        "import jobhunter, subprocess, sys\n"
+        "r = subprocess.run([sys.executable, '-c', 'import sys; print(len(sys.stdin.read()))'],\n"
+        "                   capture_output=True, text=True, timeout=20)\n"
+        "print(r.stdout.strip(), flush=True)\n"
+    )
+    try:
+        assert p.stdout.readline().strip() == "0"
+    finally:
+        stopping.arreter(p)
+        p.wait(20)
+
+
 def test_tue_s_il_ne_s_arrete_pas():
     """A program that ignores its pipe is killed, with its children, after the delay."""
     p = subprocess.Popen(

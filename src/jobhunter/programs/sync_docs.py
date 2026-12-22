@@ -5,7 +5,8 @@ DERIVED. When a docx changes somewhere, its pdf (and the app's links) follow.
 Passes (default = all except --format):
   1. PAIRS     : docx without pdf → pdf generated; orphan pdf (without docx) → reported
   2. FRESHNESS : pdf older than its docx → regenerated (LibreOffice)
-  3. LINKS     : broken cv/lettre of apply_queue.json → re-matched by file name
+  3. LINKS     : broken cv/lettre of apply_queue.json → re-matched by file name;
+                 a link to the .docx → its pdf, once there is one
   4. --format  : homogenises the letters (justified+hyphenation, today's date,
                  Objet before the salutation, recipient removed, AI dashes)
 
@@ -83,6 +84,13 @@ def pass_links(dry=False):
                 continue
             p = jutil.chemin_de(u)
             if p.exists():
+                # The Word file was linked for want of a PDF; now that there is one, it
+                # is what gets sent (262 folders were left on their .docx, 12/2026).
+                pdf = p.with_suffix(".pdf")
+                if p.suffix.lower() == ".docx" and pdf.exists():
+                    if not dry:
+                        x[key] = liens.url_de(pdf)
+                    fixed += 1
                 continue
             # re-match: same stem, other extension or expected folder
             cand = None

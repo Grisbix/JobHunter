@@ -141,6 +141,44 @@ def fetch_vie(limit: int = 1000) -> list[dict[str, Any]]:
     return out
 
 
+def ids_ouverts() -> set[str] | None:
+    """The id of every V.I.E/V.I.A online now, whatever its profession.
+
+    The list is the only proof that an offer closed: its page answers 200 with the same
+    shell either way, and 177 of the 322 V.I.E of a real queue were gone unnoticed
+    (2026-12-22).
+
+    Returns:
+        The ids; None unless the WHOLE list was read (a partial one would close
+        offers that are open).
+    """
+    import httpx
+
+    key, api = _vie_conf()
+    h = {**UA, "Content-Type": "application/json", "Accept": "application/json", "x-api-key": key}
+    ids: set[str] = set()
+    skip = 0
+    while True:
+        try:
+            r = _commun._post_borne(
+                httpx, api, json={"limit": 100, "skip": skip}, timeout=30, headers=h
+            )
+            if r.status_code != 200:
+                _log.info(f"  ✗ VIE http {r.status_code} : liste des offres ouvertes non lue")
+                return None
+            d = r.json()
+            total = int(d.get("count") or 0)
+            ids |= {str(x["id"]) for x in d.get("result") or [] if x.get("id")}
+        except Exception as e:  # noqa: BLE001
+            _log.info(f"  ✗ VIE {type(e).__name__} : liste des offres ouvertes non lue")
+            return None
+        skip += 100
+        if skip >= total:
+            # An offer published or withdrawn between two pages shifts the list by one or two.
+            return ids if total and len(ids) >= total - 2 else None
+        time.sleep(0.3)
+
+
 def scan_vie() -> list[dict[str, Any]]:
     """Collects Business France's V.I.E and V.I.A, filtered by profession.
 

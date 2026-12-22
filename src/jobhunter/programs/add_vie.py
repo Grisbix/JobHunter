@@ -146,7 +146,7 @@ def _incompletes(q):
         if o.get("contrat") != "V.I.E" and "mon-vie-via" not in (o.get("url") or ""):
             continue
         m = _RX_ID_VIE.search(o.get("url") or "")
-        if not m:
+        if not m or o.get("link_status") == "EXPIREE":
             continue
         manque = [
             k
@@ -156,6 +156,47 @@ def _incompletes(q):
         if manque:
             out.append((m.group(1), o, manque))
     return out
+
+
+def marquer_fermees(dry=False):
+    """Marks the V.I.E of the queue that Business France no longer lists.
+
+    The sort then removes them, never one applied to. One back online is reopened.
+
+    Returns:
+        (closed, reopened), or None when the list could not be read whole.
+    """
+    from jobhunter.sources import vie as _vie
+    from jobhunter.storage import queue as queue_io
+
+    ouverts = _vie.ids_ouverts()
+    if ouverts is None:
+        print("! Liste des V.I.E en ligne non lue : aucune offre marquee fermee.")
+        return None
+
+    def passer(file):
+        fermees = rouvertes = 0
+        for o in file:
+            url = o.get("url") or ""
+            m = _RX_ID_VIE.search(url)
+            if "mon-vie-via" not in url or not m:
+                continue
+            etat = o.get("link_status") or ""
+            if m.group(1) not in ouverts and etat != "EXPIREE":
+                o["link_status"] = "EXPIREE"
+                fermees += 1
+            elif m.group(1) in ouverts and etat == "EXPIREE":
+                o["link_status"] = "OK"
+                rouvertes += 1
+        return fermees, rouvertes
+
+    if dry:
+        n = passer(queue_io.charger())
+    else:
+        with queue_io.transaction() as file:
+            n = passer(file)
+    print(f"{len(ouverts)} V.I.E en ligne ; en file : {n[0]} fermees, {n[1]} rouvertes")
+    return n
 
 
 def completer(a):
@@ -175,6 +216,7 @@ def completer(a):
             f"{attente_refus_jours()} jours (supprimer data/{REFUS} pour réessayer)."
         )
         return 0
+    marquer_fermees(a.dry)
     q = queue_io.charger()
     lot = _incompletes(q)
     if a.limite:

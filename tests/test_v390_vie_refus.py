@@ -31,6 +31,7 @@ def lot(file_temporaire, tmp_path, monkeypatch):
         q.extend(_offre(i) for i in range(5))
     monkeypatch.setattr(V, "HERE", tmp_path)
     monkeypatch.setattr("time.sleep", lambda s: None)
+    monkeypatch.setattr("jobhunter.sources.vie.ids_ouverts", lambda: None)
     appels = []
 
     def refuse(id_):
