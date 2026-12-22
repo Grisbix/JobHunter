@@ -24,18 +24,19 @@ from jobhunter.programs.util import url_de as _u
 from jobhunter.scoring import ranking as _ranking
 
 
-def ordre(x: dict[str, Any]) -> tuple[int, int, float]:
+def ordre(x: dict[str, Any]) -> tuple[float, int, float]:
     """Sort key of the offers to equip: best first.
 
-    Within the same integer fit, the profile's priority zone comes first, then the
-    rank (fit_fin, reposts, contract). Without the zone, a nurse in La Réunion got
+    The integer fit plus the profile's bonuses (`ranking.niveau`) first — a bonus that
+    only reordered offers within one integer fit never brought a V.I.E. up — then the
+    profile's priority zone, then the rank (fit_fin, reposts, contract, zone). Without the zone, a nurse in La Réunion got
     her three letters for Meaux and Paris, ahead of fit-10 offers on the island
     (2026-12-08): the zone was only a filter of the offers screen.
     """
     from jobhunter.scoring import zones as _zones
 
     return (
-        -int(x.get("fit") or 0),
+        -_ranking.niveau(x),
         _zones.ORDRE.get(str(x.get("zone") or ""), _zones.ORDRE[_zones.INCONNU]),
         -_ranking.rang(x),
     )

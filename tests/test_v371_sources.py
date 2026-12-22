@@ -71,11 +71,53 @@ def test_vie_indemnite_non_numerique(monkeypatch):
             return next(pages)
 
     monkeypatch.setattr(vie._commun, "_post_borne", lambda *a, **k: _R())
-    monkeypatch.setattr(vie, "_vie_key", lambda: "k")
+    monkeypatch.setattr(vie, "_vie_conf", lambda: ("k", vie.VIE_API))
     monkeypatch.setattr(vie, "title_ok", lambda t: True)
     monkeypatch.setattr(vie.time, "sleep", lambda s: None)
     offres = vie.fetch_vie()
     assert len(offres) == 1 and offres[0]["url"].endswith("/offres/1")
+
+
+class _Page:
+    def __init__(self, text):
+        self.text = text
+
+
+def test_vie_lit_l_adresse_de_l_api_dans_la_config_du_site(monkeypatch):
+    """Business France moved its API (December 2026): the old host answered 403
+    « Web App - Unavailable » and the source brought 0 offers for weeks. The address
+    is in the same public config as the key: it is read there too."""
+    page = (
+        'OFFRE_API_ENDPOINT:"https:\\u002F\\u002Fapi.exemple.fr\\u002Fapi\\u002FOffers",'
+        'GMAPS_API_KEY:"AIzaXXXXXXXXXXXXXXXXXXXXXXXX",API_KEY:"abc\\u002Fdefghijklmnopqrstuv="'
+    )
+    monkeypatch.setattr(vie._commun, "_get_borne", lambda *a, **k: _Page(page))
+    assert vie._vie_conf() == (
+        "abc/defghijklmnopqrstuv=",
+        "https://api.exemple.fr/api/Offers/search",
+    )
+
+
+def test_vie_sans_config_lisible_garde_les_valeurs_connues(monkeypatch):
+    def panne(*a, **k):
+        raise OSError("réseau")
+
+    monkeypatch.setattr(vie._commun, "_get_borne", panne)
+    assert vie._vie_conf() == (vie._VIE_KEY_FALLBACK, vie.VIE_API)
+    assert vie.VIE_API.startswith("https://api-mon-vie-via.businessfrance.fr/")
+
+
+def test_vie_un_refus_est_un_incident(monkeypatch):
+    """A 403 was logged and the source reported « rien à prendre », like a calm day."""
+
+    class _R:
+        status_code = 403
+
+    vie.INCIDENTS.clear()
+    monkeypatch.setattr(vie._commun, "_post_borne", lambda *a, **k: _R())
+    monkeypatch.setattr(vie, "_vie_conf", lambda: ("k", vie.VIE_API))
+    assert vie.fetch_vie() == []
+    assert vie.INCIDENTS["vie"]["HTTP 403"] == 1
 
 
 def test_tache_msix_par_l_alias(monkeypatch, tmp_path):

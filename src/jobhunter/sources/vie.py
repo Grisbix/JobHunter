@@ -9,7 +9,7 @@ from typing import Any
 
 from jobhunter import log as _journal
 from jobhunter.sources import common as _commun
-from jobhunter.sources.common import UA, _mk, title_ok
+from jobhunter.sources.common import INCIDENTS, UA, _mk, title_ok
 
 _log = _journal.journal(__name__)
 
@@ -20,7 +20,11 @@ _log = _journal.journal(__name__)
 # shipped to EVERY visitor. It only gives access to the PUBLIC offers, the same ones
 # the page displays without an account — no login, no personal data.
 # Expected header: x-api-key (Authorization and apikey return 401).
-VIE_API = "https://civiweb-api-prd.azurewebsites.net/api/Offers/search"
+# The API's address is in the same config (OFFRE_API_ENDPOINT) and is read there:
+# Business France moved it in December 2026 — the old host
+# (civiweb-api-prd.azurewebsites.net) answered 403 « Web App - Unavailable » and the
+# source brought 0 offers for weeks, logged as « nothing to take ».
+VIE_API = "https://api-mon-vie-via.businessfrance.fr/api/Offers/search"
 
 VIE_SITE = "https://mon-vie-via.businessfrance.fr/offres/recherche"
 
@@ -29,25 +33,39 @@ VIE_BASE = "https://mon-vie-via.businessfrance.fr"
 _VIE_KEY_FALLBACK = "l+KwpoLPiXlsjxNT/NQ2iOFz8+iuygxAODs9FeAEWYM="
 
 
-def _vie_key() -> str:
-    r"""Key read live in the site's public config; the fallback avoids breaking everything if the page changes, but a frozen key will end up rotating.
+def _vie_conf() -> tuple[str, str]:
+    r"""(key, search URL), read live in the site's public config.
 
-    Two traps checked:
-      - the key is escaped in the HTML (`\\u002F` for `/`) → to be decoded, otherwise 401;
+    The fallbacks avoid breaking everything if the page changes, but frozen values end
+    up stale: the key may rotate, the host did move (2026-12).
+
+    Traps checked:
+      - the values are escaped in the HTML (`\\u002F` for `/`) → to be decoded, else 401;
       - "API_KEY" also matches GMAPS_API_KEY (Google Maps key) → anchor the name.
     """
     import httpx
 
+    cle, api = _VIE_KEY_FALLBACK, VIE_API
     try:
         r = _commun._get_borne(httpx, VIE_SITE, timeout=15, headers=UA, follow_redirects=True)
         m = re.search(r'(?:^|[^_A-Z])API_KEY\s*:\s*"([^"]{20,})"', r.text)
         if m:
             k = m.group(1).encode().decode("unicode_escape")
             if k.endswith("="):  # the civiweb key is base64
-                return k
+                cle = k
+        m = re.search(r'OFFRE_API_ENDPOINT\s*:\s*"([^"]+)"', r.text)
+        if m:
+            base = m.group(1).encode().decode("unicode_escape").rstrip("/")
+            if base.startswith("https://"):
+                api = f"{base}/search"
     except Exception:  # noqa: BLE001
         pass
-    return _VIE_KEY_FALLBACK
+    return cle, api
+
+
+def _vie_key() -> str:
+    """The key alone (see _vie_conf)."""
+    return _vie_conf()[0]
 
 
 def fetch_vie(limit: int = 1000) -> list[dict[str, Any]]:
@@ -58,20 +76,23 @@ def fetch_vie(limit: int = 1000) -> list[dict[str, Any]]:
     """
     import httpx
 
-    key = _vie_key()
+    key, api = _vie_conf()
     H = {**UA, "Content-Type": "application/json", "Accept": "application/json", "x-api-key": key}
     out: list[dict[str, Any]] = []
     skip = 0
     while len(out) < limit:
         try:
             r = _commun._post_borne(
-                httpx, VIE_API, json={"limit": 100, "skip": skip}, timeout=30, headers=H
+                httpx, api, json={"limit": 100, "skip": skip}, timeout=30, headers=H
             )
             if r.status_code != 200:
-                _log.info(f"  ✗ VIE http {r.status_code} (clé rotée ? relancer probe)")
+                # A refusal, not an empty day: counted, so the scan says so.
+                INCIDENTS["vie"][f"HTTP {r.status_code}"] += 1
+                _log.info(f"  ✗ VIE http {r.status_code} (clé ou adresse changée ?)")
                 break
             d = r.json()
         except Exception as e:  # noqa: BLE001
+            INCIDENTS["vie"][type(e).__name__] += 1
             _log.info(f"  ✗ VIE {type(e).__name__}")
             break
         res = d.get("result") or []

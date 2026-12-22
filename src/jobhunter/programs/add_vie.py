@@ -8,7 +8,8 @@ before something better was found.
 
 The API actually carries a DETAIL route:
 
-    civiweb-api-prd.azurewebsites.net/api/Offers/details/{id}
+    <OFFRE_API_ENDPOINT>/details/{id}   (api-mon-vie-via.businessfrance.fr/api/Offers
+                                         since December 2026, read in the site's config)
 
 It returns the whole posting — missions, profile, allowance, dates, contact — with
 the same public key as the list, the one the site sends to every visitor. No account,
@@ -39,7 +40,10 @@ HERE = _racine.scripts()
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]  # console : TextIOWrapper
 
-API = "https://civiweb-api-prd.azurewebsites.net/api/Offers/details/{}"
+# The detail route sits next to the search route, on the host the site's config names
+# (sources.vie._vie_conf). The old host, frozen here, was switched off in December
+# 2026: its 403 « Web App - Unavailable » was taken for a refusal (3.90, below).
+API_DETAILS = "{base}/details/{id}"
 SITE = "https://mon-vie-via.businessfrance.fr/offres/{}"
 
 # A REFUSAL IS NOT RETRIED EVERY DAY (3.90). From 01/12/2026 the detail API answered
@@ -78,11 +82,13 @@ def _noter_refus(code):
 
 
 def fiche(id_):
-    from jobhunter import sources as J
+    from jobhunter.sources import vie as _vie
 
+    cle, recherche = _vie._vie_conf()
+    base = recherche.rsplit("/search", 1)[0]
     r = urllib.request.Request(
-        exiger_http(API.format(id_)),
-        headers={"x-api-key": J._vie_key(), "Accept": "application/json"},
+        exiger_http(API_DETAILS.format(base=base, id=id_)),
+        headers={"x-api-key": cle, "Accept": "application/json"},
     )
     with urllib.request.urlopen(r, timeout=25) as f:  # nosec B310 : scheme checked by exiger_http
         return json.loads(f.read().decode("utf-8", "replace"))
