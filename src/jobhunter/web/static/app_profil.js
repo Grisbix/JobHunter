@@ -204,6 +204,7 @@ ECRANS.profil = {
       await carteMetiers(),
       carteRech,
       carteComp,
+      await carteClassement(),
       await cartePoids()));
   },
 };

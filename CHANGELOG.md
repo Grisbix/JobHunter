@@ -4,6 +4,14 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.101.0 — 2026-12-22
+
+The ranking bonuses are now settings of the application, and every screen follows them.
+
+- **« Best score » counts your bonuses.** In Offers and on the home screen, the order still followed the bare score: a V.I.E scored 6 with a bonus of 3 was first in the daily triage and far down in Offers. The order is now the same everywhere, and a small « +3 » under the score says why an offer is high. The score itself does not change. « Archive old offers » and the availability check count the bonus too.
+- **A « Ranking » card in Profile.** A slider per contract and per zone found in your queue, from -3 to +5. Until now these bonuses could only be set by editing `profile.json`.
+- **The experience limit is a slider.** The same card sets from how many years of required experience an offer is removed, or no limit, and tells how many offers of your queue would leave. It applies at the next sort; your applications are never removed.
+
 ## 3.100.0 — 2026-12-22
 
 V.I.E offers are back, and your ranking settings now reach the daily triage.

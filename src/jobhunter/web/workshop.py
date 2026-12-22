@@ -24,7 +24,9 @@ BORNES = {
     "cible": (0.5, 8.0, 0.25),
     "bonus": (0.0, 4.0, 0.5),
     "exp": (0.0, 9.0, 0.5),
+    "classement": (-3.0, 5.0, 0.5),
 }
+SANS_LIMITE = 99  # niveau.experience_max of a profile no offer is too senior for
 
 
 def _nom_axe(axe: str) -> str:
@@ -53,6 +55,15 @@ def _ponderation(v: dict[str, Any], base: Any) -> Any:
         malus_senior=nb("malus_senior", base.malus_senior),
         malus_experience={s: nb(f"exp:{s}", m) for s, m in base.malus_experience.items()},
     )
+
+
+def _annees(v: Any) -> int:
+    """The experience limit sent by the page: 1 to 20 years, 0 = no limit."""
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return 0
+    return min(20, max(0, n))
 
 
 def _bilan(b: Any) -> dict[str, Any]:
@@ -219,6 +230,82 @@ class AtelierApi:
         if erreurs := weights.valider(p):
             return {"ok": False, "erreurs": erreurs}
         bak = search_settings.ecrire(Path(profile.FICHIER), weights.appliquer(brut, p))
+        profile.recharger()
+        return {"ok": True, "bak": bak.name}
+
+    # --- Ranking bonuses and years of experience (3.101) ------------------------------
+    def classement(self) -> dict[str, Any]:
+        """The bonus of each contract and zone of the queue, and the experience limit.
+
+        `annees`: the offers asking for that many years or more leave at the next sort
+        (`niveau.experience_max`); 0 = no limit.
+        """
+        from jobhunter.scoring import ranking
+
+        brut = self._profil_brut()
+        r = ranking.reglages(brut.get("classement") or {})
+        file = list(self._file())
+
+        def lignes(champ: str, bonus: dict[str, float], sauf: tuple[str, ...]) -> list[Any]:
+            # A bonus already set stays shown even when the queue has none of its offers.
+            noms = {str(o.get(champ)) for o in file if o.get(champ)} - set(sauf) | set(bonus)
+            return [{"cle": n, "v": bonus.get(n, 0.0)} for n in sorted(noms, key=str.lower)]
+
+        # The profile's own value: sorting.EXP_MAX is read once, at import.
+        limite = int((brut.get("niveau") or {}).get("experience_max", 5) or SANS_LIMITE)
+        return {
+            "contrats": lignes("contrat", r["bonus_contrat"], ("non precise",)),
+            "zones": lignes("zone", r["bonus_zone"], ("?",)),
+            "b": BORNES["classement"],
+            "annees": 0 if limite >= SANS_LIMITE else limite,
+        }
+
+    def bilan_annees(self, annees: Any) -> dict[str, Any]:
+        """How many offers of the queue the limit removes; an application is never one."""
+        limite = _annees(annees)
+        suivi = self._suivi()
+        from jobhunter.storage.queue import oid
+
+        n = sum(
+            1
+            for o in self._file()
+            if isinstance(e := o.get("exp_requise"), int)
+            and e >= (limite or SANS_LIMITE)
+            and oid(o) not in suivi
+        )
+        return {"n": n}
+
+    def enregistrer_classement(self, valeurs: dict[str, Any]) -> dict[str, Any]:
+        """Writes the bonuses and the limit; the other ranking settings stay as they are."""
+        from jobhunter import profile, search_settings
+
+        v = valeurs or {}
+        brut = self._profil_brut()
+        bas, haut, _ = BORNES["classement"]
+        classement = dict(brut.get("classement") or {})
+        for cle, champ in (("bonus_contrat", "contrats"), ("bonus_zone", "zones")):
+            bonus: dict[str, float] = {}
+            for nom, x in (v.get(champ) or {}).items():
+                try:
+                    n = float(x)
+                except (TypeError, ValueError):
+                    return {"ok": False, "erreur": "Un bonus est un nombre."}
+                if not bas <= n <= haut:
+                    return {"ok": False, "erreur": "Un bonus va de -3 à 5."}
+                if n:
+                    bonus[str(nom)] = n
+            if bonus:
+                classement[cle] = bonus
+            else:
+                classement.pop(cle, None)
+        out = {**brut, "classement": classement}
+        if not classement:
+            del out["classement"]
+        if "annees" in v:
+            niveau = dict(brut.get("niveau") or {})
+            niveau["experience_max"] = _annees(v["annees"]) or SANS_LIMITE
+            out["niveau"] = niveau
+        bak = search_settings.ecrire(Path(profile.FICHIER), out)
         profile.recharger()
         return {"ok": True, "bak": bak.name}
 

@@ -102,6 +102,18 @@ def seuil_bon() -> int:
         return 8
 
 
+def _par_rang() -> Callable[[Any], tuple[float, float]]:
+    """The sort key of « best first », the same on every screen: the rank, bonuses included.
+
+    The bare fit put a V.I.E. the profile lifts by 3 below everything else in the offers
+    screen, while the daily triage showed it first (2026-12-22).
+    """
+    from jobhunter.scoring import ranking
+
+    regles = ranking.reglages()
+    return lambda o: (-ranking.niveau(o, regles), -ranking.rang(o, regles))
+
+
 def tableau(
     offres: Sequence[Any],
     suivi: Mapping[str, Any],
@@ -125,7 +137,8 @@ def tableau(
         o for o in offres if _RX_SCAN.match(str(o.get("statut") or "")) and _oid(o) not in suivi
     ]
     # Six at most: the page shows as many as the chart beside them is tall (ajusterAccueil).
-    meilleures = sorted(a_traiter, key=lambda o: (-_fit(o), -_fit(o, "fit_fin")))[:6]
+    par_rang = _par_rang()
+    meilleures = sorted(a_traiter, key=par_rang)[:6]
 
     relances: list[dict[str, Any]] = []
     for k in postulees:
@@ -137,7 +150,7 @@ def tableau(
 
     # « À faire »: the best offers with their CV and letter ready, not applied to yet.
     pretes = [o for o in a_traiter if o.get("cv") and o.get("lettre") and _oid(o) not in suivi]
-    pretes.sort(key=lambda o: (-_fit(o), -_fit(o, "fit_fin")))
+    pretes.sort(key=par_rang)
 
     # The pace and the answers (the user, 2026-11-05: the home screen lacked them; « Par
     # zone » and the queue's size, which call for nothing, gave them their place).
@@ -386,7 +399,7 @@ def offres(
                 continue
         gardees.append(o)
     cles: dict[str, Callable[[Any], Any]] = {
-        "fit": lambda o: (-_fit(o), -_fit(o, "fit_fin")),
+        "fit": _par_rang(),
         "date": lambda o: _date_offre(o),
         "entreprise": lambda o: str(o.get("entreprise") or "").lower(),
         "publiee": lambda o: str(o.get("date_publication") or "")[:10],
@@ -394,12 +407,19 @@ def offres(
     gardees.sort(key=cles.get(tri, cles["fit"]), reverse=tri in ("date", "publiee"))
     page = max(0, int(page))
     debut = page * par_page
+    from jobhunter.scoring import ranking
+
+    regles = ranking.reglages()
     return {
         "total": len(gardees),
         "page": page,
         "pages": max(1, -(-len(gardees) // par_page)),
         "par_page": par_page,
-        "lignes": [_ligne(o, suivi) for o in gardees[debut : debut + par_page]],
+        # `bonus`: what the ranking settings add, or a 6 above an 8 looks like a mistake
+        "lignes": [
+            {**_ligne(o, suivi), "bonus": round(ranking.ajustement(o, regles), 2)}
+            for o in gardees[debut : debut + par_page]
+        ],
         # what the filters really applied: the countries left once the regions chosen
         "choisis": {"pays": sorted(pays_, key=_cle_tri)},
         "zones": sorted({str(o.get("zone")) for o in offres if o.get("zone")}),
@@ -1370,17 +1390,25 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
 
     def _archivables(self, jours: int) -> list[str]:
         """What nobody will read again: old, under the threshold, never opened, never applied."""
+        from jobhunter.scoring import ranking
         from jobhunter.web import opened
 
         vues = opened.lire()
         suivi = self._suivi()
         seuil = seuil_bon()
+        r = ranking.reglages()  # an offer the triage calls good is not one to archive
         limite = (date.today() - timedelta(days=max(14, int(jours)))).isoformat()
         ids = []
         for o in self._file():
             m = _RX_SCAN.match(str(o.get("statut") or ""))
             k = _oid(o)
-            if m and m.group(1) < limite and _fit(o) < seuil and k not in vues and k not in suivi:
+            if (
+                m
+                and m.group(1) < limite
+                and ranking.niveau(o, r) < seuil
+                and k not in vues
+                and k not in suivi
+            ):
                 ids.append(k)
         return ids
 

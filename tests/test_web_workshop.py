@@ -116,3 +116,67 @@ def test_comparer_hors_liste(api, monkeypatch):
     assert a.a_comparer() == []
     assert a.diff_document(0)["ok"] is False
     assert a.choisir_version(3, True)["ok"] is False
+
+
+def _file_classement(a):
+    a._file = lambda: [
+        {"entreprise": "A", "poste": "x", "contrat": "V.I.E", "zone": "international"},
+        {"entreprise": "B", "poste": "y", "contrat": "CDI", "zone": "?", "exp_requise": 4},
+        {"entreprise": "C", "poste": "z", "contrat": "non precise", "exp_requise": 3},
+        {"entreprise": "D", "poste": "t", "contrat": "CDI", "exp_requise": 9},
+    ]
+    a._suivi = lambda: {"D|t": {"statut": "postulé"}}
+
+
+def test_classement_contrats_zones_et_limite(api):
+    a, f = api
+    _file_classement(a)
+    f.write_text(
+        json.dumps({**PROFIL, "classement": {"bonus_contrat": {"Stage": -1}}}), encoding="utf-8"
+    )
+    d = a.classement()
+    # A contract with a bonus stays listed though the queue has none of it.
+    assert d["contrats"] == [
+        {"cle": "CDI", "v": 0.0},
+        {"cle": "Stage", "v": -1.0},
+        {"cle": "V.I.E", "v": 0.0},
+    ]
+    assert d["zones"] == [{"cle": "international", "v": 0.0}]
+    assert d["annees"] == 5
+    assert a.bilan_annees(3) == {"n": 2}  # the application of D is spared
+    assert a.bilan_annees(0) == {"n": 0}
+
+
+def test_enregistrer_classement_garde_le_reste(api):
+    a, f = api
+    _file_classement(a)
+    depart = {
+        **PROFIL,
+        "classement": {"malus_republiee": 0.5, "bonus_contrat": {"CDI": 1}},
+        "niveau": {"annees": 2, "experience_max": 5},
+    }
+    f.write_text(json.dumps(depart), encoding="utf-8")
+    r = a.enregistrer_classement(
+        {"contrats": {"V.I.E": 3, "CDI": 0}, "zones": {"international": 1}, "annees": 3}
+    )
+    assert r["ok"] and (f.parent / r["bak"]).exists()
+    p = json.loads(f.read_text(encoding="utf-8"))
+    assert p["classement"] == {
+        "malus_republiee": 0.5,
+        "bonus_contrat": {"V.I.E": 3.0},
+        "bonus_zone": {"international": 1.0},
+    }
+    assert p["niveau"] == {"annees": 2, "experience_max": 3}
+    assert p["scoring"] == PROFIL["scoring"]
+    assert a.classement()["annees"] == 3
+    a.enregistrer_classement({"annees": 0})
+    assert json.loads(f.read_text(encoding="utf-8"))["niveau"]["experience_max"] == 99
+    assert a.classement()["annees"] == 0
+
+
+def test_enregistrer_classement_refuse_hors_bornes(api):
+    a, f = api
+    avant = f.read_text(encoding="utf-8")
+    assert a.enregistrer_classement({"contrats": {"CDI": 50}})["ok"] is False
+    assert a.enregistrer_classement({"zones": {"ailleurs": "x"}})["ok"] is False
+    assert f.read_text(encoding="utf-8") == avant

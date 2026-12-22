@@ -972,6 +972,7 @@ td.actions-ligne > * { margin: 4px 0 4px 8px; vertical-align: middle; }
 .diff-moins { background: #fde2e2; color: #8a1c1c; }
 .diff-plus { background: #dcf5e3; color: #145c2c; }
 .diff-egal { color: var(--gris); }
+.bonus-rang { width: 34px; margin-top: 2px; text-align: center; font-size: var(--t-s); color: var(--gris); font-variant-numeric: tabular-nums; }
 .ligne-poids input[type="range"] { width: 100%; accent-color: rgb(var(--c1-rgb)); }
 
 /* Offers: columns picker, alerts. */

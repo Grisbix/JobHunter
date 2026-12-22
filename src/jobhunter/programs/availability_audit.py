@@ -81,6 +81,7 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True) 
 
 HERE = _racine.scripts()
 
+from jobhunter.scoring import ranking  # noqa: E402
 from jobhunter.storage import applications as suivi_io  # noqa: E402
 from jobhunter.storage import atomic as _atomique  # noqa: E402
 from jobhunter.storage import queue as queue_io  # noqa: E402
@@ -892,6 +893,7 @@ def choisir_cibles(q, etat, suivi, j, frais=0, sans_faibles=False):
 
     revue_recente = jours(2)
     seuil_bonnes = _seuil_bonnes()
+    reglages = ranking.reglages()  # good as the triage counts it, bonuses included
     # A site that refused entry (APEC behind DataDome, Glassdoor, Indeed)
     # will refuse again tomorrow: asking again every day proves nothing and
     # exposes us to being banned from the collection TOO. Once a month is enough.
@@ -916,7 +918,7 @@ def choisir_cibles(q, etat, suivi, j, frais=0, sans_faibles=False):
         if (
             sans_faibles
             and est_workday(o.get("url"))
-            and _fit(o) < seuil_bonnes
+            and ranking.niveau(o, reglages) < seuil_bonnes
             and retention.intacte(o)
         ):
             continue

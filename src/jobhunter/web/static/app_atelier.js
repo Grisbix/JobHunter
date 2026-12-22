@@ -62,6 +62,49 @@ async function cartePoids() {
       bouton("Relire la file", "fleche", async () => { if (await ecrire("relire_composantes")) { essais = 0; resume.textContent = "Lecture de la file…"; setTimeout(recalculer, 1500); } })));
 }
 
+// The rank (3.101): what the text of a posting cannot say. A bonus per contract and per
+// zone moves offers up or down everywhere without touching their score; the years limit
+// takes offers out at the next sort.
+async function carteClassement() {
+  const d = await appel("classement");
+  if (!d) return null;
+  const valeurs = { contrats: {}, zones: {}, annees: d.annees };
+  const barre = barreEnregistrer(async () => {
+    const r = await ecrire("enregistrer_classement", valeurs);
+    if (r && r.ok) r.message = "Enregistré : l'ordre des offres suit déjà. La limite d'années s'applique au prochain tri.";
+    return r;
+  });
+  const signe = (v) => (v > 0 ? `+${v}` : String(v));
+  const groupe = (champ, titre, lignes) => (lignes.length ? h("div", { class: "groupe-poids" }, h("h3", {}, titre),
+    lignes.map((l) => {
+      valeurs[champ][l.cle] = l.v;
+      const val = h("span", { class: "num" }, signe(l.v));
+      return h("label", { class: "ligne-poids" }, h("span", {}, lisible(l.cle)),
+        h("input", { type: "range", min: d.b[0], max: d.b[1], step: d.b[2], value: l.v,
+          oninput: (e) => { valeurs[champ][l.cle] = Number(e.target.value); val.textContent = signe(Number(e.target.value)); barre.sale(); } }), val);
+    })) : null);
+  const effet = h("div", { class: "sous" });
+  let demande = 0;
+  const mesurer = async () => {
+    const n = ++demande;
+    const b = valeurs.annees ? await appel("bilan_annees", valeurs.annees) : { n: 0 };
+    if (b && n === demande) effet.textContent = valeurs.annees ? `Offres de ta file qui partiraient : ${nombre(b.n)} (jamais tes candidatures)` : "Aucune offre retirée pour son expérience";
+  };
+  const texteAnnees = (v) => (v ? `${v} ans` : "aucune");
+  const valAnnees = h("span", { class: "num" }, texteAnnees(d.annees));
+  const annees = h("div", { class: "groupe-poids" }, h("h3", {}, "Années d'expérience"),
+    h("div", { class: "sous" }, "Retire les offres qui demandent au moins ce nombre d'années. À 0 : aucune limite."),
+    h("label", { class: "ligne-poids" }, h("span", {}, "Retirer à partir de"),
+      h("input", { type: "range", min: 0, max: Math.max(15, d.annees), step: 1, value: d.annees,
+        oninput: (e) => { valeurs.annees = Number(e.target.value); valAnnees.textContent = texteAnnees(valeurs.annees); barre.sale(); mesurer(); } }), valAnnees),
+    effet);
+  mesurer();
+  return h("div", { class: "verre panneau large" }, h("div", { class: "titre-ligne" }, h("h2", {}, "Classement")),
+    h("div", { class: "sous", style: "margin-bottom:10px" }, "Un bonus fait monter ou descendre des offres dans Offres, le tri du jour et l'accueil. Leur score ne change pas."),
+    h("div", { class: "poids" }, groupe("contrats", "Bonus par contrat", d.contrats), groupe("zones", "Bonus par zone", d.zones), annees),
+    barre.el);
+}
+
 // Trades (3.74): one CV and one letter each. A trade is a domain of the profile: added
 // here, it shows in the Offres screen's domain filter once the offers are classed again.
 async function choixFichier(nom, ...args) {

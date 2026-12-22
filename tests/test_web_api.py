@@ -142,6 +142,23 @@ def test_offres_a_traiter_filtres_et_tri():
     ]
 
 
+def test_meilleur_score_suit_les_bonus_du_classement(monkeypatch):
+    """A V.I.E. scored 6 with +3 comes before a CDI scored 8, as in the daily triage."""
+    from jobhunter.scoring import ranking
+
+    r = ranking.reglages({"bonus_contrat": {"V.I.E": 3}})
+    monkeypatch.setattr(ranking, "reglages", lambda *a: r)
+    file = [
+        _offre("Alpha", "Analyste ESG", 8, contrat="CDI"),
+        _offre("Beta", "Analyste ESG", 6, contrat="V.I.E"),
+    ]
+    lignes = offres(file, {})["lignes"]
+    assert [(l["entreprise"], l["fit"], l["bonus"]) for l in lignes] == [
+        ("Beta", 6, 3),
+        ("Alpha", 8, 0),
+    ]
+
+
 def test_filtres_pays_sans_point_d_interrogation():
     file = [
         _offre("A", "a", 8, localisation="Cairo, Egypt"),
