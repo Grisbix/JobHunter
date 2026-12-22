@@ -72,16 +72,28 @@ def debut(execution: str, journal: str = "", chemin: Path | None = None) -> None
     _ecrire(d, chemin)
 
 
-def fin(code: int, erreurs: list[str] | None = None, chemin: Path | None = None) -> None:
+def fin(
+    code: int,
+    erreurs: list[str] | None = None,
+    chemin: Path | None = None,
+    alertes: list[dict[str, Any]] | None = None,
+) -> None:
     """The pipeline reached its end: the collection happened, whatever its code.
 
     Code 1 only says that one step failed (a source refused, a folder to review) —
     eight mornings out of ten in October 2026. That is a finished collection with
-    `erreurs` (the names of the failed steps), not a failure.
+    `erreurs` (the names of the failed steps), not a failure. `alertes`: what the user
+    should look at, shown by the application (jobhunter.alerts).
     """
     d = lire(chemin)
     maintenant = time.strftime(FORMAT)
-    d.update(etat="ok", fin=maintenant, code=code, erreurs=list(erreurs or []))
+    d.update(
+        etat="ok",
+        fin=maintenant,
+        code=code,
+        erreurs=list(erreurs or []),
+        alertes=list(alertes or []),
+    )
     d["dernier_succes"] = maintenant
     _ecrire(d, chemin)
 

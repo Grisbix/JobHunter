@@ -12,6 +12,7 @@ import json
 import sys
 from typing import Any
 
+from jobhunter.log import avalee
 from jobhunter.scoring import fit as _fit
 from jobhunter.storage import queue as queue_io
 
@@ -47,6 +48,7 @@ def main() -> int:
         try:
             c = _fit.composantes(texte(o), o.get("poste", ""))
         except Exception:  # nosec B112 : one unreadable offer does not stop the panel  # noqa: BLE001
+            avalee()
             continue
         lignes.append(ligne(c, axes))
     json.dump({"axes": axes, "lignes": lignes}, sys.stdout, ensure_ascii=False)

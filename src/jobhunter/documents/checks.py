@@ -21,6 +21,7 @@ from typing import Any
 
 from jobhunter import links as liens
 from jobhunter import profile as _profil
+from jobhunter.log import avalee
 
 PIECES = (("cv", "CV"), ("lettre", "lettre"))
 
@@ -74,6 +75,7 @@ def lire_pdf(chemin: Path) -> tuple[str, int] | None:
             texte = "\n".join(page.get_text() for page in doc)
             return texte, int(doc.page_count)
     except Exception:  # noqa: BLE001
+        avalee()
         return None
 
 

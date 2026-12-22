@@ -23,6 +23,7 @@ import subprocess
 import sys
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.programs import util as jutil
 from jobhunter.scoring.ranking import rang
 from jobhunter.storage import queue as queue_io
@@ -128,7 +129,7 @@ def main(argv=None):
         try:
             seen = set(json.loads(SEEN.read_text(encoding="utf-8")))
         except Exception:  # noqa: BLE001
-            pass  # unreadable history: we start from scratch rather than crash
+            avalee()  # unreadable history: we start from scratch rather than crash
 
     hits = [
         o

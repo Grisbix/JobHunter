@@ -13,6 +13,7 @@ import time
 from urllib.parse import urlparse
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.navigation.browser import lancer as _lancer
 from jobhunter.programs import util as jutil
 
@@ -55,7 +56,7 @@ def analyze_url(url):
         try:
             dismiss_cookies(pg)
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         time.sleep(1.2)
         for _ in range(2):
             try:
@@ -63,16 +64,18 @@ def analyze_url(url):
                     break
                 time.sleep(0.7)
             except Exception:  # noqa: BLE001
+                avalee()
                 break
         try:
             m = pg.evaluate(_META_JS)
         except Exception:  # noqa: BLE001
+            avalee()
             m = {}
         try:
             d = pg.evaluate(_DESC_JS, CAP)
             out["description"] = (d or {}).get("text", "").strip()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         b.close()
     out["titre"], out["entreprise"] = titre_et_entreprise(m, url)
     if len(out["description"]) < 120:
@@ -145,8 +148,10 @@ def make_docs(url):
     the old jwrite() put the descriptions back into the queue file.
     """
     from jobhunter.documents import cv_une_page, tailor_letter, to_pdf
+    from jobhunter.documents.offer import offre_document
     from jobhunter.links import url_de as _url_of
     from jobhunter.programs.rename_docs import noms_uniques
+    from jobhunter.scoring.language import langue_offre
     from jobhunter.storage import queue as queue_io
 
     # Explicit QUEUE: the tests replace this constant with a throwaway
@@ -157,25 +162,18 @@ def make_docs(url):
             return "offre introuvable en queue"
         nom_cv = noms_uniques(q, "CV").get(id(x))
         nom_lt = noms_uniques(q, "Lettre").get(id(x))
-        offer = dict(
-            company=x["entreprise"],
-            role=x["poste"],
-            offer_text=f"{x['poste']} {x.get('description', '')}",
-            lieu=x.get("localisation") or "",
-            missions=(x.get("description") or "")[:400],
-            profil="",
-            domaine=x.get("domaine", ""),
-            rh=x.get("rh"),
-        )
+        offer = offre_document(x)
+        # An English posting got French documents here: every other path reads the language.
+        lg = langue_offre(x.get("poste"), x.get("description"), x.get("localisation"))
         try:
-            cv, pdf = cv_une_page(offer, nom=nom_cv)
+            cv, pdf = cv_une_page(offer, nom=nom_cv, langue=lg)
             if cv:
                 x["cv"] = _url_of(pdf or cv)
                 x["cv_variant"] = None
         except Exception as e:  # noqa: BLE001
             print(f"  ! cv: {type(e).__name__}")
         try:
-            lt = tailor_letter(offer, nom=nom_lt)
+            lt = tailor_letter(offer, nom=nom_lt, langue=lg)
             if lt:
                 pdf = to_pdf(lt)
                 x["lettre"] = _url_of(pdf or lt)

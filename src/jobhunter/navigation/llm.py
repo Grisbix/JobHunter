@@ -6,6 +6,7 @@ Part of jobhunter.navigation (formerly Scripts/web_nav.py, phase 3.6).
 import random as _rnd
 from typing import Any
 
+from jobhunter.log import avalee
 from jobhunter.navigation.browser import human_click, human_scroll, human_type
 from jobhunter.navigation.page import analyze
 from jobhunter.network import exiger_http
@@ -138,7 +139,7 @@ def _detect_vision_model(host: str = "http://localhost:11434") -> str | None:
             if "vl" in ml or "vision" in ml:
                 return m.split(":")[0] if ":" in m else m
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return None  # nothing found → manual fallback
 
 
@@ -160,6 +161,7 @@ def _detect_text_model(host: str = "http://localhost:11434") -> str | None:
                     return m
         return models[0] if models else None
     except Exception:  # noqa: BLE001
+        avalee()
         return None
 
 
@@ -224,6 +226,7 @@ def llm_agent(
         try:
             dom = page.evaluate(_AGENT_DOM_JS)
         except Exception:  # noqa: BLE001
+            avalee()
             return {"ok": False, "steps": step, "log": log, "note": "dom digest KO"}
         prompt = (
             "Tu pilotes un navigateur pour ce but: %s.\n"
@@ -292,6 +295,7 @@ def llm_agent(
             try:
                 txt = page.locator(sel).first.inner_text(timeout=1500)
             except Exception:  # noqa: BLE001
+                avalee()
                 txt = ""
             if NEVER.search(txt or ""):
                 return {

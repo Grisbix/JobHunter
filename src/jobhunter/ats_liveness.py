@@ -31,6 +31,8 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
+from jobhunter.log import avalee
+
 # One piece of an API path. "%" stays: Workday paths carry encoded brackets.
 _PIECE = re.compile(r"^[A-Za-z0-9._%-]+$")
 
@@ -82,6 +84,7 @@ def _json(r: Any) -> Any:
     try:
         return r.json()
     except Exception:  # noqa: BLE001
+        avalee()
         return None
 
 
@@ -139,6 +142,7 @@ def controle(url: str, get: Callable[..., Any]) -> Verdict | None:
                 return OUVERTE, "ouverte (tableau Ashby)"
             return FERMEE, "absente du tableau Ashby"
     except Exception:  # noqa: BLE001
+        avalee()
         return None
     return None
 

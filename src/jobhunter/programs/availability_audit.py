@@ -76,6 +76,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from jobhunter import root as _racine
 from jobhunter import stopping as _arret
+from jobhunter.log import avalee
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)  # type: ignore[union-attr]  # console : TextIOWrapper
 
@@ -860,6 +861,7 @@ def _seuil_bonnes():
     try:
         return int(_P.get("scoring.seuil_bonnes", 8) or 8)
     except Exception:  # noqa: BLE001 — no profile (tests, first launch): the default
+        avalee()
         return 8
 
 

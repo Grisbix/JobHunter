@@ -22,6 +22,8 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from jobhunter.log import avalee
+
 LOT_DESCRIPTIONS = 4  # batches per session at most
 TAILLE_LOT = 100  # descriptions per batch (a progress bar follows it, no message per batch)
 SCANS_MAX = 4  # company-site scans per session
@@ -239,6 +241,7 @@ class FondApi:
 
             return update.confirmer_demarrage()
         except Exception:  # noqa: BLE001 — never a reason not to open
+            avalee()
             return None
 
     def fond_etat(self) -> dict[str, Any]:

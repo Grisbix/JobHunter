@@ -158,16 +158,9 @@ _PARESSEUX["_CONTEXTE_EN"] = lambda: dict(_ici._MSG.get("phrase_contexte_en") or
 def _phrase_durable(offre: dict[str, Any], langue: str, preuve_texte: str) -> str:
     """The context sentence, or "" if the posting does not call for it."""
     from jobhunter.documents.letter import contexte_durable
+    from jobhunter.documents.offer import offre_document
 
-    if not contexte_durable(
-        dict(
-            company=offre.get("entreprise"),
-            role=offre.get("poste"),
-            offer_text=offre.get("description"),
-            domaine=offre.get("domaine"),
-        ),
-        langue,
-    ):
+    if not contexte_durable(offre_document(offre), langue):
         return ""
     table = _ici._CONTEXTE_EN if langue == "en" else _ici._CONTEXTE_FR
     tete = _ici._TETE_EN if langue == "en" else _ici._TETE_FR

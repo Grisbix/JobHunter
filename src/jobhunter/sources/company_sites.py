@@ -52,6 +52,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from jobhunter import log as _journal
+from jobhunter.log import avalee
 from jobhunter.sources import common as _commun
 from jobhunter.sources.aggregators import AGREG_PAUSE, _agreg_offre, _Garde, _quota_atteint
 from jobhunter.sources.common import INCIDENTS
@@ -441,6 +442,7 @@ def _pages_par_entreprise() -> dict[str, list[str]]:
     try:
         file = queue_io.charger(_commun.QUEUE, descriptions=False)
     except Exception:  # noqa: BLE001
+        avalee()
         return out
     for o in file:
         u = str(o.get("url") or "")
@@ -458,6 +460,7 @@ def _fits_par_entreprise() -> dict[str, int]:
     try:
         file = queue_io.charger(_commun.QUEUE, descriptions=False)
     except Exception:  # noqa: BLE001
+        avalee()
         return out
     for o in file:
         k = companies.cle(o.get("entreprise"))

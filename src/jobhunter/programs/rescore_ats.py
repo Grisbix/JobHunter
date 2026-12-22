@@ -10,6 +10,7 @@ import argparse
 import sys
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.scoring import history as _historique
 
 sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]  # console : TextIOWrapper
@@ -44,6 +45,7 @@ def _travail(q, a):
     try:
         from jobhunter.documents import match_skills
     except Exception:  # noqa: BLE001
+        avalee()
         match_skills = None
 
     changed = fit_changed = senior = 0
@@ -78,7 +80,7 @@ def _travail(q, a):
                     match_skills(f"{x.get('poste', '')} {x.get('domaine', '')} {miss} {prof}")
                 )
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
         b = "—" if new is None else f"{(new // 20) * 20}-{(new // 20) * 20 + 19}"
         dist[b] = dist.get(b, 0) + 1
 

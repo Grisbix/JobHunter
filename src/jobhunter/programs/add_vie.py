@@ -34,6 +34,7 @@ import urllib.request
 
 from jobhunter import root as _racine
 from jobhunter.collect_policy import attente_refus_jours
+from jobhunter.log import avalee
 from jobhunter.network import exiger_http
 
 HERE = _racine.scripts()
@@ -122,6 +123,7 @@ def expire_le(d):
         d0 = datetime.date.fromisoformat(str(d.get("startBroadcastDate"))[:10])
         return (d0 + datetime.timedelta(days=int(d.get("durationBroadcast") or 30))).isoformat()
     except Exception:  # noqa: BLE001
+        avalee()
         return ""
 
 
@@ -376,6 +378,7 @@ def main(argv=None):
             "pct"
         )
     except Exception:  # noqa: BLE001
+        avalee()
         ats = None
 
     print(f"{societe} — {poste}")
@@ -491,16 +494,21 @@ def main(argv=None):
             # the queue, `o` is the existing row: regenerating would overwrite a
             # document perhaps already reviewed, or even already sent. We only produce
             # what is missing, or what whose file has disappeared.
+            from jobhunter.documents.offer import offre_document
             from jobhunter.programs.util import chemin_de  # noqa: E402  (after the lock)
 
-            off = dict(
-                company=societe,
-                role=poste,
-                offer_text=f"{poste} {desc}",
-                missions=missions[:400],
-                profil=profil[:300],
-                domaine=dom,
-                rh=o.get("rh"),
+            # The values just read online; the row in the queue may be older.
+            off = offre_document(
+                {
+                    **o,
+                    "entreprise": societe,
+                    "poste": poste,
+                    "description": desc,
+                    "localisation": lieu,
+                    "missions": missions,
+                    "profil": profil,
+                    "domaine": dom,
+                }
             )
             from jobhunter.documents import cv_une_page
 

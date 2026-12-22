@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from jobhunter import log as _journal
+from jobhunter.log import avalee
 from jobhunter.sources import common as _commun
 from jobhunter.storage.atomic import ecrire_json
 
@@ -224,6 +225,7 @@ def offres_ouvertes(trouve: tuple[str, Any]) -> int | None:
         r = _commun._get_borne(httpx, _API_COMPTE[outil].format(cle), timeout=15, headers=UA)
         return _compte(outil, r.json()) if r.status_code == 200 else 0
     except Exception:  # noqa: BLE001
+        avalee()
         return 0
 
 

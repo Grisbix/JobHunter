@@ -1583,6 +1583,32 @@ TEXTES: dict[str, tuple[str, str, str]] = {
     "Début": ("Start", "Beginn", "Inicio"),
     "Fin": ("End", "Ende", "Fin"),
     "Erreurs": ("Errors", "Fehler", "Errores"),
+    "Vérifier la collecte": ("Check the collection", "Sammlung prüfen", "Revisar la búsqueda"),
+    "{n} documents sans PDF : LibreOffice ne convertit plus": (
+        "{n} documents without a PDF: LibreOffice no longer converts them",
+        "{n} Dokumente ohne PDF: LibreOffice wandelt sie nicht mehr um",
+        "{n} documentos sin PDF: LibreOffice ya no los convierte",
+    ),
+    "{s} : plus aucune offre depuis {n} collectes": (
+        "{s}: no offers for {n} collections",
+        "{s}: seit {n} Sammlungen keine Angebote mehr",
+        "{s}: ninguna oferta desde hace {n} búsquedas",
+    ),
+    "{s} : jamais aucune offre en {n} collectes": (
+        "{s}: never an offer in {n} collections",
+        "{s}: in {n} Sammlungen nie ein Angebot",
+        "{s}: nunca una oferta en {n} búsquedas",
+    ),
+    "{s} : accès refusé depuis {n} collectes": (
+        "{s}: access refused for {n} collections",
+        "{s}: seit {n} Sammlungen Zugriff verweigert",
+        "{s}: acceso denegado desde hace {n} búsquedas",
+    ),
+    "Une étape de la collecte demande un coup d'œil": (
+        "A collection step needs a look",
+        "Ein Schritt der Sammlung sollte geprüft werden",
+        "Un paso de la búsqueda necesita una revisión",
+    ),
     "Dernier succès": ("Last success", "Letzter Erfolg", "Último éxito"),
     "Données": ("Data", "Daten", "Datos"),
     "Sauvegardes": ("Backups", "Sicherungen", "Copias de seguridad"),

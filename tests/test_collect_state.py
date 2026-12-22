@@ -130,19 +130,19 @@ def pipeline(tmp_path, fichier, monkeypatch):
 
 
 def test_pipeline_termine_avec_erreurs(pipeline):
-    assert pipeline(lambda a, j: (1, ["collecte 1"])) == 1
+    assert pipeline(lambda a, j, v: (1, ["collecte 1"])) == 1
     d = E.lire()
     assert d["etat"] == "ok" and d["erreurs"] == ["collecte 1"] and d["dernier_succes"]
 
 
 def test_pipeline_file_occupee(pipeline):
-    assert pipeline(lambda a, j: (3, ["file occupée par un autre programme"])) == 3
+    assert pipeline(lambda a, j, v: (3, ["file occupée par un autre programme"])) == 3
     d = E.lire()
     assert d["etat"] == "echec" and "dernier_succes" not in d
 
 
 def test_pipeline_plante(pipeline):
-    def boum(a, j):
+    def boum(a, j, v):
         raise RuntimeError("x")
 
     with pytest.raises(RuntimeError):
@@ -151,5 +151,5 @@ def test_pipeline_plante(pipeline):
 
 
 def test_essai_rapide_ne_compte_pas(pipeline):
-    assert pipeline(lambda a, j: (0, []), "--rapide") == 0
+    assert pipeline(lambda a, j, v: (0, []), "--rapide") == 0
     assert E.lire() == {}

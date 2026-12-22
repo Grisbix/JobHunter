@@ -9,6 +9,7 @@ from typing import Any
 
 from jobhunter import links as _liens
 from jobhunter import run_id as _execution
+from jobhunter.log import avalee
 from jobhunter.scoring import history as _historique
 from jobhunter.scoring import zones as _zones
 from jobhunter.sources import common as _commun
@@ -349,7 +350,7 @@ def _merge_into_queue(
                         )
                     ).get("pct")
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
                 updated += 1
             # THE FRAME — contract, remote work, salary, publication date. A
             # source can be poor for the text and excellent for these
@@ -412,6 +413,7 @@ def _merge_into_queue(
                 dict(role=o["titre"], missions=desc, profil="", domaine=o["domaine"])
             ).get("pct")
         except Exception:  # noqa: BLE001
+            avalee()
             ats = None
         ligne = {
             "entreprise": o["entreprise"],

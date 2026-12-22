@@ -25,6 +25,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from jobhunter.log import avalee
+
 CONSOLE = "jobhunter-cli.exe"
 SQUELETTE = "squelette"  # folder shipped next to the compiled code
 
@@ -171,7 +173,7 @@ def documents() -> Path:
                 finally:
                     ctypes.windll.ole32.CoTaskMemFree(chemin)  # type: ignore[attr-defined,unused-ignore]
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     return Path.home() / "Documents"
 
 

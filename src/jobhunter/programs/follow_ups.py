@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.storage import applications as suivi_io
 from jobhunter.storage import queue as queue_io
 from jobhunter.storage.queue import oid as _oid
@@ -24,7 +25,7 @@ from jobhunter.storage.queue import oid as _oid
 try:
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]  # console : TextIOWrapper
 except Exception:  # noqa: BLE001
-    pass
+    avalee()
 
 ROOT = _racine.racine()
 Q = _racine.scripts() / "apply_queue.json"
@@ -92,6 +93,7 @@ def a_relancer(days=suivi_io.JOURS_RELANCE):
     try:
         s = suivi_io.charger(SUIVI)
     except Exception:  # noqa: BLE001
+        avalee()
         s = {}
     today = date.today()
     out = []
@@ -102,6 +104,7 @@ def a_relancer(days=suivi_io.JOURS_RELANCE):
         try:
             d = datetime.strptime(sv.get("d", ""), "%Y-%m-%d").date()
         except Exception:  # noqa: BLE001
+            avalee()
             continue
         age = (today - d).days
         if age >= days:
@@ -235,6 +238,7 @@ def main(argv=None):
         try:
             s = suivi_io.charger(SUIVI)
         except Exception:  # noqa: BLE001
+            avalee()
             s = {}
         j = 10 if s.get(a.brouillon_de, {}).get("s") == "relancé" else 7
         sys.exit(0 if make_draft(a.brouillon_de, j=j, open_mailto=False) else 1)

@@ -8,6 +8,7 @@ import time
 from typing import Any
 
 from jobhunter import log as _journal
+from jobhunter.log import avalee
 from jobhunter.sources import common as _commun
 from jobhunter.sources.common import INCIDENTS, UA, _mk, title_ok
 
@@ -59,7 +60,7 @@ def _vie_conf() -> tuple[str, str]:
             if base.startswith("https://"):
                 api = f"{base}/search"
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return cle, api
 
 

@@ -34,6 +34,7 @@ from typing import Any
 
 from jobhunter import log as _journal
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.sources import common as _commun
 from jobhunter.sources.common import (
     INCIDENTS,
@@ -152,6 +153,7 @@ def pages_outre_mer(metier: str) -> list[str]:
     try:
         deps = _zones.departements_outre_mer()
     except Exception:  # noqa: BLE001 — a missing profile never stops the source
+        avalee()
         return []
     return [
         f"{BASE}/fr-fr/emploi/metier_{metier}-ville_{v}.html"
@@ -185,6 +187,7 @@ def pages_sur_place(metier: str) -> list[str]:
         deps = _zones.departements_vises()
         noms = {str(c).upper(): str(n) for c, n, *_ in _zones.geo_fr()["departements"]}
     except Exception:  # noqa: BLE001 — a missing profile never stops the source
+        avalee()
         return []
     pages: list[str] = []
     for d in deps:

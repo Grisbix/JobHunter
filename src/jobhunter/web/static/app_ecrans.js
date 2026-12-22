@@ -62,6 +62,10 @@ ECRANS.accueil = {
       h("div", { class: "colonne" },
         h("div", { class: "sombre" }, h("h2", {}, "À faire"),
           h("ul", { class: "fil" },
+            // What the morning run could not do (alerts.py): it used to stay in a log.
+            (d.alertes || []).length ? h("li", { onclick: () => aller("maintenance") },
+              h("div", { class: "t" }, "Vérifier la collecte"),
+              h("div", { class: "s" }, texteAlerte(d.alertes[0]))) : null,
             d.a_trier ? h("li", { onclick: () => aller("tri") },
               h("div", { class: "t" }, "Trier les nouvelles offres"),
               h("div", { class: "s" }, `${nombre(d.a_trier)} offres notées ${d.seuil || 8}+ jamais ouvertes`)) : null,
@@ -71,7 +75,7 @@ ECRANS.accueil = {
             ? d.a_postuler.map((o) => h("li", { onclick: () => ouvrirOffre(`${o.entreprise}|${o.poste}`) },
                 h("div", { class: "t" }, `Postuler chez ${o.entreprise}`),
                 h("div", { class: "s", title: o.poste }, `${nombre(o.fit)} · ${o.poste}`)))
-            : d.a_trier || d.cle_conseillee ? null : h("li", { class: "vide" }, "Rien à faire pour l'instant"),
+            : d.a_trier || d.cle_conseillee || (d.alertes || []).length ? null : h("li", { class: "vide" }, "Rien à faire pour l'instant"),
             // A free key missing: for a waiter or a nurse, most of the offers. Last, and
             // one day in three when there is something else to do (api.cle_du_jour).
             d.cle_conseillee ? h("li", { onclick: () => saisirCle(d.cle_conseillee.nom, () => aller("accueil")) },
@@ -90,6 +94,16 @@ ECRANS.accueil = {
 // one, tasks beyond two, then the Documents button (also in the menu) — never a panel cut
 // by the window's edge. Each column for itself. In one column (narrow window) the page
 // scrolls.
+// One alert of the morning run, in the page's words (codes: alerts.py).
+function texteAlerte(a) {
+  const n = nombre(a.n || 0), s = a.source || "?";
+  if (a.code === "pdf") return `${n} documents sans PDF : LibreOffice ne convertit plus`;
+  if (a.code === "muette") return `${s} : plus aucune offre depuis ${n} collectes`;
+  if (a.code === "jamais") return `${s} : jamais aucune offre en ${n} collectes`;
+  if (a.code === "refusee") return `${s} : accès refusé depuis ${n} collectes`;
+  return "Une étape de la collecte demande un coup d'œil";
+}
+
 function ajusterAccueil(vue) {
   const accueil = vue.querySelector(".accueil");
   if (!accueil) return;

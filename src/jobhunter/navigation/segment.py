@@ -5,6 +5,8 @@ Part of jobhunter.navigation (formerly Scripts/web_nav.py, phase 3.6).
 
 from typing import Any
 
+from jobhunter.log import avalee
+
 # JS: recognises the PLATFORM/ATS (URL host + DOM signatures) and returns
 # {name, jobLinkRx (offer link regex), searchSel (search field), note}.
 _ATS_DETECT_JS = r"""
@@ -62,6 +64,7 @@ def detect_ats(page: Any) -> Any:
         r = page.evaluate(_ATS_DETECT_JS)
         return r or {"name": "generic"}
     except Exception:  # noqa: BLE001
+        avalee()
         return {"name": "generic"}
 
 
@@ -349,7 +352,7 @@ def try_open_form(page: Any) -> Any:
             page.wait_for_timeout(2500)
             return label
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return ""
 
 
@@ -375,4 +378,5 @@ def highlight_submit(page: Any) -> Any:
     try:
         return page.evaluate(js, _SUBMIT_RX)
     except Exception:  # noqa: BLE001
+        avalee()
         return ""

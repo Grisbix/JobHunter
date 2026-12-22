@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.text import sans_accent
 
 HERE = _racine.scripts()
@@ -96,6 +97,7 @@ def nom_du_flux(kind, slug):
         if r.status_code != 200:
             return ""
     except Exception:  # noqa: BLE001
+        avalee()
         return ""
 
     if kind in ("lever", "ashby"):
@@ -114,6 +116,7 @@ def nom_du_flux(kind, slug):
     try:
         d = r.json()
     except Exception:  # noqa: BLE001
+        avalee()
         return ""
     try:
         if kind == "greenhouse":
@@ -126,7 +129,7 @@ def nom_du_flux(kind, slug):
             offres = d.get("offers") or []
             return (offres[0].get("company_name") or "") if offres else ""
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return ""
 
 

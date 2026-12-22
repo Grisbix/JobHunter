@@ -18,6 +18,7 @@ import argparse
 import sys
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]  # console : TextIOWrapper
 
@@ -70,11 +71,23 @@ def pass_pairs_freshness(dry=False):
     return made, regen, orphans
 
 
+def sans_pdf():
+    """The Word files that still have no PDF: what gets sent is missing."""
+    return sum(
+        1
+        for d in DIRS
+        if d.exists()
+        for f in d.glob("*.docx")
+        if not f.with_suffix(".pdf").exists()
+    )
+
+
 def pass_links(dry=False):
     """Broken cv/letter links in the queue → re-match by stem in the right folder."""
     try:
         q = queue_io.charger(QUEUE, descriptions=False)
     except Exception:  # noqa: BLE001
+        avalee()
         return 0, 0
     fixed = broken = 0
     for x in q:
@@ -157,6 +170,7 @@ def pass_format(dry=False):
             if fix_dashes:
                 c |= bool(fix_dashes.fix_doc(f, dry=dry))
         except Exception:  # noqa: BLE001
+            avalee()
             continue
         n += bool(c)
         if (i + 1) % 300 == 0:
@@ -182,11 +196,12 @@ def main(argv=None):
     fixed, broken = pass_links(dry=a.dry)
     print(f"{tag}pdf créés: {made} · pdf resynchronisés: {regen} · pdf orphelins: {orphans}")
     print(f"{tag}liens queue réparés: {fixed} · liens toujours cassés: {broken}")
-    print(
-        "✅ docx = source, pdf = dérivé — tout est aligné."
-        if not (regen or made or fixed) or not a.dry
-        else ""
-    )
+    if not a.dry and (n := sans_pdf()):
+        # It said « tout est aligné » here with 262 letters and CVs left in Word format.
+        print(f"! {n} sans PDF — LibreOffice absent ou en échec.")
+    elif not (regen or made or fixed) or not a.dry:
+        print("✅ docx = source, pdf = dérivé — tout est aligné.")
+    return 0
 
 
 if __name__ == "__main__":

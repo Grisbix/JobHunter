@@ -5,6 +5,7 @@ Partie de jobhunter.navigation (ancien Scripts/web_nav.py, phase 3.6).
 
 from typing import Any
 
+from jobhunter.log import avalee
 from jobhunter.navigation.forms import fill_application
 from jobhunter.navigation.segment import highlight_submit
 
@@ -27,6 +28,7 @@ def linkedin_ready(page: Any) -> Any:
     try:
         return page.evaluate(js)
     except Exception:  # noqa: BLE001
+        avalee()
         return "unknown"
 
 
@@ -109,7 +111,7 @@ def linkedin_easy_apply(
         try:
             fill_application(page, profile, cv=cv, letter=letter)
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         _t.sleep(0.3 if fast else 0.8)
         # FINAL submit button present → we stop (the human clicks)
         sub = highlight_submit(page)
@@ -123,6 +125,7 @@ def linkedin_easy_apply(
                     _LI_SUBMIT_RX,
                 )
             except Exception:  # noqa: BLE001
+                avalee()
                 sub = ""
         if sub:
             return {
@@ -145,6 +148,7 @@ def linkedin_easy_apply(
         try:
             nxt = page.evaluate(adv, _LI_NEXT_RX)
         except Exception:  # noqa: BLE001
+            avalee()
             nxt = ""
         if not nxt:
             return {

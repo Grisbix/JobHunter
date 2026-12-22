@@ -10,6 +10,7 @@ import re as _re_lex
 from typing import Any
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.navigation import browser as _navigateur
 from jobhunter.navigation.browser import human_click, human_pause
 from jobhunter.navigation.careers import drill_to_offer, smart_step
@@ -65,14 +66,15 @@ def run_wizard(page: Any, fill_fn: Any = None, max_screens: int = 6) -> dict[str
             try:
                 filled_total += int(fill_fn(page) or 0)
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
         try:
             accept_consent(page)
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         try:
             nav = page.evaluate(_WIZARD_NEXT_JS)
         except Exception:  # noqa: BLE001
+            avalee()
             nav = {"next": "", "final": False}
         # only the final submit present -> stop (the human clicks Send)
         if not nav.get("next"):
@@ -85,11 +87,12 @@ def run_wizard(page: Any, fill_fn: Any = None, max_screens: int = 6) -> dict[str
         try:
             cur = page.url
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         try:
             human_click(page, '[data-wn-wnext="1"]')
             page.wait_for_timeout(_rnd.randint(1200, 2200))
         except Exception:  # noqa: BLE001
+            avalee()
             return {"screens": screens, "filled_total": filled_total, "stopped": "click_fail"}
         # no progress (URL + DOM identical) -> stop
         try:
@@ -97,7 +100,7 @@ def run_wizard(page: Any, fill_fn: Any = None, max_screens: int = 6) -> dict[str
                 return {"screens": screens, "filled_total": filled_total, "stopped": "no_progress"}
             seen_urls.append(cur)
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     return {"screens": screens, "filled_total": filled_total, "stopped": "max_screens"}
 
 
@@ -147,6 +150,7 @@ def accept_consent(page: Any) -> Any:
         idx = [b["i"] for b in boites if consentement_a_cocher(b["t"], bool(b["req"]))]
         return page.evaluate(cocher, idx) if idx else 0
     except Exception:  # noqa: BLE001
+        avalee()
         return 0
 
 
@@ -171,7 +175,7 @@ def _handle_smartrecruiters_iframe(page: Any) -> Any:
         if n_inputs >= 2:
             return None
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
 
     # SmartRecruiters / generic ATS Apply button selectors (ordered by specificity)
     APPLY_SELECTORS = [
@@ -203,6 +207,7 @@ def _handle_smartrecruiters_iframe(page: Any) -> Any:
                 clicked = True
                 break
         except Exception:  # noqa: BLE001
+            avalee()
             continue
 
     if not clicked:
@@ -228,17 +233,19 @@ def _handle_smartrecruiters_iframe(page: Any) -> Any:
                             try:
                                 f.wait_for_timeout(1000)
                             except Exception:  # noqa: BLE001
-                                pass
+                                avalee()
                             return f
                     except Exception:  # noqa: BLE001
                         # Cross-origin — still worth returning the frame
+                        avalee()
                         if has_keyword:
                             return f
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         try:
             page.wait_for_timeout(500)
         except Exception:  # noqa: BLE001
+            avalee()
             break
 
     return None
@@ -337,7 +344,7 @@ def apply_to_offer(
         result["ats_type"] = ats.get("name", "unknown")
         result["steps"].append(f"ats:{result['ats_type']}")
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
 
     # ── SmartRecruiters: iframe flow — click Apply & switch to iframe ──
     if result["ats_type"] == "smartrecruiters":
@@ -464,7 +471,7 @@ def apply_to_offer(
                                 filled += 1
                                 break
                             except Exception:  # noqa: BLE001
-                                pass
+                                avalee()
             else:
                 loc.click(timeout=1000)
                 loc.fill(str(val), timeout=3000)
@@ -504,7 +511,7 @@ def apply_to_offer(
         if n_radios:
             result["steps"].append(f"radios:{n_radios}")
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
 
     # ── Step 7: Upload CV + cover letter ──
     if cv or letter:
@@ -515,7 +522,7 @@ def apply_to_offer(
                 result["uploaded"] = up
                 result["steps"].append(f"uploaded:{len(up)}")
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
 
         # Fallback: direct file input approach if smart_upload didn't work
         if not result["uploaded"]:
@@ -612,6 +619,7 @@ def smart_upload(page: Any, cv: Any, letter: Any) -> Any:
     try:
         metas = page.evaluate(_FILEINPUT_JS)
     except Exception:  # noqa: BLE001
+        avalee()
         metas = []
     files: dict[str, Any] = {
         "cv": cv if cv and _P(cv).exists() else None,
@@ -627,7 +635,7 @@ def smart_upload(page: Any, cv: Any, letter: Any) -> Any:
                 done.append(f"{m['kind']}:{_P(f).name}")
                 used.add(m["kind"])
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
     # 2) fallback: remaining inputs -> cv then letter in order of appearance
     order = [x for x in ("cv", "letter") if x not in used and files.get(x)]
     for m in metas:
@@ -640,7 +648,7 @@ def smart_upload(page: Any, cv: Any, letter: Any) -> Any:
             used.add(k)
             order.pop(0)
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     return done
 
 
@@ -815,6 +823,7 @@ def accept_consent_dialog(page: Any) -> Any:
     try:
         return page.evaluate(_CONSENT_DIALOG_JS)
     except Exception:  # noqa: BLE001
+        avalee()
         return {"clicked": ""}
 
 
@@ -827,11 +836,13 @@ def _best_form_target(page: Any) -> Any:
     try:
         best_n = page.evaluate(_COUNT_VISIBLE_INPUTS_JS)
     except Exception:  # noqa: BLE001
+        avalee()
         best_n = 0
     best = page
     try:
         main = page.main_frame
     except Exception:  # noqa: BLE001
+        avalee()
         main = None
     for fr in getattr(page, "frames", []):
         if fr is main:
@@ -840,10 +851,12 @@ def _best_form_target(page: Any) -> Any:
             if fr.is_detached():  # dead frame (page changed) → never a target
                 continue
         except Exception:  # noqa: BLE001
+            avalee()
             continue
         try:
             n = fr.evaluate(_COUNT_VISIBLE_INPUTS_JS)
         except Exception:  # noqa: BLE001
+            avalee()
             continue
         if n > best_n + 1:  # margin: does not switch for 1 isolated field
             best, best_n = fr, n
@@ -864,6 +877,7 @@ def fill_application(
     try:
         fields = page.evaluate(_FILL_SCAN_JS)
     except Exception:  # noqa: BLE001
+        avalee()
         return {
             "total": 0,
             "filled": 0,
@@ -895,7 +909,7 @@ def fill_application(
                 loc.fill(str(val), timeout=2500)
                 filled += 1
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     # SELECT without a profile value: title -> Monsieur, country -> France
     for f in [x for x in fields if x["tag"] == "SELECT" and not x["filled"]]:
         if _re_lex.search(r"(civilit|title|anrede)", f["key"]):
@@ -932,7 +946,7 @@ def fill_application(
                     filled += 1
                     break
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
     # mandatory consent CHECKBOX (T&Cs/GDPR) — not marketing
     consent = 0
     for f in [x for x in fields if x["type"] == "checkbox" and not x.get("checked")]:
@@ -941,14 +955,14 @@ def fill_application(
                 page.locator(f'[data-wn-fa="{f["i"]}"]').first.check(timeout=1500)
                 consent += 1
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
     # bug7: after ticking the T&Cs, a consent dialog (Proceed/Continuer) may open
     # (SuccessFactors #dataPrivacyId). Clicking Proceed = validating the mandatory box, NOT submitting.
     if consent:
         try:
             page.evaluate(_CONSENT_DIALOG_JS)
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     # UPLOAD all documents: CV + letter by label + extra docs
     uploaded = smart_upload(page, cv, letter)
     if docs:  # docs = liste de chemins additionnels -> file inputs restants
@@ -967,9 +981,9 @@ def fill_application(
                         free.remove(m)
                         break
                     except Exception:  # noqa: BLE001
-                        pass
+                        avalee()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     total = len([f for f in fields if f["vis"] and f["type"] not in ("radio", "checkbox")])
     cover = round(100 * filled / total) if total else 0
     return {
@@ -1026,5 +1040,5 @@ def _pick_option(loc: Any, options: Any, val: Any, extra: Any = (), iso: bool = 
             loc.select_option(index=meilleur, timeout=2000)
             return True
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return False

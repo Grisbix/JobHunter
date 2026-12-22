@@ -7,6 +7,8 @@ import sys
 
 import httpx
 
+from jobhunter.log import avalee
+
 sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]  # console : TextIOWrapper
 
 # "dead offer" phrases despite HTTP 200 (FR/EN/DE) — soft 404 / expired / filled
@@ -97,7 +99,7 @@ def quick_check(url: str, timeout: float = 8.0) -> dict:
             if hit:
                 soft = hit.group(0)[:40]
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
 
     if soft:
         return {"live": False, "status": status, "soft_dead": soft, "note": "soft-404: " + soft}

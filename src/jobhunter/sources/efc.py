@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import unquote, urlparse
 
 from jobhunter import log as _journal
+from jobhunter.log import avalee
 from jobhunter.sources import common as _commun
 from jobhunter.sources import source_yield as _rendement
 from jobhunter.sources.common import (
@@ -169,6 +170,7 @@ def _efc_fiche(url: str, client: Any) -> dict[str, Any] | None:
     try:
         r = _commun._get_borne(client, url, headers=EFC_UA, timeout=30)
     except Exception:  # noqa: BLE001
+        avalee()
         return None
     if r.status_code in (403, 429, 999):
         # Before, silent: a run refused from the first posting looked like a calm day,
@@ -183,6 +185,7 @@ def _efc_fiche(url: str, client: Any) -> dict[str, Any] | None:
         try:
             o = json.loads(bloc)
         except Exception:  # noqa: BLE001
+            avalee()
             continue
         if isinstance(o, dict) and o.get("@type") == "JobPosting":
             return o

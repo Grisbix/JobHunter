@@ -16,6 +16,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]  # console : TextIOWrapper
 
@@ -55,7 +56,7 @@ def corriger(doc) -> bool:
             s.append(s.makeelement(qn("w:autoHyphenation"), {qn("w:val"): "true"}))
             changed = True
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     for p in doc.paragraphs:
         t = p.text.strip()
         if (
@@ -74,6 +75,7 @@ def fix_doc(path, dry=False):
     try:
         doc = Document(str(path))
     except Exception:  # noqa: BLE001
+        avalee()
         return False
     changed = corriger(doc)
     if changed and not dry and not enregistrer(doc, path):

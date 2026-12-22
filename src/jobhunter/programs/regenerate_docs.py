@@ -45,6 +45,7 @@ ROOT = HERE.parent
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]  # console : TextIOWrapper
 
 from jobhunter import paths as chemins
+from jobhunter.documents.offer import offre_document
 
 SORTIE = {"lettre": chemins.LT_PAR_OFFRE, "cv": chemins.CV_PAR_OFFRE}
 
@@ -170,15 +171,7 @@ def _refaire(a):
     faits, rates = [], 0
     offres_de = {}  # stem -> offer, to redo a CV that overflows
     for n, (o, stem) in enumerate(cibles, 1):
-        off = dict(
-            company=o.get("entreprise") or "",
-            role=o.get("poste") or "",
-            offer_text=f"{o.get('poste', '')} {o.get('description', '')}",
-            missions=(o.get("missions") or "")[:400],
-            profil=(o.get("profil") or "")[:300],
-            domaine=o.get("domaine"),
-            rh=o.get("rh"),
-        )
+        off = offre_document(o)
         lg = langue_offre(
             o.get("poste") or "", o.get("description") or "", o.get("localisation") or ""
         )
@@ -243,17 +236,7 @@ def _refaire(a):
             o = offres_de.get(Path(p).stem)
             if o is None:
                 continue
-            off = dict(
-                company=o.get("entreprise") or "",
-                role=o.get("poste") or "",
-                offer_text=f"{o.get('poste', '')} {o.get('description', '')}",
-                # as in the first pass: without them, the one-page CV lost what
-                # the missions and the profile had chosen
-                missions=(o.get("missions") or "")[:400],
-                profil=(o.get("profil") or "")[:300],
-                domaine=o.get("domaine"),
-                rh=o.get("rh"),
-            )
+            off = offre_document(o)
             lg = langue_offre(
                 o.get("poste") or "", o.get("description") or "", o.get("localisation") or ""
             )

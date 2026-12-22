@@ -14,6 +14,7 @@ structure changed) — not for a new optional field, which older versions keep a
 import json
 from pathlib import Path
 
+from jobhunter.log import avalee
 from jobhunter.storage import atomic as atomique
 
 # 2 (3.77): the queue moved into SQLite (queue.sqlite3); a 3.76 reads it as empty.
@@ -53,6 +54,7 @@ def verifier_ecriture(dossier: Path) -> None:
 
             par = version("jobhunter")
         except Exception:  # running from the source code, not installed  # noqa: BLE001
+            avalee()
             par = "?"
         try:
             atomique.ecrire_json(dossier / FICHIER, {"format": FORMAT, "par": par})
@@ -74,5 +76,6 @@ def marquer(dossier: Path) -> None:
 
         par = version("jobhunter")
     except Exception:  # running from the source code, not installed  # noqa: BLE001
+        avalee()
         par = "?"
     atomique.ecrire_json(dossier / FICHIER, {"format": FORMAT, "par": par})

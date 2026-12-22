@@ -28,6 +28,7 @@ import sys
 from urllib.parse import urlparse
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 
 HERE = _racine.scripts()
 
@@ -122,12 +123,14 @@ def main(argv=None):
     try:
         suivi = suivi_io.charger(_racine.dans(HERE, "suivi.json"))
     except Exception:  # noqa: BLE001
+        avalee()
         suivi = {}
     try:
         from jobhunter.programs import exclusions
 
         exc = exclusions.charger()
     except Exception:  # noqa: BLE001
+        avalee()
         exc = {}
     _EX = contrats_exclus()
     zones_ok = {a.zone} if a.zone else {"prioritaire", "secondaire"}

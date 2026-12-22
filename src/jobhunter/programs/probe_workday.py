@@ -24,6 +24,8 @@ import json
 import sys
 from pathlib import Path
 
+from jobhunter.log import avalee
+
 sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)  # type: ignore[union-attr]  # console : TextIOWrapper
 
 UA = {
@@ -92,6 +94,7 @@ def tenant_vivant(tenant, host):
         r = httpx.get(url, timeout=10, headers=UA, follow_redirects=True)
         return (tenant, host) if r.status_code < 500 else None
     except Exception:  # noqa: BLE001
+        avalee()
         return None
 
 
@@ -111,6 +114,7 @@ def probe_site(tenant, host, site):
             return None
         d = r.json()
     except Exception:  # noqa: BLE001
+        avalee()
         return None
     n = int(d.get("total") or 0)
     if n <= 0:

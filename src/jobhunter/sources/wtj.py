@@ -9,6 +9,7 @@ import time
 from typing import Any
 
 from jobhunter import log as _journal
+from jobhunter.log import avalee
 from jobhunter.sources import common as _commun
 from jobhunter.sources import source_yield as _rendement
 from jobhunter.sources.common import (
@@ -79,6 +80,7 @@ def _wtj_fiche(url: str, client: Any) -> dict[str, Any] | None:
     try:
         r = _commun._get_borne(client, url, headers=_WUA, timeout=30)
     except Exception:  # noqa: BLE001
+        avalee()
         return None
     if r.status_code in (202, 429):
         raise Bloque(r.status_code)
@@ -90,6 +92,7 @@ def _wtj_fiche(url: str, client: Any) -> dict[str, Any] | None:
         try:
             o = json.loads(bloc)
         except Exception:  # noqa: BLE001
+            avalee()
             continue
         if isinstance(o, dict) and o.get("@type") == "JobPosting":
             return o
@@ -159,6 +162,7 @@ def scan_wtj(pages: int = 2) -> list[dict[str, Any]]:
             try:
                 t = _lire(client, f)
             except Exception:  # noqa: BLE001
+                avalee()
                 continue
             for l in re.findall(r"<loc>([^<]+)</loc>", t):
                 if "/fr/companies/" not in l or "/jobs/" not in l:

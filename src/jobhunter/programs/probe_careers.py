@@ -41,6 +41,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)  # type: ignore[union-attr]  # console : TextIOWrapper
 HERE = _racine.scripts()
@@ -284,6 +285,7 @@ def _get(client, url, timeout=15):
         r = client.get(url, timeout=timeout, headers=UA, follow_redirects=True)
         return r
     except Exception:  # noqa: BLE001
+        avalee()
         return None
 
 

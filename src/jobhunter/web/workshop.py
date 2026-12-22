@@ -16,6 +16,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from jobhunter.log import avalee
 from jobhunter.web.messages import echec
 
 # Sliders of the fit weights: (minimum, maximum, step), the desktop's.
@@ -388,6 +389,7 @@ class AtelierApi:
             try:
                 n: int | str = generated.ecart(e.actuel, e.nouveau)
             except Exception:  # noqa: BLE001 — open in Word, damaged: shown, not compared
+                avalee()
                 n = "?"
             lignes.append({"i": i, "doc": os.path.relpath(e.actuel, paths.BASE), "ecart": n})
         return lignes

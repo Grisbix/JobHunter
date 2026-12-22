@@ -7,6 +7,7 @@ Decision: docs/adr/0005-no-automatic-submission.md
 
 from typing import Any
 
+from jobhunter.log import avalee
 from jobhunter.navigation.page import analyze
 
 # ── Multi-step LOGIN (SmartRecruiters email→continue→password + generic ones) ──
@@ -92,6 +93,7 @@ def react_submit(page: Any, champ: str | None = None) -> bool:
     try:
         return bool(page.evaluate(_REQSUBMIT_JS, champ))
     except Exception:  # noqa: BLE001
+        avalee()
         return False
 
 
@@ -112,6 +114,7 @@ def login_flow(page: Any, email: str, pwd: str, max_steps: int = 3) -> dict[str,
         try:
             r = page.evaluate(f"({_LOGIN_JS})({_json.dumps({'email': email})})")
         except Exception:  # noqa: BLE001
+            avalee()
             break
         steps.append(r)
         submitted_pwd = bool(r.get("pwd"))
@@ -120,11 +123,12 @@ def login_flow(page: Any, email: str, pwd: str, max_steps: int = 3) -> dict[str,
             try:
                 url_before = page.url
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
             try:
                 page.locator('[data-wn-next="1"]').first.click(timeout=4000)
                 page.wait_for_timeout(2000)
             except Exception:  # noqa: BLE001
+                avalee()
                 break
             # click swallowed (URL + DOM unchanged) -> native requestSubmit
             try:
@@ -134,7 +138,7 @@ def login_flow(page: Any, email: str, pwd: str, max_steps: int = 3) -> dict[str,
                         r["reqsubmit"] = True
                         page.wait_for_timeout(2000)
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
         if submitted_pwd:  # password step reached: the human's turn, stop
             break
         if not r.get("email") and not r.get("btn"):
@@ -178,6 +182,7 @@ def switch_to_register(page: Any) -> dict[str, Any]:
     try:
         r = page.evaluate(_SWITCH_REG_JS)
     except Exception:  # noqa: BLE001
+        avalee()
         return {"switched": False}
     if not r or not r.get("found"):
         return {"switched": False}

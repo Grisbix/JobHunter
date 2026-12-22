@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 
 # UTF-8 output MANDATORY: this program displays emojis. In a Windows
 # terminal the console tolerates them, but as soon as the output is redirected (pipe,
@@ -33,7 +34,7 @@ try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]  # console : TextIOWrapper
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]  # console : TextIOWrapper
 except Exception:  # noqa: BLE001
-    pass
+    avalee()
 
 # An offer's domain and wide lexicon: jobhunter.scoring.domains (phase 3.4).
 from jobhunter.navigation.browser import lancer as _lancer  # noqa: E402
@@ -251,6 +252,7 @@ def robots_autorise(url: str) -> bool:
         s = urlsplit(url)
         hote = f"{s.scheme}://{s.netloc}"
     except Exception:  # noqa: BLE001
+        avalee()
         return True
     rp: Any = _ROBOTS_CACHE.get(hote)
     if rp is None:
@@ -265,6 +267,7 @@ def robots_autorise(url: str) -> bool:
             )
             rp = robots_lu(r.status_code, r.content.decode("utf-8", "replace"))
         except Exception:  # noqa: BLE001
+            avalee()
             rp = False  # unreachable: we do not come back to it, and we move on
         _ROBOTS_CACHE[hote] = rp
     if rp is False:
@@ -272,6 +275,7 @@ def robots_autorise(url: str) -> bool:
     try:
         return rp.can_fetch(ROBOTS_UA, url)
     except Exception:  # noqa: BLE001
+        avalee()
         return True
 
 
@@ -625,7 +629,7 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
                     page.evaluate(COOKIE_JS)
                     time.sleep(0.5)
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
 
                 # Wait for job content
                 page.wait_for_timeout(3000)
@@ -689,7 +693,7 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
 
                     page.evaluate(COOKIE_JS)
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
                 page.wait_for_timeout(2000)
                 js_offers = page.evaluate(EXTRACT_OFFERS_JS)
                 for o in js_offers:
@@ -729,7 +733,7 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
 
                         page.evaluate(COOKIE_JS)
                     except Exception:  # noqa: BLE001
-                        pass
+                        avalee()
                     page.wait_for_timeout(2000)
 
                     # Extract offers from page (TalentSoft renders jobs server-side)
@@ -756,6 +760,7 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
                         print(f"  ✓ {len(offers)} offres retenues TalentSoft")
                         break
                 except Exception:  # noqa: BLE001
+                    avalee()
                     continue
         except Exception as e:  # noqa: BLE001
             print(f"  ! TalentSoft: {e}")
@@ -784,7 +789,7 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
                 page.evaluate(COOKIE_JS)
                 time.sleep(0.5)
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
 
             # Analyse the page
             info = page.evaluate(PAGE_ANALYZE_OFFERS_JS)
@@ -817,6 +822,7 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
                 if job_links > 0:
                     pass  # Some links found but not enough to qualify as job page
         except Exception:  # noqa: BLE001
+            avalee()
             continue
 
     # ── Fallback: try to find careers section from homepage ──
@@ -831,7 +837,7 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
 
                 page.evaluate(COOKIE_JS)
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
             careers = goto_careers(page)
             if careers.get("clicked"):
                 print(f"  🧭 Carrières trouvées: {careers.get('label', '?')}")
@@ -856,7 +862,7 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
                 if offers:
                     print(f"  ✓ {len(offers)} offres retenues (via careers)")
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
 
     return offers
 
@@ -895,7 +901,7 @@ def scrape_all_sites(
             all_offers = existing
             print(f"📂 Repris {len(all_offers)} offres existantes")
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
 
     # Choose the engine
     # Standard Playwright, browser announced as automated: no
@@ -918,7 +924,7 @@ def scrape_all_sites(
 
             block_resources(context, images=False)
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
 
         total_offers = 0
         try:
@@ -951,7 +957,7 @@ def scrape_all_sites(
             try:
                 browser.close()
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
 
     # Sauvegarde finale
     # Deduplication

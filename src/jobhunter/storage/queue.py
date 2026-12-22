@@ -228,6 +228,40 @@ def charger(chemin: Chemin | None = None, descriptions: bool = True) -> list[Off
     return offres
 
 
+# SQLite keeps the room of the rows it deletes: after a large sort, half of a 159 MB
+# file was empty (22/12/2026), copied every day off the disk. Under these, not worth it.
+COMPACTER_PART = 0.25
+COMPACTER_OCTETS = 10 * 1024 * 1024
+
+
+def compacter() -> int:
+    """Gives the database's empty space back to the disk; the bytes freed, 0 if none.
+
+    Takes the queue's lock (VerrouIndisponible if another program holds it): about a
+    second for 80 MB, and it needs as much free room on the disk while it runs.
+    """
+    if not _en_base():
+        return 0
+    p = Path(CHEMIN)
+    a_nous = not verrou.tenu(p)
+    if a_nous and not verrou.prendre_verrou(p, attente=60):
+        raise VerrouIndisponible(f"{p.name} est modifié par un autre programme")
+    try:
+        b = base()
+        avant = b.stat().st_size
+        with closing(_connexion(b)) as c:
+            libres = c.execute("PRAGMA freelist_count").fetchone()[0]
+            total = c.execute("PRAGMA page_count").fetchone()[0]
+            page = c.execute("PRAGMA page_size").fetchone()[0]
+            if libres < COMPACTER_PART * total or libres * page < COMPACTER_OCTETS:
+                return 0
+            c.execute("VACUUM")
+        return max(0, avant - b.stat().st_size)
+    finally:
+        if a_nous:
+            verrou.rendre_verrou(p)
+
+
 def _ligne(o: Offre) -> str:
     return json.dumps(o, ensure_ascii=False, separators=(",", ":"))
 

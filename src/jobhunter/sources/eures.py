@@ -8,6 +8,7 @@ import time
 from typing import Any
 
 from jobhunter import log as _journal
+from jobhunter.log import avalee
 from jobhunter.sources import common as _commun
 from jobhunter.sources import keywords as _mots
 from jobhunter.sources import seasonal as _saisonnier
@@ -184,6 +185,7 @@ def _nom_departement(code: str) -> str:
             "",
         )
     except Exception:  # noqa: BLE001 — the label falls back on the region
+        avalee()
         return ""
 
 
@@ -198,6 +200,7 @@ def recherches_sur_place() -> list[tuple[str, frozenset[str] | None]]:
     try:
         deps = _zones.departements_vises()
     except Exception:  # noqa: BLE001 — a missing profile never stops the source
+        avalee()
         return []
     voulus: dict[str, set[str]] = {}
     for d in deps:
@@ -227,6 +230,7 @@ def nuts_outre_mer() -> list[str]:
     try:
         deps = _zones.departements_outre_mer()
     except Exception:  # noqa: BLE001 — a missing profile never stops the source
+        avalee()
         return []
     return [_NUTS_OUTRE_MER[d] for d in deps if d in _NUTS_OUTRE_MER]
 
@@ -328,7 +332,7 @@ def _eures_offre(j: Any, _EX: Any, mots: list[str] | None = None) -> dict[str, A
     try:
         date = time.strftime("%Y-%m-%d", time.gmtime(int(j.get("creationDate")) / 1000))
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     o = _mk(
         titre,
         EURES_FICHE.format(j.get("id")),

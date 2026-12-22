@@ -22,6 +22,7 @@ from typing import Any
 
 from jobhunter import log as _journal
 from jobhunter import network as _reseau
+from jobhunter.log import avalee
 from jobhunter.sources import common as _commun
 from jobhunter.sources import keywords as _mots
 from jobhunter.sources.common import INCIDENTS, UA, _mk, _norm_url, _strip_html, title_ok
@@ -259,6 +260,7 @@ def _workday_detail(httpx: Any, base: str, tenant: str, site: str, chemin: str) 
             return {}
         ji = (r.json() or {}).get("jobPostingInfo") or {}
     except Exception:  # noqa: BLE001
+        avalee()
         return {}
     pays = (ji.get("country") or {}).get("descriptor") or ""
     return {

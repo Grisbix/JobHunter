@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from jobhunter import app_settings, stopping
+from jobhunter.log import avalee
 from jobhunter.storage import atomic as _atomique
 from jobhunter.storage.applications import JOURS_RELANCE as _JOURS_RELANCE
 from jobhunter.storage.applications import SuiviIllisible as _SuiviIllisible
@@ -1039,6 +1040,7 @@ def _textes_progres(**cles: str) -> dict[str, str]:
     try:
         textes = i18n.catalogue(i18n.langue())["textes"]
     except Exception:  # noqa: BLE001 : French rather than no window at all
+        avalee()
         textes = {}
     cles = {"FERMER": "Fermer", "FERMETURE": "Fermeture de JobHunter…", **cles}
     from jobhunter import frozen
@@ -1224,7 +1226,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
             for lieu in {str(o.get("localisation") or "") for o in file}:
                 _region(lieu)
         except Exception:  # noqa: BLE001 — the page reads them again and says what failed
-            pass
+            avalee()
 
     def _file(self) -> list[Any]:
         from jobhunter.storage import queue
@@ -1273,6 +1275,9 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
             "a_preparer": len(bonnes) - prets,
         }
         d["a_trier"] = self.a_trier()["total"]
+        from jobhunter import alerts, collect_state
+
+        d["alertes"] = alerts.recentes(collect_state.lire().get("alertes"))
         from jobhunter import api_keys, root
         from jobhunter.sources import countries
 
@@ -1660,6 +1665,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
         )
         collecte = {k: c.get(k) for k in ("etat", "debut", "fin", "code", "dernier_succes")}
         collecte["erreurs"] = len(c.get("erreurs") or [])
+        collecte["alertes"] = c.get("alertes") or []
         return {
             "version": v,
             "effacable": _dossier_effacable() is not None,
@@ -1981,7 +1987,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
                 try:
                     postings.archiver(o)
                 except Exception:  # noqa: BLE001,S110 — the morning pipeline tries again
-                    pass
+                    avalee()
 
         threading.Thread(target=garder, daemon=True).start()
 
@@ -2336,6 +2342,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
             try:
                 test = update.derniere_signee(6, avec_beta=True)
             except Exception:  # noqa: BLE001 — offline, rate limit: the release only
+                avalee()
                 test = ""
             if _plus_recente(test, derniere):
                 derniere = test
@@ -2367,6 +2374,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
             try:
                 proposee = update.derniere_signee(6)
             except Exception:  # noqa: BLE001 — offline, rate limit: nothing offered
+                avalee()
                 proposee = ""
             if _plus_recente(proposee, installee):
                 derniere, signee = proposee, True
@@ -2418,6 +2426,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
         try:
             self._setup_pret = (setup_update.preparer(version), version)
         except Exception:  # noqa: BLE001 — offline, refused signature: no button
+            avalee()
             return False
         return True
 
@@ -2552,6 +2561,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
             liste = profiles.liste()
             actif = profiles.actif()
         except Exception:  # noqa: BLE001 — no profiles folder: the main one only
+            avalee()
             liste, actif = [], ""
         return {
             "langue": langue,
@@ -2741,7 +2751,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
             try:
                 fenetre.evaluate_js("document.body.classList.add('relais')")
             except Exception:  # noqa: BLE001 — only the veil
-                pass
+                avalee()
             # The new window opens under this one, at its place, and draws there unseen:
             # it appeared at once, empty and at the default size, then jumped to its
             # size (the user, 2026-11-05: « plus rapide et plus smooth »).
@@ -2749,7 +2759,7 @@ class Api(PanneauxApi, AtelierApi, MetiersApi, CandidatureApi, FondApi, Bienvenu
                 try:
                     self._devant()
                 except Exception:  # noqa: BLE001 — only the order of the windows
-                    pass
+                    avalee()
         subprocess.Popen(cmd, cwd=str(principale), env=env)  # nosec B603 : our own program
         if fenetre is None:
             return
@@ -3032,6 +3042,7 @@ def _noms_domaines() -> dict[str, str]:
             if isinstance(d, dict) and d.get("cle")
         }
     except Exception:  # noqa: BLE001 — no profile: the keys are shown
+        avalee()
         return {}
 
 

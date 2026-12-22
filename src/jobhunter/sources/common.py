@@ -13,6 +13,7 @@ from jobhunter import lazy as _paresseux
 from jobhunter import network as _reseau
 from jobhunter import profile as _P
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 
 # Bounded requests: jobhunter.network (phase 3.2). The old names stay here,
 # they are the ones the tests replace (through the jobhunter.sources facade).
@@ -155,7 +156,7 @@ def _load_cfg() -> None:
         if "autres_flux" in cfg:
             AUTRES_FLUX = [tuple(x) for x in cfg["autres_flux"] or []]
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
 
 
 def _mk(
@@ -286,6 +287,7 @@ def pays_exclus() -> list[str]:
 
         return list(_j.loads(SOURCES_CFG.read_text(encoding="utf-8")).get("pays_exclus") or [])
     except Exception:  # noqa: BLE001
+        avalee()
         return []
 
 

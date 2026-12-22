@@ -14,6 +14,7 @@ import sys
 import time
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.navigation.browser import lancer as _lancer
 from jobhunter.sources.common import completer_contrat
 
@@ -75,6 +76,7 @@ def _description_ld(page):
     try:
         jp = fiche(page.content())
     except Exception:  # noqa: BLE001
+        avalee()
         return ""
     txt = _strip_html(str((jp or {}).get("description") or "")).strip()
     return txt if len(txt) >= 120 else ""
@@ -89,7 +91,7 @@ def fetch_one(page, url):
     try:
         dismiss_cookies(page)
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     time.sleep(1.0)
     # unfolds "voir plus" (2 passes: some toggles appear after the 1st click)
     for _ in range(2):
@@ -98,6 +100,7 @@ def fetch_one(page, url):
                 break
             time.sleep(0.8)
         except Exception:  # noqa: BLE001
+            avalee()
             break
     try:
         r = page.evaluate(_DESC_JS, CAP)
@@ -149,6 +152,7 @@ def _fetch_ld(url):
         with httpx.Client(follow_redirects=True) as client:
             r = _commun._get_borne(client, url, headers=UA, timeout=30)
     except Exception:  # noqa: BLE001
+        avalee()
         return None
     if r.status_code != 200:
         return None
@@ -344,6 +348,7 @@ def main(argv=None):
             try:
                 r = fetch_api(x.get("url") or "")
             except Exception:  # noqa: BLE001
+                avalee()
                 r = None
             if r:
                 textes[_cle(x)] = r["text"]
@@ -371,7 +376,7 @@ def main(argv=None):
 
                 block_resources(c, images=False)
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
             return c, pg
 
         ctx, page = launch()
@@ -388,7 +393,7 @@ def main(argv=None):
                     try:
                         ctx.close()
                     except Exception:  # noqa: BLE001
-                        pass
+                        avalee()
                     try:
                         ctx, page = launch()
                         r["note"] += " (navigateur relancé)"
@@ -419,11 +424,11 @@ def main(argv=None):
                     page = ctx.new_page()
                     old_page.close()
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
         try:
             ctx.close()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     vider(force=True)
     print(f"\n=== {ok}/{len(targets)} descriptions enregistrées dans apply_queue.json ===")
 

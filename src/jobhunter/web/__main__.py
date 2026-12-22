@@ -12,6 +12,8 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from jobhunter.log import avalee
+
 STATIC = Path(__file__).parent / "static"
 # The application's icon file (jobhunter/assets, also used by the shortcut and the welcome).
 ICONE = Path(__file__).parents[1] / "assets" / "jobhunter.ico"
@@ -211,7 +213,7 @@ def _depot_cv(fenetre: Any) -> None:
     try:
         fenetre.dom.document.events.drop += DOMEventHandler(deposer, True, True)
     except Exception:  # noqa: BLE001 — no drop, the button remains
-        pass
+        avalee()
 
 
 def main() -> int:
@@ -242,8 +244,10 @@ def main() -> int:
     from jobhunter.profiles import appliquer
 
     appliquer()  # the active profile, before any module builds its paths (as the desktop)
+    from jobhunter import log
     from jobhunter.web.api import Api
 
+    log.de_l_application(root.scripts() / "_logs")
     api = Api()
     from jobhunter import welcome
 

@@ -33,6 +33,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from jobhunter import lazy as _paresseux
+from jobhunter.log import avalee
 from jobhunter.text import sans_accent
 from jobhunter.types import Offre
 
@@ -1206,6 +1207,7 @@ def _secteurs(cle_profil: str, defaut: list[Any]) -> list[Secteur]:
 
         brut = _P.get(f"zones.{cle_profil}", defaut)
     except Exception:  # noqa: BLE001
+        avalee()
         brut = defaut
     return [s for s in (_secteur(x) for x in (brut or [])) if s]
 
@@ -1216,6 +1218,7 @@ def _pays_maison() -> str:
 
         v = str(_P.get("pays", "") or "").strip().lower()
     except Exception:  # noqa: BLE001
+        avalee()
         v = ""
     return v if len(v) == 2 and v.isalpha() else "fr"
 
@@ -1626,7 +1629,7 @@ def zone_france(lieu: str | None) -> str:
             if not job_sources._RX_FR.search(lieu or ""):
                 return INTERNATIONAL
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     # France or abroad? We rely on job_sources' detector, the only
     # place where the lists of countries and American state codes live.
     # Late import: job_sources imports zones to label on addition.
@@ -1643,6 +1646,7 @@ def zone_france(lieu: str | None) -> str:
             job_sources._RX_ETAT_US.search(lieu or "") or _code_etranger(job_sources, lieu or "")
         )
     except Exception:  # noqa: BLE001
+        avalee()
         etranger = False
     if etranger or _etranger_par_forme(lieu or ""):
         return INTERNATIONAL
@@ -1672,6 +1676,7 @@ def _francais_ecrit(lieu: str) -> bool:
         # Accents too: « Néosoft Orléans » is « orleans » for the pattern.
         return any(job_sources._RX_FR.search(x) for x in (lieu, sans_accent(lieu)))
     except Exception:  # noqa: BLE001
+        avalee()
         return False
 
 
@@ -2259,7 +2264,7 @@ def pays_lieu(lieu: str | None) -> str:
         if job_sources._RX_ETAT_US.search(lieu or ""):
             return "États-Unis"
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return "étranger (autre)"
 
 

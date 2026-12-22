@@ -21,6 +21,7 @@ from functools import cache
 from typing import Any
 
 from jobhunter import run_id as _execution
+from jobhunter.log import avalee
 
 MAX = 10
 # The profile's sections that change a score (profile.py). Identity, letters and form
@@ -46,6 +47,7 @@ def regles() -> str:
 
         moteur = version("jobhunter")
     except Exception:  # source code without installation  # noqa: BLE001
+        avalee()
         moteur = "?"
     try:
         from jobhunter import profile as _profil
@@ -56,6 +58,7 @@ def regles() -> str:
             json.dumps(utile, sort_keys=True, ensure_ascii=False).encode("utf-8")
         ).hexdigest()[:8]
     except Exception:  # no profile yet  # noqa: BLE001
+        avalee()
         empreinte = "?"
     return f"{moteur}·{empreinte}"
 

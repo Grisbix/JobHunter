@@ -5,6 +5,8 @@ Part of jobhunter.navigation (formerly Scripts/web_nav.py, phase 3.6).
 
 from typing import Any
 
+from jobhunter.log import avalee
+
 # ── COOKIES ──
 COOKIE_JS = r"""
 (() => {
@@ -234,6 +236,7 @@ def dismiss_cookies(page: Any) -> Any:
     try:
         return page.evaluate(COOKIE_JS)
     except Exception:  # noqa: BLE001
+        avalee()
         return {"done": "err"}
 
 
@@ -276,6 +279,7 @@ def dismiss_overlays(page: Any) -> Any:
     try:
         return page.evaluate(_OVERLAY_JS)
     except Exception:  # noqa: BLE001
+        avalee()
         return {"closed": 0, "kinds": []}
 
 
@@ -291,6 +295,7 @@ def analyze(page: Any) -> Any:
     try:
         return page.evaluate(ANALYZE_JS)
     except Exception:  # noqa: BLE001
+        avalee()
         return {"kind": "other", "captcha": False, "blocked": False}
 
 
@@ -324,12 +329,14 @@ def wait_for_form(
         try:
             n = page.evaluate(_COUNT_VISIBLE_INPUTS_JS)
         except Exception:  # noqa: BLE001
+            avalee()
             n = 0
         if n >= min_inputs:
             return n
         try:
             page.wait_for_timeout(500)
         except Exception:  # noqa: BLE001
+            avalee()
             break
     return n
 
@@ -351,5 +358,5 @@ def click_for_task(page: Any, task: str) -> Any:
             page.wait_for_timeout(1500)
             return r.get("label")
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return None

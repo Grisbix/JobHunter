@@ -38,6 +38,7 @@ import time
 from pathlib import Path
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
@@ -71,6 +72,7 @@ def _load(p, default):
     try:
         return json.loads(p.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
+        avalee()
         return default
 
 
@@ -128,6 +130,7 @@ def _procs_profil():
             timeout=30,
         )
     except Exception:  # noqa: BLE001
+        avalee()
         return []
     out = []
     for ligne in r.stdout.split(chr(10)):
@@ -176,7 +179,7 @@ def cmd_close(force=False):
         try:
             subprocess.run(["taskkill", "/PID", str(pid), "/T"], capture_output=True, timeout=15)
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     for _ in range(10):
         time.sleep(1)
         if not _pids_profil():
@@ -196,7 +199,7 @@ def cmd_close(force=False):
                 ["taskkill", "/F", "/PID", str(pid), "/T"], capture_output=True, timeout=15
             )
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     time.sleep(1)
     reste = _pids_profil()
     print("✓ profil libere" if not reste else f"✗ {len(reste)} processus tiennent encore")
@@ -219,6 +222,7 @@ def cmd_open(host):
 
         sp, _ = get_sync_playwright("auto")
     except Exception:  # noqa: BLE001
+        avalee()
         from playwright.sync_api import sync_playwright as sp
     PROFIL.mkdir(parents=True, exist_ok=True)
     print(f"→ ouverture de {url}")
@@ -241,7 +245,7 @@ def cmd_open(host):
         try:
             page.goto(url, timeout=45000)
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         # ACTIVE wait: we re-read the session state every 2 s and close
         # as soon as the login is done. No more need for a human to close the
         # window, nor for a usable stdin (input() raises EOFError under an agent,
@@ -270,7 +274,7 @@ def cmd_open(host):
         try:
             ctx.close()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     if connecte:
         print(
             "→ connexion détectée, profil conservé. Vérifie avec : python JobHunter.pyw acces --check"
@@ -354,7 +358,7 @@ def cmd_check(limit_hosts=None):
                     dismiss_cookies(page)
                     page.wait_for_timeout(700)
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
                 a = analyze(page)
                 kind = str(a.get("kind") or "?")
                 # A login OR sign-up form = not logged in.
@@ -376,7 +380,7 @@ def cmd_check(limit_hosts=None):
         try:
             ctx.close()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     _save(COMPTES, c)
     print(f"\n→ etat ecrit dans {COMPTES.name}")
     return 0
@@ -399,6 +403,7 @@ def cmd_open_all(only=None):
 
         sp, _ = get_sync_playwright("auto")
     except Exception:  # noqa: BLE001
+        avalee()
         from playwright.sync_api import sync_playwright as sp
     PROFIL.mkdir(parents=True, exist_ok=True)
     sites = [(h, u) for h, u in SITES_CONNEXION.items() if not only or h in only]
@@ -430,7 +435,7 @@ def cmd_open_all(only=None):
                     _dc(page)
                     page.wait_for_timeout(700)
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
                 print(f"  ✓ onglet {i + 1}/{len(sites)} : {h}")
             except Exception as ex:  # noqa: BLE001
                 print(f"  ! onglet {i + 1}/{len(sites)} : {h} ({type(ex).__name__})")
@@ -441,11 +446,11 @@ def cmd_open_all(only=None):
             while ctx.pages:  # holds as long as a tab stays open
                 _t.sleep(3)
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         try:
             ctx.close()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     print("→ navigateur ferme, sessions conservees. Verifie : python JobHunter.pyw acces --check")
     return 0
 

@@ -20,6 +20,7 @@ from jobhunter import profile as _P
 from jobhunter.documents import generated as _generes
 from jobhunter.documents.common import CV_ATS, _de, _slug, titre_poste
 from jobhunter.documents.rendering import to_pdf, to_pdf_lot
+from jobhunter.log import avalee
 from jobhunter.scoring.lexicon import cv_variant_key
 
 _log = _journal.journal(__name__)
@@ -316,6 +317,7 @@ def _pages_pdf(pdf: Path) -> int:
             pages: int = d.page_count
             return pages
     except Exception:  # noqa: BLE001
+        avalee()
         return 1  # unreadable: no point looping
 
 

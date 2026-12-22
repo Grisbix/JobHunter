@@ -26,6 +26,7 @@ from jobhunter.documents.common import (
     nord_americain,
     titre_poste,
 )
+from jobhunter.log import avalee
 from jobhunter.scoring.lexicon import cv_variant_key
 
 _ici = sys.modules[__name__]
@@ -84,6 +85,7 @@ def _citable(t: str | None, langue: str) -> bool:
             return True
         return langue_offre("", t) == langue
     except Exception:  # noqa: BLE001
+        avalee()
         return True
 
 
@@ -606,7 +608,7 @@ def _enable_hyphenation(doc: Any) -> None:
             el = s.makeelement(qn("w:autoHyphenation"), {qn("w:val"): "true"})
             s.append(el)
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
 
 
 # ---- Letter: docx tailored to the real missions ----

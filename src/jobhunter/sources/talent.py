@@ -10,6 +10,7 @@ from typing import Any
 
 from jobhunter import links as _liens
 from jobhunter import log as _journal
+from jobhunter.log import avalee
 from jobhunter.sources import common as _commun
 from jobhunter.sources.common import UA, _mk, title_ok
 
@@ -40,11 +41,13 @@ def _talent_detail(httpx: Any, url: str) -> Any:
         if r.status_code != 200:
             return None
     except Exception:  # noqa: BLE001
+        avalee()
         return None
     for b in re.findall(r'<script type="application/ld\+json">(.*?)</script>', r.text, re.S):
         try:
             d = _json.loads(b)
         except Exception:  # noqa: BLE001
+            avalee()
             continue
         nodes = d.get("@graph") if isinstance(d, dict) and "@graph" in d else [d]
         for n in nodes or []:
@@ -101,6 +104,7 @@ def fetch_talent(max_days: int = 60, per_kw: int = 20) -> list[dict[str, Any]]:
             if r.status_code != 200:
                 continue
         except Exception:  # noqa: BLE001
+            avalee()
             continue
         links = list(dict.fromkeys(_TALENT_LINK_RX.findall(r.text)))[:per_kw]
         got = 0
@@ -120,7 +124,7 @@ def fetch_talent(max_days: int = 60, per_kw: int = 20) -> list[dict[str, Any]]:
                     if (today - datetime.date.fromisoformat(date)).days > max_days:
                         continue
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
             out.append(_mk(titre, u, ent or "Talent.com", loc, date, f"talent:{kw}", desc))
             got += 1
         if got:

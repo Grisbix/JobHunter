@@ -14,6 +14,7 @@ from typing import Any
 from urllib.parse import quote, unquote, urlparse
 
 from jobhunter import log as _journal
+from jobhunter.log import avalee
 from jobhunter.sources import common as _commun
 from jobhunter.sources import feeds as _feeds
 from jobhunter.sources import keywords as _mots
@@ -323,7 +324,7 @@ def fetch_ats(kind: str, slug: str) -> list[dict[str, Any]]:
                             )
                         )[:30000]
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
                 time.sleep(0.4)  # detail call per offer: we do not machine-gun
             # Same guard as the normal output: an offer without a URL is not
             # usable, it must not get in through this branch either.
@@ -517,6 +518,7 @@ def _memoire_fusion() -> dict[str, Any]:
                     if x.get("url"):
                         m["urls"][_commun._norm_url(x.get("url"))] = avec
             except Exception:  # noqa: BLE001 — unreadable queue: every detail is made, as before
+                avalee()
                 m["cles"], m["urls"] = {}, {}
             try:
                 m["refusees"] = set(_exc.charger())
@@ -1026,6 +1028,7 @@ def _cherche_autre(httpx: Any, kind: str, cle: str, mot: str) -> list[Any]:
                 ddo, _ = json.JSONDecoder().raw_decode(r.text[i + 12 :])
                 jobs = ddo["eagerLoadRefineSearch"]["data"]["jobs"]
             except Exception:  # noqa: BLE001
+                avalee()
                 break
             res += [
                 (

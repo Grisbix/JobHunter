@@ -30,6 +30,7 @@ import unicodedata
 from pathlib import Path
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 
 HERE = _racine.scripts()
 
@@ -238,6 +239,7 @@ def _tous_les_titres(kind, slug):
             return []
         d = r.json()
     except Exception:  # noqa: BLE001
+        avalee()
         return []
     try:
         if kind == "greenhouse":
@@ -251,7 +253,7 @@ def _tous_les_titres(kind, slug):
         if kind == "smartrecruiters":
             return [j.get("name", "") for j in d.get("content", [])]
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return []
 
 

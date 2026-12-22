@@ -23,6 +23,7 @@ application kills it with its children (`taskkill /T` on Windows).
 from __future__ import annotations
 
 import _thread
+import contextlib
 import os
 import signal
 import stat
@@ -189,12 +190,15 @@ def tuer(proc: subprocess.Popen[Any]) -> None:
     if proc.poll() is not None:
         return
     if os.name == "nt":
-        subprocess.run(  # nosec B603 B607 : a Windows tool, a pid of ours
-            ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-            capture_output=True,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            check=False,
-        )
+        # Bounded: a taskkill that hangs must not keep proc.kill() below from running.
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            subprocess.run(  # nosec B603 B607 : a Windows tool, a pid of ours
+                ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                capture_output=True,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                check=False,
+                timeout=30,
+            )
     elif _chef_de_groupe(proc):
         try:
             os.killpg(proc.pid, signal.SIGKILL)  # type: ignore[attr-defined,unused-ignore]

@@ -30,6 +30,8 @@ import unicodedata
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from jobhunter.log import avalee
+
 FORMATS = (".docx", ".pdf")
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _REPLI = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
@@ -186,6 +188,7 @@ def pourquoi_peu_de_texte(chemin: Path | str) -> str:
                     "Docs, ou donne le .docx."
                 )
     except Exception:  # a damaged file: the generic advice  # noqa: BLE001
+        avalee()
         return ""
     return ""
 

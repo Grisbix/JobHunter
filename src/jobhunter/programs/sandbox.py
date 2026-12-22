@@ -219,11 +219,21 @@ def environnement(racine: Path, reseau: bool = False) -> dict[str, str]:
     return env
 
 
-def _lancer(racine: Path, env: dict[str, str], *args: str, verifier: bool = True) -> int:
+# The slowest one prepares one CV and its letter: minutes at worst, never a hang.
+DELAI = 600
+
+
+def _lancer(
+    racine: Path,
+    env: dict[str, str],
+    *args: str,
+    verifier: bool = True,
+    delai: float | None = DELAI,
+) -> int:
     from jobhunter import frozen
 
     return subprocess.run(  # nosec B603 : our own programs
-        [frozen.interpreteur(), *args], env=env, cwd=racine, check=verifier
+        [frozen.interpreteur(), *args], env=env, cwd=racine, check=verifier, timeout=delai
     ).returncode
 
 
@@ -264,7 +274,13 @@ def main(argv: list[str] | None = None) -> int:
         flush=True,
     )
     return _lancer(
-        racine, environnement(racine, args.reseau), "-m", "jobhunter", "app", verifier=False
+        racine,
+        environnement(racine, args.reseau),
+        "-m",
+        "jobhunter",
+        "app",
+        verifier=False,
+        delai=None,
     )
 
 

@@ -5,6 +5,7 @@ Part of jobhunter.navigation (formerly Scripts/web_nav.py, phase 3.6).
 
 from typing import Any
 
+from jobhunter.log import avalee
 from jobhunter.navigation.page import dismiss_cookies
 
 # ── Wizbii 2-step: click "Continuer avec email" before the form appears ──
@@ -76,7 +77,7 @@ def click_portal_login(page: Any) -> bool:
             page.wait_for_timeout(2000)
             return True
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return False
 
 
@@ -144,6 +145,7 @@ def expand_hamburger_menu(page: Any) -> dict[str, Any]:
     try:
         r = page.evaluate(_HAMBURGER_JS)
     except Exception:  # noqa: BLE001
+        avalee()
         return {"expanded": False, "reason": "evaluate_error"}
     if not r or not r.get("found"):
         return {"expanded": False, "reason": "no_hamburger_found"}
@@ -154,7 +156,7 @@ def expand_hamburger_menu(page: Any) -> dict[str, Any]:
         page.wait_for_timeout(800)
         clicked = True
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     if not clicked:
         try:
             page.evaluate(
@@ -163,7 +165,7 @@ def expand_hamburger_menu(page: Any) -> dict[str, Any]:
             page.wait_for_timeout(800)
             clicked = True
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     return {"expanded": clicked, "label": r.get("label", ""), "selector": r.get("selector", "")}
 
 
@@ -175,6 +177,7 @@ def hover_menus(page: Any) -> int:
     try:
         n = page.evaluate(_HOVERTRIG_JS)
     except Exception:  # noqa: BLE001
+        avalee()
         return 0
     hovered = 0
     for i in range(min(int(n or 0), 8)):
@@ -183,7 +186,7 @@ def hover_menus(page: Any) -> int:
             page.wait_for_timeout(400)
             hovered += 1
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     return hovered
 
 
@@ -208,9 +211,9 @@ def _unstick(page: Any, i: int) -> None:
                 page.wait_for_timeout(1800)
                 dismiss_cookies(page)
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
 
 
 def retry(page: Any, fn: Any, is_ok: Any, max_tries: int = 3) -> Any:
@@ -224,13 +227,14 @@ def retry(page: Any, fn: Any, is_ok: Any, max_tries: int = 3) -> Any:
         try:
             result = fn()
         except Exception:  # noqa: BLE001
+            avalee()
             result = None
         if result and is_ok(result):
             if i:  # records the number of attempts if available
                 try:
                     result["tries"] = i + 1
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
             return result
         _unstick(page, i)
     return result if result is not None else {}

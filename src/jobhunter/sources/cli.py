@@ -12,6 +12,7 @@ from typing import Any
 
 from jobhunter import lazy as _paresseux
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.sources import common as _commun
 from jobhunter.sources import countries as _pays
 from jobhunter.sources import source_yield as _rendement
@@ -516,6 +517,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         journal = _rendement.lire_journal(_racine.dans(_commun.HERE, "_rendement.jsonl"))
     except Exception:  # an estimate never stops a collection  # noqa: BLE001
+        avalee()
         journal = []
     durees = _rendement.durees_habituelles(journal)
     if a.espacer:

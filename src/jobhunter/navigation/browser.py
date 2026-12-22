@@ -7,6 +7,8 @@ import random as _rnd
 import re as _re_block
 from typing import Any
 
+from jobhunter.log import avalee
+
 # System browsers tried when Playwright's Chromium is not installed:
 # the installed application (jobhunter.frozen) does not ship it, and Edge is present on
 # every Windows 10/11.
@@ -41,6 +43,7 @@ def lancer(chromium: Any, **options: Any) -> Any:
             try:
                 return chromium.launch(channel=canal, **options)
             except Exception:  # noqa: BLE001
+                avalee()
                 continue
         raise
 
@@ -78,7 +81,7 @@ def human_pause(page: Any, lo: int = 350, hi: int = 1100) -> None:
     try:
         page.wait_for_timeout((lo + hi) // 2)
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
 
 
 def human_type(page: Any, selector: str, text: str, click_first: bool = True) -> bool:
@@ -90,6 +93,7 @@ def human_type(page: Any, selector: str, text: str, click_first: bool = True) ->
         loc.fill(str(text), timeout=3000)
         return True
     except Exception:  # noqa: BLE001
+        avalee()
         return False
 
 
@@ -99,6 +103,7 @@ def human_click(page: Any, selector: str, steps: int | None = None, timeout: int
         page.locator(selector).first.click(timeout=timeout)
         return True
     except Exception:  # noqa: BLE001
+        avalee()
         return False
 
 
@@ -109,6 +114,7 @@ def human_scroll(page: Any, steps: int | None = None) -> None:
             page.mouse.wheel(0, 500)
             human_pause(page, 250, 800)
         except Exception:  # noqa: BLE001
+            avalee()
             break
 
 
@@ -149,12 +155,12 @@ def block_resources(ctx: Any, images: bool = False) -> None:
             try:
                 return route.continue_()
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
 
     try:
         ctx.route("**/*", _route)
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
 
 
 def robust_goto(
@@ -172,7 +178,7 @@ def robust_goto(
             try:
                 page.wait_for_load_state("domcontentloaded", timeout=2500)
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
             page.wait_for_timeout(_rnd.randint(300, 700))
             code = resp.status if resp else 0
             if code and (code == 429 or code >= 500):
@@ -201,6 +207,7 @@ def available_engines() -> list[str]:
 
         return ["playwright"]
     except Exception:  # noqa: BLE001
+        avalee()
         return []
 
 
@@ -271,22 +278,22 @@ class BrowserSession:
             if self._page and not self._page.is_closed():
                 self._page.close()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         try:
             if self._context:
                 self._context.close()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         try:
             if self._browser and self._browser.is_connected():
                 self._browser.close()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         try:
             if self._playwright:
                 self._playwright.stop()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         _t.sleep(1)
         self._crashed = True
         return self.start()
@@ -297,19 +304,19 @@ class BrowserSession:
             if self._page and not self._page.is_closed():
                 self._page.close()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         try:
             if self._context:
                 self._context.close()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         try:
             if self._browser and self._browser.is_connected():
                 self._browser.close()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
         try:
             if self._playwright:
                 self._playwright.stop()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()

@@ -20,6 +20,7 @@ import time
 from typing import Any
 
 from jobhunter import log as _journal
+from jobhunter.log import avalee
 from jobhunter.sources import common as _commun
 from jobhunter.sources.common import (
     INCIDENTS,
@@ -117,6 +118,7 @@ def scan_makesense(limite: int = 30) -> list[dict[str, Any]]:
             try:
                 p = _commun._get_borne(client, u, headers=UA, timeout=30)
             except Exception:  # noqa: BLE001
+                avalee()
                 continue
             if p.status_code in (403, 429):
                 INCIDENTS.noter("makesense", f"HTTP {p.status_code}")

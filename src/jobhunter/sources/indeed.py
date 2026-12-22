@@ -13,6 +13,7 @@ from urllib.parse import quote
 from jobhunter import lazy as _paresseux
 from jobhunter import links as _liens
 from jobhunter import log as _journal
+from jobhunter.log import avalee
 from jobhunter.network import exiger_http
 from jobhunter.scoring import zones as _zones
 from jobhunter.sources import common as _commun
@@ -279,6 +280,7 @@ def _indeed_date(ms: int) -> str:
     try:
         s = float(ms) / 1000.0
     except Exception:  # noqa: BLE001
+        avalee()
         return ""
     if not (946684800 < s < time.time() + 86400):  # between 2000 and tomorrow
         return ""
@@ -318,7 +320,7 @@ def scan_indeed(
     try:
         depart = int(INDEED_ETAT.read_text(encoding="utf-8").strip()) % len(couples)
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     tranche = [
         couples[(depart + i) % len(couples)] for i in range(min(INDEED_BUDGET, len(couples)))
     ]
@@ -391,7 +393,7 @@ def scan_indeed(
         if persist:
             INDEED_ETAT.write_text(str((depart + fait) % len(couples)), encoding="utf-8")
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
 
     etat = "indisponible" if bloque_raison else "quota atteint" if bride else "terminé"
     _log.info(

@@ -8,6 +8,8 @@ Europe's: it runs for a profile in Europe.
 
 from typing import Any
 
+from jobhunter.log import avalee
+
 # Country names as LinkedIn, Jooble and the job boards write them.
 NOMS = {
     "fr": "France", "us": "United States", "ca": "Canada", "gb": "United Kingdom",
@@ -120,6 +122,7 @@ def parle(langue: str) -> bool:
 
         langues: Any = _P.get("langues_parlees", None)
     except Exception:  # noqa: BLE001
+        avalee()
         langues = None
     if not isinstance(langues, list) or not langues:
         return langue == "fr"

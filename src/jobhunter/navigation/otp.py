@@ -5,6 +5,8 @@ Part of jobhunter.navigation (formerly Scripts/web_nav.py, phase 3.6).
 
 from typing import Any
 
+from jobhunter.log import avalee
+
 # ── OTP / email code (SEMI-AUTOMATIC: pastes the code, highlights Verify, the human clicks) ──
 _OTP_RX_ATTR = r"(otp|passcode|one.?time|verification|verif|\bcode\b|s[eé]cur|security|token|\bpin\b|2fa|mfa|activation|confirm)"
 
@@ -73,6 +75,7 @@ def otp_present(page: Any) -> bool:
     try:
         return bool(page.evaluate(_OTP_DETECT_JS).get("otp"))
     except Exception:  # noqa: BLE001
+        avalee()
         return False
 
 
@@ -94,6 +97,7 @@ def highlight_otp_verify(page: Any) -> Any:
     try:
         return page.evaluate(_OTP_VERIFY_JS)
     except Exception:  # noqa: BLE001
+        avalee()
         return ""
 
 

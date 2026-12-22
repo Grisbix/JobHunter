@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from jobhunter import log as _journal
+from jobhunter.log import avalee
 
 _log = _journal.journal(__name__)
 
@@ -55,6 +56,7 @@ def noter(path: Path) -> None:
     try:
         empreinte = _empreinte(_texte(path))
     except Exception:  # an unreadable document: nothing to protect it against  # noqa: BLE001
+        avalee()
         return
     reg = _lire(path.parent)
     reg[path.name] = empreinte
@@ -74,6 +76,7 @@ def retouche(path: Path) -> bool:
         return _empreinte(_texte(path)) != connue
     # unreadable (open in Word, damaged): do not overwrite it either
     except Exception:  # noqa: BLE001
+        avalee()
         return True
 
 
@@ -96,6 +99,7 @@ def enregistrer(doc: Any, out: Path) -> Path:
         try:
             n = ecart(out, nouveau)
         except Exception:  # noqa: BLE001
+            avalee()
             n = -1
         _log.warning(
             f"  ✋ {out.name} retouché à la main : ta version est gardée. La nouvelle est dans "

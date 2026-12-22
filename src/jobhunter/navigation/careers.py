@@ -7,6 +7,7 @@ import importlib
 from typing import Any
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.navigation import browser as _navigateur
 from jobhunter.navigation.account import react_submit
 from jobhunter.navigation.llm import vision_pick
@@ -77,7 +78,7 @@ def smart_step(
                     page.reload(timeout=30000, wait_until="domcontentloaded")
                     page.wait_for_timeout(1500)
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
                 continue
             return {"status": "blocked", "kind": kind, "note": "anti-bot — humain requis"}
         if kind in target_kinds:
@@ -91,7 +92,7 @@ def smart_step(
                 try:
                     page.wait_for_load_state("domcontentloaded", timeout=4000)
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
                 page.wait_for_timeout(1500)
                 continue  # re-analysis after the click
         strat = strategies[attempt % len(strategies)]
@@ -147,12 +148,12 @@ def smart_step(
                                 "frame": fr.url,
                             }
                     except Exception:  # noqa: BLE001
-                        pass
+                        avalee()
             elif strat == "reload":
                 page.reload(timeout=30000, wait_until="domcontentloaded")
                 page.wait_for_timeout(2000)
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     # last resort: LLM vision (Ollama llava) — "sees" the right button
     v = vision_pick(page, task)
     if v.get("clicked"):
@@ -240,6 +241,7 @@ def search_careers(page: Any, query: str) -> dict[str, Any]:
     try:
         r = page.evaluate(_SEARCH_JS)
     except Exception:  # noqa: BLE001
+        avalee()
         return {"searched": False}
     if not r or not r.get("found"):
         return {"searched": False}
@@ -531,6 +533,7 @@ def goto_careers(page: Any) -> dict[str, Any]:
     try:
         r = page.evaluate(_DEEP_CAREER_SCAN_JS)
     except Exception:  # noqa: BLE001
+        avalee()
         r = None
 
     # If deep scan found nothing, fall back to pick_js("careers")
@@ -538,6 +541,7 @@ def goto_careers(page: Any) -> dict[str, Any]:
         try:
             r = page.evaluate(pick_js("careers"))
         except Exception:  # noqa: BLE001
+            avalee()
             return {"clicked": False, "reason": "scan_error"}
 
     if not r or not r.get("found"):
@@ -551,7 +555,7 @@ def goto_careers(page: Any) -> dict[str, Any]:
                 try:
                     page.wait_for_load_state("domcontentloaded", timeout=5000)
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
                 kind = analyze(page).get("kind", "other")
                 return {
                     "clicked": True,
@@ -563,7 +567,7 @@ def goto_careers(page: Any) -> dict[str, Any]:
                     "top5": [],
                 }
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
         return {
             "clicked": False,
             "reason": "no_career_links",
@@ -584,10 +588,10 @@ def goto_careers(page: Any) -> dict[str, Any]:
             try:
                 page.wait_for_load_state("domcontentloaded", timeout=5000)
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
             clicked = True
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     # Strategy 2: JS click via evaluate (bypasses Playwright actionability checks)
     if not clicked:
         try:
@@ -598,10 +602,10 @@ def goto_careers(page: Any) -> dict[str, Any]:
             try:
                 page.wait_for_load_state("domcontentloaded", timeout=5000)
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
             clicked = True
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     # Strategy 3: For JS-only links (no href), dispatch MouseEvent
     if not clicked and is_js_only:
         try:
@@ -617,10 +621,10 @@ def goto_careers(page: Any) -> dict[str, Any]:
             try:
                 page.wait_for_load_state("domcontentloaded", timeout=5000)
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
             clicked = True
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     # Strategy 4: If element has no href but has parent <a>, click parent
     if not clicked:
         try:
@@ -636,10 +640,10 @@ def goto_careers(page: Any) -> dict[str, Any]:
             try:
                 page.wait_for_load_state("domcontentloaded", timeout=5000)
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
             clicked = True
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     # Strategy 5: navigate directly to href if available
     if not clicked and href and not is_js_only:
         try:
@@ -654,7 +658,7 @@ def goto_careers(page: Any) -> dict[str, Any]:
             page.wait_for_timeout(3500)
             clicked = True
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
 
     if not clicked:
         return {
@@ -785,6 +789,7 @@ def fetch_sitemap_careers(page: Any, base_url: str = "") -> list[Any]:
         try:
             origin = page.evaluate("() => window.location.origin")
         except Exception:  # noqa: BLE001
+            avalee()
             origin = ""
     if origin:
         sitemap_urls = [
@@ -837,6 +842,7 @@ def fetch_sitemap_careers(page: Any, base_url: str = "") -> list[Any]:
             if results:
                 break
         except Exception:  # noqa: BLE001
+            avalee()
             continue
     return results
 
@@ -850,6 +856,7 @@ def drill_to_offer(page: Any, role_hint: str = "", job_rx: str = "") -> dict[str
     try:
         r = page.evaluate(_drill_js(role_hint, job_rx))
     except Exception:  # noqa: BLE001
+        avalee()
         return {"clicked": False}
     if not r or not r.get("found"):
         return {"clicked": False}
@@ -879,7 +886,7 @@ def find_offer(page: Any, role_hint: str = "", max_tries: int = 3) -> Any:
         try:
             page.wait_for_timeout(2000)
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     ats = detect_ats(page)
     last = {}
     for attempt in range(max(1, max_tries)):
@@ -989,6 +996,7 @@ def homepage_fallback(
                 (_racine.scripts() / "homepages.json").read_text(encoding="utf-8")
             ).get(entreprise)
         except Exception:  # noqa: BLE001
+            avalee()
             hp = None
     if not hp:  # 2) on-the-fly resolution (guesses the domain + validates over HTTP)
         try:
@@ -1014,8 +1022,9 @@ def homepage_fallback(
                     # unreadable, hence rebuilt from scratch at the next scan.
                     importlib.import_module("jobhunter.programs.util").jwrite(_hp_f, c)
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
         except Exception:  # noqa: BLE001
+            avalee()
             hp = None
     if not hp:
         return {"ok": False, "note": "no_homepage"}

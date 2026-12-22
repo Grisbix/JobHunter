@@ -43,6 +43,7 @@ from pathlib import Path
 from jobhunter import links as _liens
 from jobhunter import profile as _profil
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.programs import util as _jutil_m
 
 # Windows console = cp1252 → the emoji/accent prints (describe_page, fill…) raised
@@ -51,7 +52,7 @@ try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]  # console : TextIOWrapper
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]  # console : TextIOWrapper
 except Exception:  # noqa: BLE001
-    pass
+    avalee()
 
 
 def _unquote_path(u):
@@ -181,7 +182,7 @@ def autofill(page):
                 loc.fill(val, timeout=2000)
             filled += 1
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     filled += fill_selects_radios(page)  # title, country, level through <select>/radio
     # No password field is filled: project rule (ADR 0005).
     return filled
@@ -201,7 +202,7 @@ def _select_match(loc, val):
                 loc.select_option(index=i, timeout=2000)
                 return True
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return False
 
 
@@ -236,7 +237,7 @@ def fill_selects_radios(page):
     try:
         n += int(page.evaluate(js) or 0)
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return n
 
 
@@ -250,7 +251,7 @@ def upload_files(page, cv, letter):
             inputs.nth(i).set_input_files(files[i], timeout=3000)
             done.append(Path(files[i]).name)
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     if n == 1 and cv and Path(cv).exists():  # single input -> at least CV
         pass
     return done
@@ -287,7 +288,7 @@ def try_open_form(page):
             page.wait_for_timeout(2500)
             return label
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return ""
 
 
@@ -322,6 +323,7 @@ def highlight_submit(page):
     try:
         return page.evaluate(js, SUBMIT_RX)
     except Exception:  # noqa: BLE001
+        avalee()
         return ""
 
 
@@ -435,7 +437,7 @@ def _decision_pilote(ui, page, d, marquer):
             try:
                 page.goto(d["url"], timeout=45000)
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
 
 
 def main(argv=None):
@@ -623,7 +625,7 @@ def main(argv=None):
                         "🚀 TURBO : images/polices/pubs bloquées (plus rapide). --no-turbo pour désactiver."
                     )
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
         except Exception as e:  # noqa: BLE001
             print(f"\n! Échec lancement Chrome: {type(e).__name__}: {e}")
             return
@@ -698,7 +700,7 @@ def main(argv=None):
                                 else:
                                     writeback(d["url"], link_status="MORT")
                             except Exception:  # noqa: BLE001
-                                pass
+                                avalee()
                             if hf.get("ok"):
                                 print(
                                     f"  🏠 fallback: {hf['homepage']} → carrières={hf.get('careers')} → {hf.get('kind', '?')}"
@@ -783,7 +785,7 @@ def main(argv=None):
                             try:
                                 print("  🗺️ " + describe_page(page).replace("\n", "\n  "))
                             except Exception:  # noqa: BLE001
-                                pass
+                                avalee()
                         # task targeted by intent: apply (opens the form), handles register if detected
                         r = smart_step(page, task="apply", max_tries=5)
                         # dead page (ATS 404 / offer filled) → BASE PIPELINE homepage→careers
@@ -800,7 +802,7 @@ def main(argv=None):
 
                                     writeback(d["url"], hf.get("homepage"), "HOMEPAGE_FALLBACK")
                                 except Exception:  # noqa: BLE001
-                                    pass
+                                    avalee()
                                 r = smart_step(page, task="apply", max_tries=4)
                         # corporate homepage -> Carrières/Nous rejoindre section before offer/login
                         if r["status"] == "stuck" and r["kind"] in ("other", "offer_list"):
@@ -875,7 +877,7 @@ def main(argv=None):
                                 "  ⏳ aucun champ visible (form dynamique non rendu) — vérifie à la main"
                             )
                     except Exception:  # noqa: BLE001
-                        pass
+                        avalee()
                     # UNIVERSAL FILLING: all the fields + selects + radios + T&Cs + all the docs
                     try:
                         from jobhunter.navigation import fill_application
@@ -943,7 +945,7 @@ def main(argv=None):
                             )
                             ui.evenement("bloque", raison="code reçu par courriel")
                     except Exception:  # noqa: BLE001
-                        pass
+                        avalee()
                     while True:
                         if getattr(args, "fast", False):
                             prompt = f"  ⚡[{seen}/{total}] {d['comp'][:24]} → clique ENVOYER puis [Entrée]=✅suivant  [k]saut [q]quit > "
@@ -993,7 +995,7 @@ def main(argv=None):
                     try:
                         mark(ws, d, ix, "ERREUR SKIP")
                     except Exception:  # noqa: BLE001
-                        pass
+                        avalee()
                     continue
         print("\nFini. Toutes les offres parcourues.")
         # Do NOT close Chrome until you have validated/clicked Send.

@@ -22,6 +22,7 @@ import json
 from pathlib import Path
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.storage import atomic as _atomique
 
 HERE = _racine.scripts()
@@ -34,6 +35,7 @@ def _lire(chemin):
         d = json.loads(Path(chemin).read_text(encoding="utf-8"))
         return d if isinstance(d, dict) else {}
     except Exception:  # noqa: BLE001
+        avalee()
         return {}
 
 
@@ -41,6 +43,7 @@ def _vivant(rec, jour):
     try:
         return (jour - datetime.date.fromisoformat(rec["d"])).days < DUREE_JOURS
     except Exception:  # noqa: BLE001
+        avalee()
         return False
 
 

@@ -16,6 +16,8 @@ from __future__ import annotations
 import os
 import sys
 
+from jobhunter.log import avalee
+
 
 def main() -> int:
     """Opens the web window; without a profile it shows the welcome (3.78)."""
@@ -71,7 +73,7 @@ def _dire_pourquoi(raison: str) -> None:
         messagebox.showerror("JobHunter", texte, parent=racine)
         racine.destroy()
     except Exception:  # noqa: BLE001 — no display either: the message went to stderr
-        pass
+        avalee()
 
 
 if __name__ == "__main__":

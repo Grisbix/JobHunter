@@ -22,6 +22,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 
 from jobhunter import root as _racine
 from jobhunter.documents import generated as _generes
+from jobhunter.log import avalee
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]  # console : TextIOWrapper
 
@@ -98,7 +99,7 @@ def _entreprises_by_letter():
                 p = jutil.chemin_de(u)
                 out[p.stem] = (x.get("entreprise") or "").strip()
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return out
 
 
@@ -245,6 +246,7 @@ def fix_doc(path, ent="", dry=False):
     try:
         doc = Document(str(path))
     except Exception:  # noqa: BLE001
+        avalee()
         return False
     changed = corriger(doc, ent)
     if changed and not dry and not enregistrer(doc, path):
@@ -265,6 +267,7 @@ def dater(chemin: Path) -> bool:
     try:
         doc = Document(str(docx))
     except Exception:  # noqa: BLE001
+        avalee()
         return False
     if not _dater(doc) or not enregistrer(doc, docx):
         return False

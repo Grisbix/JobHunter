@@ -8,6 +8,7 @@ from typing import Any
 
 from jobhunter import log as _journal
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.sources import common as _commun
 from jobhunter.sources import quota as _quota
 from jobhunter.sources import seasonal as _saisonnier
@@ -165,6 +166,7 @@ def fetch_france_travail(par_mot: int = 50) -> list[dict[str, Any]]:
                 continue
             res = r.json().get("resultats") or []
         except Exception:  # noqa: BLE001
+            avalee()
             continue
         got = 0
         for j in res:

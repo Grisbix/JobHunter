@@ -15,6 +15,8 @@ import json
 import re
 from typing import Any
 
+from jobhunter.log import avalee
+
 _RX_LDJSON = re.compile(
     r"<script[^>]+type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script>", re.S | re.I
 )
@@ -114,6 +116,7 @@ def _sitemaps(httpx: Any, hote: str) -> list[str]:
         )
         declares = re.findall(r"(?im)^\s*sitemap:\s*(\S+)", r.text) if r.status_code == 200 else []
     except Exception:  # noqa: BLE001
+        avalee()
         declares = []
     return declares[:5] or [hote + "/sitemap.xml"]
 
@@ -141,6 +144,7 @@ def flux_jsonld(httpx: Any, url: str) -> tuple[str, int] | None:
         try:
             r = _commun._get_borne(httpx, u, timeout=20, headers=_commun.UA, follow_redirects=True)
         except Exception:  # noqa: BLE001
+            avalee()
             return None
         time.sleep(PAUSE)
         return str(r.text) if r.status_code == 200 else None

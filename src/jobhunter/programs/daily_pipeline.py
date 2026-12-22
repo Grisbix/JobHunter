@@ -58,6 +58,7 @@ Run:
 """
 
 import argparse
+import contextlib
 import os
 import re
 import subprocess
@@ -65,6 +66,7 @@ import sys
 import threading
 import time
 
+from jobhunter import alerts as _alertes
 from jobhunter import collect_policy
 from jobhunter import frozen as _gele
 from jobhunter import profiles as _profils
@@ -115,6 +117,7 @@ _COMPTEURS = {
     "postings": re.compile(r"(\d+)\s+annonce\(s\)\s+gard"),
     "site": re.compile(r"(\d+)\s+offre\(s\)\s+retrouvee"),
     "docs": re.compile(r"(\d+)\s*/\s*\d+\s+offres\s+[ée]quip"),
+    "pdf": re.compile(r"(\d+)\s+sans\s+PDF"),
     "controle": re.compile(r"(\d+)\s+[àa]\s+revoir"),
     "cv_faits": re.compile(r"(\d+)\s+\.docx\s+refaits"),
 }
@@ -226,6 +229,22 @@ def copie_hors_disque():
     return None
 
 
+def compacter_base():
+    """Gives the queue's empty space back to the disk (storage.queue.compacter); a failure
+    is only a line of the log: the next run tries again."""
+    import sqlite3
+
+    from jobhunter.storage import queue as queue_io
+
+    try:
+        rendus = queue_io.compacter()
+    except (OSError, sqlite3.Error, queue_io.VerrouIndisponible) as e:
+        print(f"! base non compactee : {type(e).__name__}: {e}")
+        return
+    if rendus:
+        print(f"base compactee : {rendus / 1e6:.0f} Mo rendus au disque")
+
+
 def archiver_vieilles(a):
     """Archives the untouched offers older than the retention (storage.retention).
 
@@ -286,11 +305,14 @@ def etape(nom, args, cle, timeout=5400):
         # (browser) kept the output open and the read below
         # waited for their end. taskkill /T takes the descendants with it.
         if os.name == "nt":
-            subprocess.run(
-                ["taskkill", "/PID", str(p.pid), "/T", "/F"],
-                capture_output=True,
-                stdin=subprocess.DEVNULL,
-            )
+            # Bounded: a taskkill that hangs must not keep p.kill() from running.
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                subprocess.run(
+                    ["taskkill", "/PID", str(p.pid), "/T", "/F"],
+                    capture_output=True,
+                    stdin=subprocess.DEVNULL,
+                    timeout=30,
+                )
         p.kill()
 
     minuterie = threading.Timer(timeout, _stop)
@@ -421,17 +443,18 @@ def main(argv=None):
     from jobhunter import collect_state as _etat
 
     if a.rapide:  # a wiring test on a sample is not the morning collection
-        return _executer(a, journal)[0]
+        return _executer(a, journal, [])[0]
     _etat.debut(_execution.courant(), str(journal))
     try:
-        rc, erreurs = _executer(a, journal)
+        a_voir: list[dict] = []
+        rc, erreurs = _executer(a, journal, a_voir)
     except BaseException as e:  # noqa: BLE001 — recorded, then raised again
         _etat.plantage(type(e).__name__)
         raise
     if rc == 3:
         _etat.plantage(erreurs[0])
     else:
-        _etat.fin(rc, erreurs)
+        _etat.fin(rc, erreurs, alertes=a_voir)
     return rc
 
 
@@ -448,8 +471,10 @@ def _prendre_verrou_pipeline(attente=900):
     return True
 
 
-def _executer(a, journal):
-    """The run itself. Returns (exit code, names of the steps in error)."""
+def _executer(a, journal, a_voir):
+    """The run itself. Returns (exit code, names of the steps in error).
+
+    `a_voir` receives the alerts the application shows (jobhunter.alerts)."""
     if not _prendre_verrou_pipeline():
         print("! Une mise à jour de JobHunter est en cours depuis 15 min : pipeline reporté.")
         return 3, ["mise à jour de JobHunter en cours"]
@@ -716,6 +741,19 @@ def _executer(a, journal):
         )
         code, n, _ = etape("5a/5 CV — faits du CV mis a jour", refaire, "cv_faits", timeout=60 * 60)
         bilan.append(("cv a jour", code, n))
+        # 5a2: a document left in Word format is converted here, whatever failed when it
+        # was made (LibreOffice busy, a crash), and what still has no PDF is an alert:
+        # from 17 to 22/12/2026 none came out and every line of this summary said « ok ».
+        if not a.rapide:
+            code, n, _ = etape(
+                "5a2/5 PDF manquants",
+                ["-m", "jobhunter.programs.sync_docs"],
+                "pdf",
+                timeout=30 * 60,
+            )
+            bilan.append(("pdf manquants", code, n))
+            if n:
+                a_voir.append({"code": _alertes.PDF, "n": n, "depuis": time.strftime("%Y-%m-%d")})
         # 5b: what will really be sent (readable PDF, one page, contact details, filled
         # template). Read-only; a folder to review must not be sent as is.
         code, n, _ = etape(
@@ -727,6 +765,16 @@ def _executer(a, journal):
         if n:
             alertes.append(f"{n} dossier(s) a revoir avant envoi — python JobHunter.pyw check")
         bilan.append(("controle dossiers", code, n))
+
+    if not a.rapide:
+        # Read-only on the yield log, after the day's collections wrote theirs.
+        from jobhunter.sources import source_yield
+
+        a_voir += _alertes.sources(
+            source_yield.lire_journal(_racine.dans(_racine.scripts(), "_rendement.jsonl"))
+        )
+        compacter_base()
+    alertes += [_alertes.texte(x) for x in a_voir]
 
     print(f"\n{'═' * 62}\nBILAN")
     for nom, code, n in bilan:

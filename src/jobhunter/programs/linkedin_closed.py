@@ -39,6 +39,7 @@ import sys
 import time
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.programs import util as jutil
 from jobhunter.storage import applications as _suivi_io_m
 from jobhunter.storage import queue as queue_io
@@ -142,6 +143,7 @@ def _memoire():
     try:
         return json.loads(ETAT.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
+        avalee()
         return {}
 
 
@@ -152,6 +154,7 @@ def _frais(entree, jours):
     try:
         vu = _dt.date.fromisoformat(entree["date"])
     except Exception:  # noqa: BLE001
+        avalee()
         return False
     return (_dt.date.today() - vu).days < jours
 

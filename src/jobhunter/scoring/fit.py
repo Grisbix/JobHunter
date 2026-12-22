@@ -19,16 +19,19 @@ import sys
 from dataclasses import dataclass
 from typing import Any
 
+from jobhunter.log import avalee
+
 try:
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]  # console : TextIOWrapper
 except Exception:  # noqa: BLE001
-    pass
+    avalee()
 
 import importlib
 
 from jobhunter import lazy as _paresseux
 from jobhunter import profile as _P
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.paths import CV_MODELES as CV_ATS
 from jobhunter.scoring import lexicon as _lexique
 from jobhunter.scoring import weights as _poids
@@ -66,6 +69,7 @@ def cv_text(variant_key: str) -> str:
 
         return " ".join(texte_fichier(p).split("\n")).lower()
     except Exception:  # noqa: BLE001
+        avalee()
         return ""
 
 

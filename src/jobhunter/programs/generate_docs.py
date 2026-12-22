@@ -11,6 +11,7 @@ import sys
 from typing import Any
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]  # console : TextIOWrapper
 
@@ -148,6 +149,7 @@ def main(argv=None):
                     )
                 )
         except Exception:  # noqa: BLE001
+            avalee()
             return False
         m = _RX_OBJET.search(t)
         if not m:
@@ -187,6 +189,7 @@ def main(argv=None):
                     )
                 )
         except Exception:  # noqa: BLE001
+            avalee()
             return False
         # The END-of-sentence full stop is followed by a blank. Without this condition, the
         # capture stopped at the first full stop met: "Chargé.e de mission"
@@ -280,9 +283,10 @@ def main(argv=None):
         return
 
     from jobhunter.documents import cv_une_page, tailor_letter, to_pdf
+    from jobhunter.documents.offer import offre_document
     from jobhunter.scoring.language import langue_offre
 
-    done = 0
+    done = sans_pdf = 0
     n_en = 0
     for i, x in enumerate(todo):
         # The language is read on the POSTING, not on the country: a Paris offer
@@ -291,26 +295,7 @@ def main(argv=None):
         # English, 388 of them in Île-de-France.
         lg = langue_offre(x.get("poste"), x.get("description"), x.get("localisation"))
         n_en += lg == "en"
-        # MISSIONS: the dedicated field ONLY, never the raw description.
-        # The letter quotes this text between parentheses — "Les missions que vous
-        # décrivez (…) font écho à ces expériences". But the first 400
-        # characters of a posting are almost always the presentation of
-        # the company: the letter for EY Geneva quoted "At EY, we're all in
-        # to shape your future with confidence…", i.e. EY's slogan
-        # sent back to EY, and cut in the middle of a word ("a better wor").
-        # Without real missions, the sentence is simply left out.
-        offer = dict(
-            company=x["entreprise"],
-            role=x["poste"],
-            offer_text=f"{x['poste']} {x.get('description', '')}",
-            lieu=x.get("localisation") or "",
-            missions=(x.get("missions") or "")[:400],
-            profil=(x.get("profil") or "")[:300],
-            domaine=x.get("domaine", ""),
-            # The recipient, when the posting names them. tailor_letter
-            # then opens with "Monsieur X," instead of the generic one.
-            rh=x.get("rh"),
-        )
+        offer = offre_document(x)
         try:
             # in --cv-generique mode the CV exists but it is a template: we REPLACE it
             if (
@@ -323,6 +308,7 @@ def main(argv=None):
                 cv, pdf = cv_une_page(offer, nom=noms_cv.get(id(x)), langue=lg)
                 if cv:
                     x["cv"] = _u(pdf or cv)
+                    sans_pdf += pdf is None
             # in --sans-source mode the PDF exists: we REPLACE it (stale subject)
             if (
                 a.url
@@ -336,6 +322,7 @@ def main(argv=None):
                 if lt:
                     pdf = to_pdf(lt)
                     x["lettre"] = _u(pdf or lt)
+                    sans_pdf += pdf is None
             done += 1
             print(f"  ✅ [{i + 1}/{len(todo)}] {x['entreprise'][:28]} — {x['poste'][:40]}")
         except Exception as e:  # noqa: BLE001
@@ -344,6 +331,9 @@ def main(argv=None):
             jutil.jwrite(QUEUE, q)  # checkpoint
     jutil.jwrite(QUEUE, q)
     print(f"\n{done}/{len(todo)} offres équipées (CV+lettre générés, liens à jour).")
+    if sans_pdf:
+        # Not a detail: a Word file is not what gets sent (12/2026: 262 of them, unseen).
+        print(f"! {sans_pdf} document(s) sans PDF — LibreOffice absent ou en échec.")
     if n_en:
         print(f"   dont {n_en} en ANGLAIS (annonce rédigée en anglais).")
 

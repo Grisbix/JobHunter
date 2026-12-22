@@ -57,6 +57,7 @@ from jobhunter import frozen as _gele
 from jobhunter import profiles as _profils
 from jobhunter import root as _racine
 from jobhunter import signature as _sig
+from jobhunter.log import avalee
 from jobhunter.network import exiger_http
 from jobhunter.storage import lock as _verrou
 
@@ -244,6 +245,7 @@ def prete(version, timeout=5):
         _get(ASSET_URL.format(version, nom), timeout)
         return True
     except Exception:  # noqa: BLE001
+        avalee()
         return False
 
 
@@ -342,6 +344,7 @@ def nouvelle_version(timeout=5, intervalle_h=24):
         DERNIERE_VERIF.write_text(f"{time.strftime('%Y-%m-%d %H:%M')}|{distante}", encoding="utf-8")
         return distante or None
     except Exception:  # noqa: BLE001
+        avalee()
         return None
 
 
@@ -405,6 +408,7 @@ def signaler_reglages():
             json.loads(p_moi.read_text(encoding="utf-8")),
         )
     except Exception:  # noqa: BLE001
+        avalee()
         return
     if manque:
         print(
@@ -484,8 +488,8 @@ def signaler_tache_ancienne():
         cmd = ["crontab", "-l"]
         lanceur = "./launchers/schedule.sh"
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
-    except OSError:
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
         # No crontab on this system (a container, some Linux installs): nothing is
         # scheduled, so nothing old to report. It used to fail the update's check.
         return False
@@ -976,11 +980,12 @@ def reference_installee(version):
         try:
             return json.loads(MANIFESTE.read_text(encoding="utf-8")), "manifeste"
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
     try:
         data = _get(TAG_URL.format(version), 60)
         return {rel: _sha(b) for rel, b in fichiers_du_zip(data).items()}, f"v{version}"
     except Exception:  # noqa: BLE001
+        avalee()
         return {}, None
 
 

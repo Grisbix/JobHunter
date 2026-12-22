@@ -22,6 +22,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from jobhunter.log import avalee
+
 CONFIRME = "confirmé"
 INCERTAIN = "incertain"
 
@@ -112,13 +114,14 @@ def _lire(page: Any) -> tuple[str, str, bool]:
         try:
             morceaux.append(cadre.inner_text("body", timeout=2000)[:20000])
         except Exception:  # noqa: BLE001
+            avalee()
             continue
     formulaire = False
     try:
         r = page.evaluate(_FORMULAIRE_JS)
         formulaire = bool(r.get("bouton")) or int(r.get("champs") or 0) >= 3
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return "\n".join(morceaux), str(page.url or ""), formulaire
 
 
@@ -152,4 +155,5 @@ def capturer_preuve(page: Any, chemin: Path) -> str | None:
         page.screenshot(path=str(chemin), full_page=True, timeout=15000)
         return str(chemin)
     except Exception:  # noqa: BLE001
+        avalee()
         return None

@@ -24,6 +24,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from jobhunter.log import avalee
+
 ROBOTS_RESPECTER = "respecter"
 ROBOTS_INDICATION = "indication"
 ATTENTE_REFUS_DEFAUT = 30
@@ -37,6 +39,7 @@ def _section() -> dict[str, Any]:
 
         section = profile.charger().get("collecte") or {}
     except Exception:  # noqa: BLE001 — no profile, unreadable profile: the defaults
+        avalee()
         return {}
     return section if isinstance(section, dict) else {}
 

@@ -23,6 +23,8 @@ Run:
 import re
 import sys
 
+from jobhunter.log import avalee
+
 # Function words: frequent, short, and specific to each language.
 _FR = (
     r"\b(le|la|les|des|du|une|un|et|ou|dans|pour|avec|sur|par|au|aux|ce|cette"
@@ -93,6 +95,7 @@ def langue_offre(
 
             z = zone_france(L)
         except Exception:  # noqa: BLE001
+            avalee()
             z = None
         if z is not None and z not in (INTERNATIONAL, INCONNU):
             return "fr"  # a French place, whatever the zone

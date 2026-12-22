@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)  # type: ignore[union-attr]  # console : TextIOWrapper
 
@@ -240,7 +241,7 @@ def count_jobs(kind, data):
         if kind == "breezy":
             return len(data) if isinstance(data, list) else 0
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return 0
 
 
@@ -261,7 +262,7 @@ def titles(kind, data, n=3):
         if kind == "breezy":
             return [j.get("name", "") for j in data[:n]]
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return []
 
 
@@ -274,6 +275,7 @@ def probe(kind, slug):
             return None
         data = r.text if kind == "personio" else r.json()
     except Exception:  # noqa: BLE001
+        avalee()
         return None
     n = count_jobs(kind, data)
     if n <= 0:

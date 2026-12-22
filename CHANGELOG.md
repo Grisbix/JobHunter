@@ -4,6 +4,17 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.103.0 — 2026-12-22
+
+Breakdowns are now said out loud, and a redone letter keeps its country's manners.
+
+- **« Check the collection » on the home screen.** When the morning run cannot make PDFs, or when a source has brought nothing or has been refused for five collections in a row, the home screen says so for two weeks, and Settings, « Dernière collecte », keeps the full list. Until now this was a line in a log: no PDF came out for five days, and no V.I.E for three weeks, under a summary that said « ok ».
+- **Missing PDFs are made again every morning**, whatever stopped them the day before.
+- **A redone letter keeps its place.** For an offer in the United States or Canada, « Dear Hiring Manager » turned into « Dear Sir or Madam » when the letter was made again, and was wrong from the start for a V.I.E there. An offer added by its link in English also got a French CV and letter.
+- **A smaller queue file.** The room left by removed offers is given back to the disk: 159 MB became 78 MB in a real queue.
+- **Ignored errors leave a trace.** 310 places in the engine skipped an error without a word. Each now writes one line in the run's log, and the application keeps its own log for 14 days (`_logs/app_<date>.log`).
+- **Outside commands have a time limit**, so a Windows tool that hangs no longer holds JobHunter.
+
 ## 3.102.0 — 2026-12-22
 
 A real search for seasonal work, PDFs that come out again, and closed V.I.E offers that leave.

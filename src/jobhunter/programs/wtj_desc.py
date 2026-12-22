@@ -30,6 +30,7 @@ import sys
 import time
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.scoring import history as _historique
 from jobhunter.sources.common import completer_contrat
 
@@ -87,6 +88,7 @@ def description(url, client, essais=2):
             try:
                 o = json.loads(bloc)
             except Exception:  # noqa: BLE001
+                avalee()
                 continue
             # Only one block carries @type JobPosting; the other is a FAQPage
             # without a useful description.

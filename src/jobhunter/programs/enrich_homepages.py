@@ -17,6 +17,7 @@ import unicodedata
 import httpx
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.programs import util as _jutil_m
 from jobhunter.storage import queue as queue_io
 
@@ -133,6 +134,7 @@ def valid(url, name):
         # + sitemap + robots) finds the careers section itself.
         return str(r.url).rstrip("/")
     except Exception:  # noqa: BLE001
+        avalee()
         return None
 
 
@@ -168,6 +170,7 @@ def _ddg_results(query):
             if urls:
                 break
         except Exception:  # noqa: BLE001
+            avalee()
             continue
     return urls
 
@@ -194,6 +197,7 @@ def search_homepage(name):
                     if rr.status_code < 400:
                         return str(rr.url).rstrip("/")
             except Exception:  # noqa: BLE001
+                avalee()
                 continue
     return None
 

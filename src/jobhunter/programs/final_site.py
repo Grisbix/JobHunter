@@ -41,6 +41,7 @@ import time
 
 from jobhunter import links as _liens
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.text import sans_accent
 
 HERE = _racine.scripts()
@@ -141,6 +142,7 @@ def lire_flux(kind, slug, requete=""):
             return None
         d = r.json()
     except Exception:  # noqa: BLE001
+        avalee()
         return None
     out = []
     try:
@@ -179,6 +181,7 @@ def lire_flux(kind, slug, requete=""):
                     )
                 )
     except Exception:  # noqa: BLE001
+        avalee()
         return None
     return [x for x in out if x[0] and x[1]]
 
@@ -241,6 +244,7 @@ def _wd_jobs(tenant, hote, site, texte="", limite=20):
             )
         )
     except Exception:  # noqa: BLE001
+        avalee()
         return None
 
 
@@ -268,13 +272,13 @@ def _wd_vitrine(tenant, hote, site):
         for bloc in lire(base + "/sidebar") or []:
             morceaux += [str(bloc.get(k) or "") for k in ("title", "text", "altText")]
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     try:
         chemin = _wd_jobs(tenant, hote, site, limite=1).json()["jobPostings"][0]["externalPath"]
         d = lire(base + chemin) or {}
         morceaux.append((d.get("hiringOrganization") or {}).get("name") or "")
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     return _sans_accent(re.sub(r"<[^>]+>", " ", " ".join(morceaux)))
 
 
@@ -319,6 +323,7 @@ def flux_workday(entreprise):
                 try:
                     ok = r is not None and r.status_code == 200 and (r.json() or {}).get("total")
                 except Exception:  # noqa: BLE001
+                    avalee()
                     ok = False
                 if not ok:
                     continue
@@ -424,6 +429,7 @@ def charger_etat():
     try:
         return json.loads(ETAT.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
+        avalee()
         return {}
 
 
@@ -431,6 +437,7 @@ def _age(date, jour):
     try:
         return (jour - datetime.date.fromisoformat(date)).days
     except Exception:  # noqa: BLE001
+        avalee()
         return RESONDE_JOURS
 
 
@@ -542,7 +549,7 @@ def main(argv=None):
             try:
                 etat[e] = f.result()
             except Exception:  # noqa: BLE001
-                pass  # probed again at the next pass
+                avalee()  # probed again at the next pass
             if n % 25 == 0:
                 # Written along the way: the pipeline may cut the step.
                 ETAT.write_text(json.dumps(etat, ensure_ascii=False, indent=1), encoding="utf-8")

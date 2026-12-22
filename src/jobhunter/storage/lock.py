@@ -25,6 +25,7 @@ import time as _time
 from pathlib import Path
 
 from jobhunter import log as _journal
+from jobhunter.log import avalee
 
 _log = _journal.journal(__name__)
 
@@ -205,6 +206,7 @@ def prendre_verrou(
             champs = v.read_text(encoding="utf-8").split()
             tenu_par = champs[0]
         except Exception:  # noqa: BLE001
+            avalee()
             champs, tenu_par = [], ""
         try:
             pose = float(champs[1])
@@ -244,6 +246,7 @@ def prendre_verrou(
             try:
                 qui = v.read_text(encoding="utf-8").split()[0]
             except Exception:  # noqa: BLE001
+                avalee()
                 qui = "?"
             _log.info(f"… {v.name} tenu par le PID {qui} — j'attends (max {attente}s)")
             prevenu = True

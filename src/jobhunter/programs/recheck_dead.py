@@ -22,6 +22,7 @@ import sys
 import time
 
 from jobhunter import root as _racine
+from jobhunter.log import avalee
 from jobhunter.navigation.browser import lancer as _lancer
 from jobhunter.programs import util as jutil
 from jobhunter.storage import queue as queue_io
@@ -67,6 +68,7 @@ def linkedin_fast(url):
             follow_redirects=True,
         )
     except Exception:  # noqa: BLE001
+        avalee()
         return None
     if r.status_code == 404:
         return "EXPIREE", "guest 404 (offre retiree)"
@@ -87,7 +89,7 @@ def classify(page, url):
     try:
         dismiss_cookies(page)
     except Exception:  # noqa: BLE001
-        pass
+        avalee()
     time.sleep(1.0)
     a = analyze(page)
     if a.get("captcha") or a.get("blocked"):
@@ -143,7 +145,7 @@ def main(argv=None):
                 if (today - datetime.date.fromisoformat(chk)).days < a.fresh_days:
                     continue
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
         if a.canal == "linkedin":
             if "linkedin.com" not in x["url"]:
                 continue
@@ -180,7 +182,7 @@ def main(argv=None):
 
                 block_resources(c, images=False)
             except Exception:  # noqa: BLE001
-                pass
+                avalee()
             return c, pg
 
         ctx, page = launch()
@@ -204,7 +206,7 @@ def main(argv=None):
                         try:
                             ctx.close()
                         except Exception:  # noqa: BLE001
-                            pass
+                            avalee()
                         try:
                             ctx, page = launch()
                             note += " (navigateur relancé)"
@@ -253,11 +255,11 @@ def main(argv=None):
                     page = ctx.new_page()
                     old_page.close()
                 except Exception:  # noqa: BLE001
-                    pass
+                    avalee()
         try:
             ctx.close()
         except Exception:  # noqa: BLE001
-            pass
+            avalee()
 
     if not a.dry:
         jutil.jwrite(QUEUE, q)

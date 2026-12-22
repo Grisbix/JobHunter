@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from jobhunter.log import avalee
+
 # What the connection test found (sources.connexion.Resultat.etat), said plainly.
 MESSAGES_TEST = {
     "ok": "{nom} : connexion vérifiée, la clé fonctionne.",
@@ -177,6 +179,7 @@ def statistiques(
         try:
             return bool(u) and bool(existe(u))
         except Exception:  # noqa: BLE001 — an unreadable path counts as absent
+            avalee()
             return False
 
     def description(o: Any) -> str:
