@@ -101,7 +101,66 @@ def skills_in(text: str | None) -> set[str]:
 # A digit after "." or "," is a decimal ("3.5 ans") only when a digit comes before
 # the separator: "réglementaires.6 à 9 ans" is a sentence glued to the next one.
 _EXP_NUM = re.compile(
-    r"(?<!\d)(?<!\d[.,])(\d{1,2})\s*(?:\+|ans?|an\b|années?|years?|yrs?)\+?", re.I
+    r"(?<!\d)(?<!\d[.,])(\d{1,2})\s*(?:\+\s*(?:jahre?n?|años?)|\+|ans?|an\b|années?|years?|yrs?|jahre?n?|años?)\+?",
+    re.I,
+)
+# Numbers written out: « minimum six years of experience », « au moins cinq (5) ans »,
+# « mindestens drei Jahre ». 453 mentions in English alone on the real queue
+# (2026-12-22), all read as « nothing asked ». Turned into digits before the search,
+# only in front of a unit of years.
+_NOMBRES = {
+    m: n
+    for n, mots in {
+        1: "one un une ein eine einem uno",
+        2: "two deux zwei dos",
+        3: "three trois drei tres",
+        4: "four quatre vier cuatro",
+        5: "five cinq fünf cinco",
+        6: "six sechs seis",
+        7: "seven sept sieben siete",
+        8: "eight huit acht ocho",
+        9: "nine neuf neun nueve",
+        10: "ten dix zehn diez",
+        12: "twelve douze zwölf doce",
+        15: "fifteen quinze fünfzehn quince",
+    }.items()
+    for m in mots.split()
+}
+_MOTS_NOMBRES = "|".join(sorted(_NOMBRES, key=len, reverse=True))
+_EXP_UNITE = r"(?:ans?\b|années?|years?|yrs?|jahr|años?)"
+_EXP_EN_LETTRES = re.compile(
+    rf"\b({_MOTS_NOMBRES})\b(?:\s*\(\s*\d{{1,2}}\s*\))?"
+    rf"(?=\s*\+?\s*(?:(?:-|–|to|or|and|à|a|ou|et|bis|oder|und|o|y)\s*(?:ca\.?\s*)?"
+    rf"(?:{_MOTS_NOMBRES}|\d{{1,2}})\b(?:\s*\(\s*\d{{1,2}}\s*\))?\s*)?(?:or\s+more\s+)?{_EXP_UNITE})"
+)
+# « 3-jährige Berufserfahrung », « dreijährige Erfahrung » -> « 3 jahre … »
+_EXP_JAEHRIG = re.compile(rf"\b(\d{{1,2}}|{_MOTS_NOMBRES})[-\s]?jährig\w*")
+_EXP_OU_PLUS = re.compile(r"\b(\d{1,2})\s+or\s+more\s+(?=years?)")
+# « between 2 and 4 years » asks for 2, like « 2 to 4 ».
+_EXP_ENTRE = re.compile(
+    r"\b(?:between|entre|zwischen)\s+(\d{1,2})\s+(?:and|et|und|y)\s+(?:ca\.?\s*)?\d{1,2}\s*"
+    rf"(?={_EXP_UNITE})"
+)
+# A CEILING asks for nothing: « up to three years of experience » is a junior's posting.
+_EXP_AU_PLUS = re.compile(
+    r"\b(?:up to|no more than|not more than|less than|fewer than|at most|a maximum of|"
+    r"jusqu'à|jusqu'a|moins de|maximum(?: de)?|bis zu|höchstens|maximal|weniger als|hasta|"
+    r"menos de|como máximo)\W*$"
+)
+_EXP_AU_PLUS_APRES = re.compile(
+    r"^\W*(?:maximum|max\b|or less|or fewer|ou moins|oder weniger|o menos)"
+)
+# German puts the word after the number, with no « of »: « 3 Jahre einschlägige
+# Berufserfahrung »; or before it, « Berufserfahrung (mind. 3 Jahre) ». Asked for right
+# there, in the same sentence: German postings are full of other years (the firm's
+# « seit 25 Jahren », a contract « für 2 Jahre », a « dreijährige Ausbildung »).
+_EXP_DE_APRES = re.compile(
+    r"^[\s)]{0,3}(?:(?!ausbildung|studium|befrist)[\w/&,\-]+\s+){0,4}?"
+    r"[\w/\-]*(?:erfahrung|berufspraxis)"
+)
+_EXP_DE_AVANT = re.compile(
+    r"(?:erfahrung(?:en)?|berufspraxis|kenntnisse)(?:\s*|[^.;•*]{0,60}"
+    r"(?:\bmind\.?|mindestens|\bmin\.?|\bvon|\bca\.?|über|mehr als|\(|:)\s*)$"
 )
 # "years of" alone is not a context: "over 15 years of working together" is the
 # company's age. "5 years of relevant experience" still has "experien" in its window.
@@ -125,7 +184,9 @@ _EXP_APRES_LONG = re.compile(
 _EXP_AUTRUI = re.compile(
     r"(en moyenne|on average|average of|moyenne de|cumul[ée]e?s?|cumulant|apportant|combined team"
     r"|fort(?:e|s|es)? de(?: plus de)?|riche de(?: plus de)?|depuis(?: plus de)?|since|"
-    r"for (?:over|more than)|existence de)\W*$",
+    r"for (?:over|more than)|existence de|seit(?: über| mehr als| fast| rund)?|"
+    r"im durchschnitt|durchschnittlich|unsere[nr]?(?: über| mehr als)?|"
+    r"nuestros(?: más de)?)\W*$",
     re.I,
 )
 # Right after the number: « 10 ans d'expérience en moyenne », « … years on average ».
@@ -146,11 +207,12 @@ _EXP_SUJET_AUTRE = re.compile(
 # A preference, not a requirement: « idéalement 5 ans », « 5 years is a plus ».
 _EXP_PREF_AVANT = re.compile(
     r"(id[ée]alement|ideally|preferably|de pr[ée]f[ée]rence|preferred|plus id[ée]al|nice to have|"
-    r"bonus)\W*(?:\w+\W+){0,3}$"
+    r"bonus|idealerweise|vorzugsweise|bestenfalls|idealmente|preferiblemente|deseable)"
+    r"\W*(?:\w+\W+){0,3}$"
 )
 _EXP_PREF_APRES = re.compile(
     r"^[^.;]{0,40}?(appr[ée]ci[ée]e?s?|un plus|is a plus|a plus|preferred|souhaitable|bienvenue?s?|"
-    r"nice to have|is an asset|un atout)"
+    r"nice to have|is an asset|un atout|von vorteil|wünschenswert)"
 )
 # Target level: profil.json, "niveau" section. Searched in the TITLE alone
 # (see fit_detail); "lead" is not there as a substring — it catches "Lead
@@ -162,7 +224,8 @@ _PARESSEUX["NEG"] = lambda: tuple(_P.get("niveau.mots_negatifs", []) or [])
 
 
 _EXP_FOURCHETTE = re.compile(
-    r"\b(\d{1,2})\s*(?:à|a|-|–|to|bis)\s*\d{1,2}\s*(?=ans?\b|années?|years?|yrs?|jahre)", re.I
+    r"\b(\d{1,2})\s*(?:à|a|-|–|to|bis)\s*\d{1,2}\s*(?=ans?\b|années?|years?|yrs?|jahr|años?)",
+    re.I,
 )
 
 _JUNIOR_OFFRE = (
@@ -181,6 +244,10 @@ _JUNIOR_OFFRE = (
     "graduate program",
     "grad program",
     "trainee",
+    "praktikum",
+    "praktikant",
+    "werkstudent",
+    "berufseinsteiger",
 )
 
 # Experience asked for without a number of years. "Expérience confirmée" is what the
@@ -194,6 +261,16 @@ _EXP_QUALITATIVE = [
             r"approfondie|av[ée]r[ée]e)|solide exp[ée]rience|exp[ée]rience professionnelle "
             r"confirm[ée]e|(?:significant|extensive|proven|substantial|solid) (?:\w+ ){0,2}"
             r"experience|niveau hi[ée]rarchique :? ?confirm[ée]|seniority level :? ?mid-senior)",
+        ),
+        3,
+    ),
+    (
+        # « Mehrjährige Berufserfahrung », the German « expérience confirmée ». Not « erste
+        # bis mehrjährige », open to a beginner, nor « … wünschenswert ».
+        re.compile(
+            r"(?<!bis )(?<!bis zu )(?<!hin zu )(?<!idealerweise )(?<!egal ob mit )\b(?:mehr|lang)jährige[nrs]?\s+"
+            r"(?:[\w\-]+\s+){0,3}?[\w\-]*(?:erfahrung|berufspraxis)"
+            r"(?![^.;•*]{0,80}(?:wünschenswert|von vorteil))"
         ),
         3,
     ),
@@ -246,6 +323,11 @@ def experience_detail(text: str | None, titre: str | None = None) -> tuple[int, 
     t = re.sub(r"\s+", " ", (text or "")).replace("’", "'").lower()
     # A range asks for its LOWER bound: "3 à 5 ans" is met with 3. Read as 5, it reached
     # the sort's experience_max and removed offers a three-year candidate qualifies for.
+    t = _EXP_JAEHRIG.sub(lambda m: f"{_NOMBRES.get(m[1], m[1])} jahre", t)
+    t = _EXP_EN_LETTRES.sub(lambda m: str(_NOMBRES[m[1]]), t)
+    t = re.sub(r"(\d)\s*\(\s*\d{1,2}\s*\)", r"\1", t)  # « 3 (5) à 5 (cinq) » left by a range
+    t = _EXP_OU_PLUS.sub(r"\1 ", t)
+    t = _EXP_ENTRE.sub(r"\1 ", t)
     t = _EXP_FOURCHETTE.sub(r"\1 ", t)  # the unit stays: "1-2 years of" → "1 years of"
     porte = re.sub(r"\s+", " ", titre).lower() if titre is not None else t
     if any(k in porte for k in _JUNIOR_OFFRE):
@@ -269,12 +351,19 @@ def experience_detail(text: str | None, titre: str | None = None) -> tuple[int, 
         # the next sentence says nothing about that number.
         # Except right after the unit: « N years of <field> experience » (_EXP_APRES_LONG).
         ctx = t[max(0, a - 70) : min(len(t), b + 28)]
-        if not (_EXP_CTX.search(ctx) or _EXP_APRES_LONG.match(t[b : b + 90])):
+        if "jahr" in m.group(0):
+            if not (
+                _EXP_DE_APRES.match(t[b : b + 90]) or _EXP_DE_AVANT.search(t[max(0, a - 90) : a])
+            ):
+                continue
+        elif not (_EXP_CTX.search(ctx) or _EXP_APRES_LONG.match(t[b : b + 90])):
             continue
         if _EXP_AUTRUI.search(t[max(0, a - 30) : a]):
             continue
         apres = t[b : b + 50]
         if _EXP_AUTRUI_APRES.search(apres):
+            continue
+        if _EXP_AU_PLUS.search(t[max(0, a - 25) : a]) or _EXP_AU_PLUS_APRES.match(apres):
             continue
         if _EXP_SUJET_AUTRE.search(t[max(0, a - 70) : a]):
             continue
@@ -847,7 +936,7 @@ def composantes(text: str | None, title: str | None = "") -> Composantes:
     # points to 137 "AI Engineer" jobs that nobody judged too high.
     if not fort and _titre_hse(role):
         cap = min(cap, _ici._PLAFOND_VETO)
-        notes.append(f"intitulé HSE : plafond {cap:g}")
+        notes.append(f"métier voisin écarté dans l'intitulé : plafond {cap:g}")
     elif not fort and hors:
         cap = min(cap, _ici._PLAFOND_COMPLEMENT if compl >= 0.5 else _ici._PLAFOND_VETO)
         notes.append(f"métier hors cible dans l'intitulé : plafond {cap:g}")

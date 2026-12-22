@@ -610,7 +610,7 @@ FIT = {
     "intitulé du métier visé en second": "Titel des zweiten Zielberufs",
     "intitulé du cœur de cible : plafond 10": "Titel im Kern des Ziels: Obergrenze 10",
     "plafond {cap} (cœur {c}, complément {k})": "Obergrenze {cap} (Kern {c}, Ergänzung {k})",
-    "intitulé HSE : plafond {cap}": "HSE-Titel: Obergrenze {cap}",
+    "métier voisin écarté dans l'intitulé : plafond {cap}": "ausgeschlossener Nachbarberuf im Titel: Obergrenze {cap}",
     "métier hors cible dans l'intitulé : plafond {cap}": "Beruf außerhalb des Ziels im Titel: Obergrenze {cap}",
     "intitulé junior « {mot} » : +{b}": "Junior-Titel „{mot}“: +{b}",
     "intitulé senior : -{m}": "Senior-Titel: -{m}",

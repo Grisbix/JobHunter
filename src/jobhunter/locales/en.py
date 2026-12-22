@@ -605,7 +605,7 @@ FIT = {
     "intitulé du métier visé en second": "title of the second target job",
     "intitulé du cœur de cible : plafond 10": "title at the core of the target: cap 10",
     "plafond {cap} (cœur {c}, complément {k})": "cap {cap} (core {c}, complement {k})",
-    "intitulé HSE : plafond {cap}": "HSE title: cap {cap}",
+    "métier voisin écarté dans l'intitulé : plafond {cap}": "neighbouring trade set aside in the title: cap {cap}",
     "métier hors cible dans l'intitulé : plafond {cap}": "off-target job in the title: cap {cap}",
     "intitulé junior « {mot} » : +{b}": "junior title “{mot}”: +{b}",
     "intitulé senior : -{m}": "senior title: -{m}",

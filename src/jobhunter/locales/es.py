@@ -607,7 +607,7 @@ FIT = {
     "intitulé du métier visé en second": "título del segundo puesto buscado",
     "intitulé du cœur de cible : plafond 10": "título en el núcleo del objetivo: tope 10",
     "plafond {cap} (cœur {c}, complément {k})": "tope {cap} (núcleo {c}, complemento {k})",
-    "intitulé HSE : plafond {cap}": "título HSE: tope {cap}",
+    "métier voisin écarté dans l'intitulé : plafond {cap}": "oficio vecino descartado en el título: tope {cap}",
     "métier hors cible dans l'intitulé : plafond {cap}": "puesto fuera del objetivo en el título: tope {cap}",
     "intitulé junior « {mot} » : +{b}": "título junior «{mot}»: +{b}",
     "intitulé senior : -{m}": "título sénior: -{m}",

@@ -12,6 +12,7 @@ A real search for seasonal work.
 - **Dates and housing at a glance.** A seasonal offer shows its period (« Dec 2026 → Apr 2027 »), or the season it names, and « Housing provided », « Housing possible » or « No housing », in the list and in its detail panel. Nothing is guessed: a posting that does not say shows nothing.
 - **A bonus of 2 for seasonal contracts** comes with the switch, so that they rise above the permanent jobs of the same title. It shows in Profile, « Ranking », where you can change it.
 - **France Travail says when it refuses a search** instead of reporting a quiet day.
+- **Required experience is read when it is written in words, in German and in Spanish.** « Minimum six years of experience », « au moins cinq ans », « mindestens 3 Jahre Berufserfahrung », « mehrjährige Berufserfahrung », « 4 años de experiencia » all counted as « nothing asked », so the experience limit let these offers through: 617 in a real queue of 15,000. Conversely, « up to 2 years of experience », « no more than 3 years » and « bis zu drei Jahre » are a ceiling, not a requirement: such an offer is no longer penalised or removed. « Between 2 and 4 years » asks for 2.
 
 ## 3.101.0 — 2026-12-22
 
