@@ -323,7 +323,7 @@ def _retenue(x, canal, cles):
     if cles is not None:  # explicit choice: channel and priority no longer matter
         return f"{x['entreprise']}|{x['poste']}" in cles
     if canal == "linkedin":  # by HOST: the canal field stays "manuel"
-        return "linkedin.com" in (x.get("url") or "")
+        return _liens.sur_site(x.get("url") or "", "linkedin.com")
     return x.get("priorite") == "prio" and canal in ("all", x.get("canal"))
 
 
