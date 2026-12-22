@@ -20,6 +20,7 @@
   {"nom": "Moderna", "outil": "workday", "cle": "modernatx/wd1/M_tx"},
   {"nom": "Nabla", "outil": "ashby", "cle": "nabla"},
   {"nom": "Novartis", "outil": "workday", "cle": "novartis/wd3/Novartis_Careers"},
+  {"nom": "Novo Nordisk", "outil": "sfrss", "cle": "careers.novonordisk.com"},
   {"nom": "Oura", "outil": "greenhouse", "cle": "oura"},
   {"nom": "Owkin", "outil": "ashby", "cle": "owkin"},
   {"nom": "Pfizer", "outil": "workday", "cle": "pfizer/wd1/PfizerCareers"},

@@ -60,6 +60,14 @@ NOMS_OUTILS = {
     "oracle": "Oracle",
     "avature": "Avature",
     "sitemap": "plan du site",
+    "talentbrew": "TalentBrew",
+    "jibe": "Jibe",
+    "peoplesoft": "PeopleSoft",
+    "mcloud": "Symphony Talent",
+    "bpce": "site du groupe",
+    "bnpparibas": "site du groupe",
+    "danone": "site du groupe",
+    "labanquepostale": "site du groupe",
     "site": "site (navigateur)",
 }
 

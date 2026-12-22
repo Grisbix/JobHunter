@@ -741,6 +741,24 @@ AUTRES_FLUX: list[tuple[str, ...]] = [
     ("workable", "tracker-group", "Carbon Tracker"),
     ("oracle", "icbpjb.fa.ocs.oraclecloud.com|CX_1", "Lazard"),
     ("oracle", "ekbq.fa.em2.oraclecloud.com|CX_1", "Schroders"),
+    # Large groups no source read at their own site (2026-12-23), each feed checked live.
+    # The first three have a reader of their own (sources.group_sites). The industrial and
+    # consumer groups checked the same day are in lists/industrie, commerce and sante.
+    ("bpce", "recrutement.bpce.fr", "Groupe BPCE"),  # Natixis, AEW, Mirova, Ecofi...
+    ("bnpparibas", "group.bnpparibas", "BNP Paribas"),
+    ("labanquepostale", "www.labanquepostale.com", "La Banque Postale"),
+    ("talentsoft", "cnp-recrute.talent-soft.com", "CNP Assurances"),
+    ("talentsoft", "groupama-recrute.talent-soft.com", "Groupama"),
+    ("sitemap", "https://talents.bpifrance.fr/job-sitemap.xml|/opportunites/|jsonld", "Bpifrance"),
+    ("sitemap", "https://careers.neoen.com/fr/sitemap.xml|/annonce/|jsonld", "Neoen"),
+    ("sitemap", "https://jobs.commerzbank.com/sitemap.xml|ac=jobad&id=|jsonld", "Commerzbank"),
+    ("csod", "hris-suez.csod.com|10", "Suez"),
+    ("oracle", "fa-ewfm-saasfaprod1.fa.ocs.oraclecloud.com|klepierre", "Klépierre"),
+    ("oracle", "jpmc.fa.oraclecloud.com|CX_1001", "JPMorganChase"),
+    ("talentbrew", "careers.munichre.com/en|3342", "Munich Re"),
+    ("sfrss", "jobs.worldline.com", "Worldline"),
+    ("sfrss", "www.careers.zurich.com", "Zurich Insurance"),
+    ("sfrss", "jobb.dnb.no", "DNB"),
 ]
 
 # ═══════════════ 1 bis. Workday — the public API of large groups ═══════════════

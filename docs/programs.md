@@ -388,3 +388,17 @@ V.I.E offers in the table and the notifications, but the daily triage sorted and
 offers on the bare fit (8 or more): a V.I.E in finance scored 6, the offers the user
 applies to most, never showed there. The triage and the folders follow
 `ranking.niveau` (integer fit plus bonuses) and `ranking.rang` (2026-12-22).
+
+**A careers site that answers may still bring nothing.** On 23/12/2026 the TalentBrew
+reader got 15 offers a word from L'Oréal, IKEA and FDJ United, all with an empty title:
+each employer has its own theme around the same link, and `fetch_autre` drops what has no
+title, without an incident. A new feed is only « checked » when its titles, places and
+links have been looked at, not when its count is above zero. A guessed feed address can
+also point to nothing for good: only follow one that returned offers.
+
+**A group's own search can hold more than its recruiting tool.** The Oracle account of
+BPCE listed 11 offers for « ESG », the search of recrutement.bpce.fr 65: the regional
+banks and the asset managers use another tool behind the same site. Compare the two
+totals before choosing the reader. And read the site's robots.txt: BNP Paribas closes
+`?q=` and leaves the pages of its list open, so `group_sites.bnpparibas` reads the newest
+pages and never the search.

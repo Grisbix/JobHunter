@@ -603,10 +603,10 @@ TEXTES: dict[str, tuple[str, str, str]] = {
         "Industrie, Energie und Ingenieurwesen",
         "Industria, energía e ingeniería",
     ),
-    "Aéronautique, automobile, matériaux, énergies renouvelables, BTP et sociétés d'ingénierie.": (
-        "Aerospace, automotive, materials, renewable energy, construction and engineering firms.",
-        "Luft- und Raumfahrt, Automobil, Werkstoffe, erneuerbare Energien, Bau und Ingenieurbüros.",
-        "Aeronáutica, automoción, materiales, energías renovables, construcción e ingenierías.",
+    "Aéronautique, automobile, transport, matériaux, énergie, BTP et sociétés d'ingénierie.": (
+        "Aerospace, automotive, transport, materials, energy, construction and engineering firms.",
+        "Luft- und Raumfahrt, Automobil, Verkehr, Werkstoffe, Energie, Bau und Ingenieurbüros.",
+        "Aeronáutica, automoción, transporte, materiales, energía, construcción e ingenierías.",
     ),
     "Commerce, luxe et grande consommation": (
         "Retail, luxury and consumer goods",

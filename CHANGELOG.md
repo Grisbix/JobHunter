@@ -4,6 +4,15 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.105.0 — 2026-12-23
+
+Thirty-one large groups read at their own careers site.
+
+- **Banks and insurers, in the list « Finance et ESG »**: Groupe BPCE (Natixis, Mirova, AEW, Ecofi, the Caisses d'Épargne and Banques Populaires, each offer under its own brand), BNP Paribas, La Banque Postale, CNP Assurances, Groupama, Bpifrance, Commerzbank, Munich Re, Zurich, DNB, JPMorganChase, Klépierre and Worldline, with Neoen and Suez. If that list is on, they are read at the next collection.
+- **Industry, consumer goods and health**, in the lists of the same name: Air France, BASF, Dassault Aviation, Eutelsat, Forvia, Legrand, Mercedes-Benz, Omterra (formerly Siemens Energy), SNCF, Stellantis, Volkswagen; Danone, FDJ United, IKEA, L'Oréal; Novo Nordisk. Tick a list in Sources, « Entreprises », to follow them.
+- **Offers no longer dropped for want of a title.** On some careers sites run by TalentBrew, the title and the place sit deeper in the page: the offers came back without a title and were thrown away.
+- **Cleaner titles and names.** The internal reference some French employers put before a title (« 26C0141-8130 - ») is removed, and « Commerzbank AG » is Commerzbank, so that the same offer seen on LinkedIn is recognised.
+
 ## 3.104.0 — 2026-12-23
 
 Many more employers read at the source, and a word when a posting changes after you applied.

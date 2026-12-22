@@ -17,6 +17,7 @@ from jobhunter import log as _journal
 from jobhunter.log import avalee
 from jobhunter.sources import common as _commun
 from jobhunter.sources import feeds as _feeds
+from jobhunter.sources import group_sites as _group_sites
 from jobhunter.sources import keywords as _mots
 from jobhunter.sources import workday as _workday
 from jobhunter.sources.common import INCIDENTS, UA, _mk, _strip_html, title_ok
@@ -444,22 +445,31 @@ _RX_LIEU_FIN = re.compile(r"\s*\(([^()]*)\)\s*$")
 
 _RX_TS_CAT = re.compile(r"<category>(.*?)</category>", re.S)
 
-_RX_TS_REF = re.compile(r"^\s*\d{4}-\d+\s+-\s+")
+# « 2026-116250 - », « 26C0141-8130 - » (CNP), « 2026 OC-67184 - », « GLB-CP49CHOLET-66441 - »
+# (Groupama): the reference each Talentsoft account puts before the title.
+_RX_TS_REF = re.compile(r"^\s*(?:\d{4}\s+)?[A-Z0-9]+(?:-[A-Z0-9]+)*-\d{3,}\s+-\s+")
 
 _RX_AV_TITRE = re.compile(
-    r'<h3 class="article__header__text__title[^"]*">\s*<a (?:class="link" )?href="([^"]+)">\s*([^<]+?)\s*</a>'
+    r'<h3 class="article__header__text__title[^"]*">\s*<a (?:class="[^"]*" )?href="([^"]+)">\s*([^<]+?)\s*</a>'
 )
 
-_RX_AV_PAYS = re.compile(r'list-item-jobCountry">([^<]+)<')
+_RX_AV_PAYS = re.compile(r'(?:list-item-jobCountry|article__header__text__location)">([^<]+)<')
 
 _RX_AV_DATE = re.compile(r'list-item-jobCreationDate">(\d{2})-(\d{2})-(\d{4})<')
 
-# Two TalentBrew themes: title in the <a> (Moody's) or in an <h2> inside it (ING).
+# TalentBrew: each employer has its own theme around the same link. The title is the link's
+# text (Moody's), an <h2> or <h3> inside it (ING, L'Oréal) or a <span class="…title">
+# behind a hidden « View job » (IKEA, FDJ United).
 _RX_TB_LIEN = re.compile(
-    r'href="(/[a-z-]+/job/[^"]+)"[^>]*data-job-id="\d+"[^>]*>\s*(?:<h2[^>]*>)?\s*([^<]+?)\s*<'
+    r'<a\b[^>]*href="(/[a-z-]+/job/[^"]+)"[^>]*data-job-id="\d+"[^>]*>(.*?)</a>', re.S
 )
 
-_RX_TB_LIEU = re.compile(r'job-location">([^<]+)<')
+_RX_TB_TITRE = re.compile(r'<(?:h[2-4]\b|span\b[^>]*class="[^"]*title)[^>]*>\s*([^<]*[^<\s])\s*<')
+
+# The place: text of a tag whose class names it, an empty icon possibly in between (Munich Re).
+_RX_TB_LIEU = re.compile(
+    r'class="[^"]*(?:\b|_)location"[^>]*>\s*(?:<i\b[^>]*></i>\s*)?(?:<span[^>]*>\s*)?([^<]*[^<\s])\s*<'
+)
 
 _RX_ADB_LIGNE = re.compile(
     r'<a href="(https://www\.adb\.org/careers/\d+)">([^<]+?)\s*/\s*\d+</a>(.*?)</tr>', re.S
@@ -585,10 +595,15 @@ def _offre_jsonld(httpx: Any, loc: str, date: str, nom: str, source: str) -> dic
     titre = html.unescape(str(jp.get("title") or "")).strip()
     if not titre:
         return None
+    # « Commerzbank AG », « Bpifrance Talents »: the followed name, the one other sources
+    # give, or the same offer enters the queue twice. A subsidiary keeps its own.
+    employeur = jobposting.employeur(jp) or nom
+    if nom and employeur.lower().startswith(nom.lower() + " "):
+        employeur = nom
     return _mk(
         titre,
         loc,
-        jobposting.employeur(jp) or nom,
+        employeur,
         jobposting.lieu(jp),
         str(jp.get("datePosted") or date)[:10],
         source,
@@ -918,6 +933,12 @@ def fetch_autre(kind: str, cle: str, nom: str) -> list[dict[str, Any]]:
                 if not neufs:
                     break
                 time.sleep(_workday.WORKDAY_PAUSE)
+        elif kind in _group_sites.LECTEURS:
+            vus = set()
+            for o in _group_sites.LECTEURS[kind](httpx, cle, nom):
+                if o["url"] not in vus:
+                    vus.add(o["url"])
+                    out.append(o)
         else:
             vus = set()
             for mot in _mots.mots("workday", _workday.WORKDAY_N_MOTS):
@@ -1108,26 +1129,37 @@ def _cherche_autre(httpx: Any, kind: str, cle: str, mot: str) -> list[Any]:
             return []
         hote = base.split("/")[0]
         res, vus = [], set()
-        for m in _RX_TB_LIEN.finditer(r.text):
+        liens = list(_RX_TB_LIEN.finditer(r.text))
+        for n, m in enumerate(liens):
             if m.group(1) in vus:
                 continue
             vus.add(m.group(1))
-            l = _RX_TB_LIEU.search(r.text, m.end(), m.end() + 1500)
+            t = _RX_TB_TITRE.search(m.group(2))
+            titre = t.group(1) if t else re.sub(r"<[^>]+>", " ", m.group(2))
+            # In the link, or after it, never beyond the next offer.
+            suivant = next((x.start() for x in liens[n + 1 :] if x.group(1) != m.group(1)), None)
+            fin = min(m.end() + 1500, suivant if suivant is not None else len(r.text))
+            l = _RX_TB_LIEU.search(r.text, m.start(2), fin)
             res.append(
                 (
-                    html.unescape(m.group(2).strip()),
+                    html.unescape(titre).strip(),
                     f"https://{hote}{m.group(1)}",
-                    html.unescape(l.group(1).strip()) if l else "",
+                    html.unescape(l.group(1)).strip() if l else "",
                     "",
                     "",
                 )
             )
         return res
     if kind == "avature":
-        # Server-rendered search page, 50 cards per page.
+        # Server-rendered search page, 50 cards per page. « host/path|Jobs »: the newer
+        # portals (Siemens Energy) search under that name, the word in the path.
+        base, _, page_ = cle.partition("|")
         r = _commun._get_borne(
             httpx,
-            f"https://{cle}/SearchJobs/?listFilterMode=1&jobRecordsPerPage=50&search={quote(mot)}",
+            f"https://{base}/{page_}/{quote(mot)}"
+            if page_
+            else f"https://{base}/SearchJobs/?listFilterMode=1&jobRecordsPerPage=50"
+            f"&search={quote(mot)}",
             timeout=20,
             headers=UA,
             follow_redirects=True,
