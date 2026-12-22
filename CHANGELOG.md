@@ -4,6 +4,14 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.100.0 — 2026-12-22
+
+V.I.E offers are back, and your ranking settings now reach the daily triage.
+
+- **V.I.E collection works again.** Business France moved its offers service early in December. JobHunter kept asking the old address, got a « service unavailable » page, and reported a quiet day: about 6 V.I.E in three weeks instead of some 45 a fortnight. It now reads the new address on the site itself, like the key it already read there, and an unanswered request shows as an incident instead of « nothing to take ».
+- **The daily triage follows your ranking.** The bonus a profile gives a contract (`classement.bonus_contrat`, for example V.I.E) moved offers up in the table and the notifications, but not in the daily triage, which kept only offers scored 8 or more: a V.I.E scored 6 never appeared there. The triage and the folders to prepare now count the bonus.
+- **A bonus per zone.** `classement.bonus_zone` raises offers of a zone, for example `{"international": 1}`, the same way as the contract bonus.
+
 ## 3.99.0 — 2026-12-17
 
 Fewer offers asking for more experience than you set.
