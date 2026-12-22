@@ -37,6 +37,8 @@ EURES_FICHE = "https://europa.eu/eures/portal/jv-se/jv-details/{}?lang=en"
 
 EURES_DELAI = 10  # europa.eu crawl-delay — do not lower
 
+# A `mots_sources` equal to this list turns the strict ESG title filter on. Never
+# searched by default.
 EURES_MOTS = [
     "ESG analyst",
     "sustainable finance",
@@ -297,14 +299,19 @@ def _eures_offre(j: Any, _EX: Any, mots: list[str] | None = None) -> dict[str, A
     # Analyst" jobs, rated 1 or 2: the keyword is searched
     # in the DESCRIPTION. So we require the TITLE to talk about ESG or
     # sustainability, or to be a graduate programme.
-    if not titre or not title_ok(titre) or _RX_EFC_SENIOR.search(titre):
+    if not titre or not title_ok(titre):
         return None
     if mots:
         if not _parle_de(titre, mots):
             return None
-    elif not (_RX_EFC_ESG.search(titre) or _est_graduate(titre)) or _RX_EURES_VERRE.search(titre):
-        return None
-    if _RX_EURES_HORS.search(titre):
+    elif (
+        # Off-target and senior titles too: until 2026-12-22 they were set aside for every
+        # profile, and an engineer, a salesperson or a manager got nothing from EURES.
+        not (_RX_EFC_ESG.search(titre) or _est_graduate(titre))
+        or _RX_EURES_VERRE.search(titre)
+        or _RX_EURES_HORS.search(titre)
+        or _RX_EFC_SENIOR.search(titre)
+    ):
         return None
     if contrat_du_titre(titre) in _EX:
         return None
@@ -339,8 +346,8 @@ def scan_eures(
     vus: set[Any] = set()
     n_req = 0
     with httpx.Client(follow_redirects=True) as client:
-        cherches = mots or _mots.mots("eures", EURES_MOTS, len(EURES_MOTS))
-        # The strict ESG title filter belongs to the module's own words (measured 2026-09-24).
+        cherches = mots or _mots.mots("eures", len(EURES_MOTS))
+        # The strict ESG title filter goes with the ESG list tuned for it (`mots_sources`).
         du_profil = [m.lower() for m in cherches] != [m.lower() for m in EURES_MOTS]
         # The chosen departments, each through its region (since 3.92; overseas only
         # before): the search across Europe reads 50 postings, a small department is

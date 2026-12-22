@@ -303,10 +303,6 @@ def load_domains(domains_path: str) -> list[dict]:
     return entries
 
 
-# The words WTJ is searched with when the profile gives none (a profile written before
-# `collecte.mots_cles`): the original ESG / finance target.
-WTJ_MOTS = ["esg", "analyste esg", "finance durable", "data", "risk"]
-
 # WTJ company pages read for a bare WTJ entry of a FINANCE profile (banks, asset
 # managers, consultancies): another trade's profile gets the search alone.
 WTJ_ENTREPRISES_FINANCE = [
@@ -348,7 +344,7 @@ def wtj_recherches() -> list[str]:
 
     return [
         f"https://www.welcometothejungle.com/fr/jobs?q={quote_plus(m)}&sort=mostRecent"
-        for m in _mots.mots("wtj", WTJ_MOTS, 5)
+        for m in _mots.mots("wtj", 5)
     ]
 
 

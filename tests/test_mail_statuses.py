@@ -126,7 +126,7 @@ def test_dossier_eml(tmp_path):
 
 
 def test_aucune_lecture_de_boite_mail():
-    """Gabriel's rule: no program reads a mailbox. Only exports the user chooses."""
+    """The project's rule: no program reads a mailbox. Only exports the user chooses."""
     assert not hasattr(lecture, "depuis_gmail")
     with pytest.raises(SystemExit):
         statuts_mail.main(["--gmail"])

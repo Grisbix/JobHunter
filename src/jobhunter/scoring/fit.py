@@ -827,7 +827,7 @@ def composantes(text: str | None, title: str | None = "") -> Composantes:
         cap = max(
             cap, _ici._PLAFOND_SECOND + (10.0 - _ici._PLAFOND_SECOND) * coeur
         )  # profession targeted second
-        notes.append("intitulé du métier visé en second (finance)")
+        notes.append("intitulé du métier visé en second")
     # An explicitly ESG title raises the cap: the title says what the
     # job IS, the description only mentions subjects.
     fort = _c(_ici._ESG_TITRE_FORT, role)

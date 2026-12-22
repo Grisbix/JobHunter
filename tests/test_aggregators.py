@@ -126,7 +126,7 @@ def test_adzuna_date_courte(adzuna):
 
 
 def test_adzuna_france_puis_pays(adzuna):
-    attendu = len(js.AGREG_MOTS_FR) + len(js.ADZUNA_PAYS) * len(js.AGREG_MOTS_EN)
+    attendu = js.AGREG_N_MOTS + len(js.ADZUNA_PAYS) * js.AGREG_N_MOTS_AILLEURS
     assert len(adzuna[2]) == attendu
 
 
@@ -318,21 +318,19 @@ def test_arbeitsagentur_offres_lien_et_lieu(agreg):
         kw["headers"]["X-API-Key"] == "jobboerse-jobsuche"
         and "JobHunter" in kw["headers"]["User-Agent"]
     )
-    assert len(appels) == len(js.arbeitsagentur.MOTS)  # one request per keyword
+    assert len(appels) == js.arbeitsagentur.N_MOTS  # one request per keyword
 
 
 def test_arbeitsagentur_refus_arrete(agreg):
     offres, _, appels, _ = agreg(js.scan_arbeitsagentur, [R(403)] * 20)
-    assert offres == [] and len(appels) < len(js.arbeitsagentur.MOTS)
+    assert offres == [] and len(appels) < js.arbeitsagentur.N_MOTS
 
 
 def test_freehire_page_courte_pas_de_page_suivante(freehire):
     # 2 offers < 50: one request per word searched, never a second page
     from jobhunter.sources import keywords
 
-    assert len(freehire[2]) == len(
-        keywords.mots("freehire", js.freehire.MOTS, len(js.freehire.MOTS))
-    )
+    assert len(freehire[2]) == len(keywords.mots("freehire", js.freehire.N_MOTS))
 
 
 def test_freehire_429_attend_puis_s_arrete(agreg):

@@ -6,11 +6,13 @@ recent at the top.
 
 ## 3.101.0 — 2026-12-22
 
-The ranking bonuses are now settings of the application, and every screen follows them.
+The ranking bonuses are now settings of the application, every screen follows them, and the last traces of a finance search are gone for the other trades.
 
 - **« Best score » counts your bonuses.** In Offers and on the home screen, the order still followed the bare score: a V.I.E scored 6 with a bonus of 3 was first in the daily triage and far down in Offers. The order is now the same everywhere, and a small « +3 » under the score says why an offer is high. The score itself does not change. « Archive old offers » and the availability check count the bonus too.
 - **A « Ranking » card in Profile.** A slider per contract and per zone found in your queue, from -3 to +5. Until now these bonuses could only be set by editing `profile.json`.
 - **The experience limit is a slider.** The same card sets from how many years of required experience an offer is removed, or no limit, and tells how many offers of your queue would leave. It applies at the next sort; your applications are never removed.
+- **EURES finds every trade.** Titles with « engineer », « sales », « manager », « production » and a few others were dropped for everyone, a rule written for a sustainable-finance search. An engineer or a salesperson got nothing from EURES under those titles. The rule now applies only to that search.
+- **No keyword, no search.** With an empty keyword list, nine sources quietly searched for ESG and finance offers. They now search nothing, and the collection says so.
 
 ## 3.100.0 — 2026-12-22
 

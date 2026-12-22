@@ -28,7 +28,7 @@ def config(tmp_path, monkeypatch):
 
 def test_les_mots_du_profil_remplacent_ceux_du_module(config, monkeypatch):
     monkeypatch.setattr(common, "KEYWORDS", SAISONNIER)
-    assert keywords.mots("freehire", ("ESG", "RSE"), 8) == [
+    assert keywords.mots("freehire", 8) == [
         "serveur saisonnier",
         "moniteur de ski",
         "perchman",
@@ -37,19 +37,35 @@ def test_les_mots_du_profil_remplacent_ceux_du_module(config, monkeypatch):
 
 def test_au_plus_n_mots_du_profil(config, monkeypatch):
     monkeypatch.setattr(common, "KEYWORDS", SAISONNIER)
-    assert keywords.mots("workday", ("ESG",), 2) == ["serveur saisonnier", "moniteur de ski"]
+    assert keywords.mots("workday", 2) == ["serveur saisonnier", "moniteur de ski"]
 
 
 def test_une_liste_sur_mesure_l_emporte(config, monkeypatch):
     monkeypatch.setattr(common, "KEYWORDS", SAISONNIER)
     config.write_text(json.dumps({"mots_sources": {"eures": ["ski instructor"]}}), "utf-8")
-    assert keywords.mots("eures", ("ESG",), 8) == ["ski instructor"]
-    assert keywords.mots("freehire", ("ESG",), 1) == ["serveur saisonnier"]
+    assert keywords.mots("eures", 8) == ["ski instructor"]
+    assert keywords.mots("freehire", 1) == ["serveur saisonnier"]
 
 
-def test_sans_mot_dans_le_profil_la_liste_du_module(config, monkeypatch):
+def test_sans_mot_dans_le_profil_rien_a_chercher(config, monkeypatch):
+    """Never a finance list for someone who asked for nothing; said once, not per company."""
+    dits = []
     monkeypatch.setattr(common, "KEYWORDS", [])
-    assert keywords.mots("freehire", ("ESG", "RSE"), 8) == ["ESG", "RSE"]
+    monkeypatch.setattr(keywords, "_averti", False)
+    monkeypatch.setattr(keywords._log, "info", dits.append)
+    assert keywords.mots("freehire", 8) == [] and keywords.mots("workday", 8) == []
+    assert len(dits) == 1 and "mot-clé" in dits[0]
+
+
+@pytest.mark.parametrize(
+    "titre", ["Mechanical Engineer", "Sales Representative", "Produktionsleiter", "Store Manager"]
+)
+def test_eures_garde_tous_les_metiers_du_profil(titre, monkeypatch):
+    """The ESG search's off-target list never applies to the profile's own words."""
+    monkeypatch.setattr(eures, "title_ok", lambda t: True)
+    j = {"id": "1", "title": titre, "employer": {"name": "Acme"}}
+    assert eures._eures_offre(j, set(), [titre])["titre"] == titre
+    assert eures._eures_offre(j, set()) is None
 
 
 def test_eures_avec_les_mots_du_profil_le_titre_doit_en_nommer_un():

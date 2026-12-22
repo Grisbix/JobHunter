@@ -39,27 +39,9 @@ UA = {"User-Agent": "Grisbix/JobHunter (+https://github.com/Grisbix/JobHunter)"}
 PAR_PAGE = 50  # the API's maximum
 PAGES = 3
 JOURS = 30
-# Its own words, used when the profile has none (sources.keywords), the telling one first. Its search requires the first words and drops
-# the last ones when too few postings match: « analyste ESG » brought back every
+# Its search requires a keyword's first words and drops the last ones when too few postings match: « analyste ESG » brought back every
 # « analyste ». Quotes do not help (« "analyste ESG" » found 1 posting, 2026-10-27).
-MOTS = (
-    "ESG",
-    "RSE",
-    "ISR",
-    "CSRD",
-    "SFDR",
-    "sustainability",
-    "durable",
-    "extra-financier",
-    "climate",
-    "climat",
-    "carbone",
-    "impact investing",
-    "responsible investment",
-    "crédit analyste",
-    "private equity analyste",
-    "financier analyste",
-)
+N_MOTS = 16  # words searched, one request or more each
 
 
 def pays() -> list[str]:
@@ -104,7 +86,7 @@ def scan_freehire() -> list[dict[str, Any]]:
     garde, out, vus = _Garde("freehire"), [], set()
     faites = 0
     les_pays = pays()
-    for mot in _mots.mots("freehire", MOTS, len(MOTS)):
+    for mot in _mots.mots("freehire", N_MOTS):
         for page in range(PAGES):
             if garde.fini or _quota_atteint("freehire"):
                 break

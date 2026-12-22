@@ -918,7 +918,7 @@ def fetch_autre(kind: str, cle: str, nom: str) -> list[dict[str, Any]]:
                 time.sleep(_workday.WORKDAY_PAUSE)
         else:
             vus = set()
-            for mot in _mots.mots("workday", _workday.WORKDAY_MOTS, len(_workday.WORKDAY_MOTS)):
+            for mot in _mots.mots("workday", _workday.WORKDAY_N_MOTS):
                 for titre, url, lieu, date, desc in _cherche_autre(httpx, kind, cle, mot):
                     if url and url not in vus:
                         vus.add(url)
@@ -1223,6 +1223,8 @@ def _cherche_autre(httpx: Any, kind: str, cle: str, mot: str) -> list[Any]:
 # by relevance: two pages per word are enough, title_ok does the rest.
 CSP = "https://choisirleservicepublic.gouv.fr"
 
+# The ESG list tuned for this site: a `mots_sources` equal to it turns the public-finance
+# filter below on. Never searched by default.
 CSP_MOTS = [
     "esg",
     "finance durable",
@@ -1271,9 +1273,9 @@ def fetch_service_public() -> list[dict[str, Any]]:
 
     from jobhunter.sources import keywords as _mots
 
-    mots = _mots.mots("service_public", CSP_MOTS, len(CSP_MOTS))
-    # The public-finance filter goes with the module's own ESG words; the profile's
-    # words keep what passes the title filter.
+    mots = _mots.mots("service_public", len(CSP_MOTS))
+    # The public-finance filter goes with the ESG list tuned for it (`mots_sources`);
+    # the profile's words keep what passes the title filter.
     filtre_esg = [m.lower() for m in mots] == [m.lower() for m in CSP_MOTS]
     out, vus = [], set()
     try:

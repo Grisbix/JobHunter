@@ -22,7 +22,7 @@ OFFRE = {"comp": "Acme", "role": "Analyste ESG", "url": "https://ats.example/job
 FORMULAIRE = """
 <form id=f onsubmit="event.preventDefault();
     document.body.innerHTML = '<h1>Merci pour votre candidature !</h1>';">
-  <input name=nom value=Gabriel><input name=mail type=email value=g@example.com>
+  <input name=nom value=Camille><input name=mail type=email value=g@example.com>
   <input type=file name=cv>
   <button type=submit onclick="window.__clics = (window.__clics || 0) + 1">
     Envoyer ma candidature</button>

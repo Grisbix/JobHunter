@@ -53,7 +53,7 @@ def test_sous_module_garde_son_nom_sous_l_ancien_paquet():
         ("maj", "jobhunter.programs.update"),
         ("update", "jobhunter.programs.update"),
         ("profil", "jobhunter.programs.first_launch"),
-        # Gabriel's scheduled tasks: a program by its old file name
+        # An existing user's scheduled tasks: a program by its old file name
         ("relances", "jobhunter.programs.follow_ups"),
         ("metriques_hebdo", "jobhunter.programs.weekly_metrics"),
         ("follow_ups", "jobhunter.programs.follow_ups"),

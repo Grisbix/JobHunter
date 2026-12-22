@@ -2,7 +2,7 @@
 
 Without network: the responses are frozen, copied from the real structure of the sites on
 2026-10-08. Converted from Scripts/test_ats_readers.py, which replaced
-_get_borne, _post_borne, WORKDAY_MOTS and WORKDAY_PAUSE for the whole process.
+_get_borne, _post_borne, the words searched and WORKDAY_PAUSE for the whole process.
 The LinkedIn part is in test_linkedin_429.py.
 """
 
@@ -23,8 +23,12 @@ class JS(dict):
 def lire(monkeypatch):
     """lire(kind, cle, pages, statut=200, ats=False) -> (offers, URLs requested, incidents).
     `pages`: a single body (any URL), or {URL pattern: body} (first pattern contained)."""
-    monkeypatch.setattr(J, "WORKDAY_MOTS", ["esg"])  # one request per keyword reader
-    monkeypatch.setattr("jobhunter.sources.keywords.du_profil", lambda n: [])  # not the profile's
+    # Not the profile's words: one for the keyword readers (one request each), the tuned
+    # ESG list for service_public (its public-finance filter goes with it).
+    monkeypatch.setattr(
+        "jobhunter.sources.keywords.mots",
+        lambda source, n: list(J.CSP_MOTS) if source == "service_public" else ["esg"],
+    )
     monkeypatch.setattr(J, "WORKDAY_PAUSE", 0)
 
     def faire(kind, cle, pages, statut=200, ats=False, appel=None):

@@ -47,6 +47,11 @@ def _tout_titre(_titre: str) -> bool:
     return True
 
 
+def _un_mot(_source: str, _n: int) -> list[str]:
+    """One word, whatever the profile: the requests must be those recorded."""
+    return ["finance"]
+
+
 # name: (module, function, arguments, settings {module:NAME -> value})
 SCENARIOS: dict[str, tuple[str, str, list[Any], dict[str, Any]]] = {
     "greenhouse": ("jobhunter.sources.ats", "fetch_ats", ["greenhouse", "forvismazars"], {}),
@@ -57,7 +62,7 @@ SCENARIOS: dict[str, tuple[str, str, list[Any], dict[str, Any]]] = {
         "fetch_workday",
         ["eiffage", "wd3", "Eiffage_Careers", "Eiffage"],
         {
-            "jobhunter.sources.workday:WORKDAY_MOTS": ["finance"],
+            "jobhunter.sources.keywords:mots": _un_mot,
             "jobhunter.sources.workday:WORKDAY_PAGES": 1,
             "jobhunter.sources.workday:WORKDAY_DETAILS": 2,
             "jobhunter.sources.workday:WORKDAY_PAUSE": 0,

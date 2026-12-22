@@ -29,19 +29,9 @@ from jobhunter.sources.common import INCIDENTS, UA, _mk, _norm_url, _strip_html,
 _log = _journal.journal(__name__)
 
 
-# Used when the profile has no keyword (sources.keywords): only its first 8 are searched.
-# Short on purpose. The 55 keywords of KEYWORDS would target LinkedIn, not a company
+# The profile's first 8 keywords. Short on purpose: all of them target LinkedIn, not a company
 # feed where we look for a PROFESSION in an already narrow catalogue.
-WORKDAY_MOTS = [
-    "ESG",
-    "durable",
-    "sustainability",
-    "finance",
-    "analyste",
-    "analyst",
-    "climat",
-    "risque",
-]
+WORKDAY_N_MOTS = 8
 
 WORKDAY_PAGES = 2  # pages of 20 per keyword; the 2nd only when the 1st is full
 
@@ -356,7 +346,7 @@ def lire_tenant(
                     garder(postes or [])
                     page += 1
             else:
-                for mot in _mots.mots("workday", WORKDAY_MOTS, len(WORKDAY_MOTS)):
+                for mot in _mots.mots("workday", WORKDAY_N_MOTS):
                     for page in range(WORKDAY_PAGES):
                         postes, _ = page_de(mot, page)
                         garder(postes or [])

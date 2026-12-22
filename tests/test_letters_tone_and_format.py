@@ -118,7 +118,7 @@ def _doc(*lignes):
     ],
 )
 def test_date_rafraichie_en_francais_et_en_anglais(ancienne, neuve):
-    d = _doc("Gabriel Test", "g@test.fr", "", ancienne, "Objet : Candidature", "Madame, Monsieur,")
+    d = _doc("Camille Test", "g@test.fr", "", ancienne, "Objet : Candidature", "Madame, Monsieur,")
     assert refresh_letters._dater(d, JOUR) is True
     assert neuve in [p.text for p in d.paragraphs]
     assert refresh_letters._dater(d, JOUR) is False  # idempotent

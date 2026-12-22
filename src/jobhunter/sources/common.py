@@ -670,7 +670,7 @@ def title_ok(t: str) -> bool:
 #   eightfold  {hote}/api/apply/v2/jobs?domain={domaine}&query=   (BCG)
 #   sfrss      {hote}/services/rss/job/?keywords=   (SAP SuccessFactors, site carriere)
 #   oracle     {hote}/hcmRestApi/.../recruitingCEJobRequisitions   (Oracle Recruiting)
-# The last three search server side: one request per word of WORKDAY_MOTS.
+# The last three search server side: one request per word searched (WORKDAY_N_MOTS).
 AUTRES_FLUX: list[tuple[str, ...]] = [
     ("workable", "quantis", "Quantis"),
     ("pinpoint", "cinven", "Cinven"),

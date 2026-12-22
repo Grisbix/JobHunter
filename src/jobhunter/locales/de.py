@@ -607,7 +607,7 @@ SORTIE = {
 FIT = {
     "{axe} {pct} (x{poids}) : {mots}": "{axe} {pct} (x{poids}): {mots}",
     "vocabulaire : {v}/10": "Vokabular: {v}/10",
-    "intitulé du métier visé en second (finance)": "Titel des zweiten Zielberufs (Finanzen)",
+    "intitulé du métier visé en second": "Titel des zweiten Zielberufs",
     "intitulé du cœur de cible : plafond 10": "Titel im Kern des Ziels: Obergrenze 10",
     "plafond {cap} (cœur {c}, complément {k})": "Obergrenze {cap} (Kern {c}, Ergänzung {k})",
     "intitulé HSE : plafond {cap}": "HSE-Titel: Obergrenze {cap}",

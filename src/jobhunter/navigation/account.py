@@ -62,7 +62,7 @@ _LOGIN_JS = r"""
 # (login), or the marked search box. No form found = nothing submitted. It used to fall
 # back on the page's FIRST form, and the career search fallback reached it with no
 # email filled: on an application page, that first form was the application, sent
-# without Gabriel's click (audit 2026-11-03, reproduced in Chromium).
+# without the user's click (audit 2026-11-03, reproduced in Chromium).
 # A form that carries a file input or a text area is an application, never a login
 # or a search: refused.
 _REQSUBMIT_JS = r"""

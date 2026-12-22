@@ -53,7 +53,7 @@ PANNES = {"403": ("", 403), "429": ("", 429), "500": ("", 500), "delai": None}
 
 @pytest.fixture
 def lire(monkeypatch):
-    monkeypatch.setattr(J, "WORKDAY_MOTS", ["esg"])
+    monkeypatch.setattr("jobhunter.sources.keywords.mots", lambda source, n: ["esg"])
     monkeypatch.setattr(J, "WORKDAY_PAUSE", 0)
     monkeypatch.setattr(_ats.time, "sleep", lambda _s: None)
 

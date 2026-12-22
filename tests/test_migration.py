@@ -34,8 +34,8 @@ def ecrire(r: Path, rel: str, contenu: str | bytes) -> Path:
 @pytest.fixture
 def ancienne(tmp_path):
     r = tmp_path / "JobHunter"
-    cv = ecrire(r, "CV/Par_offre/CV_Gabriel_Acme.pdf", b"%PDF cv")
-    lt = ecrire(r, "Lettres/Par_offre/Lettre_Gabriel_Acme.pdf", b"%PDF lettre")
+    cv = ecrire(r, "CV/Par_offre/CV_Camille_Acme.pdf", b"%PDF cv")
+    lt = ecrire(r, "Lettres/Par_offre/Lettre_Camille_Acme.pdf", b"%PDF lettre")
     capture = ecrire(r, "Scripts/_preuves/2026-10-19_Acme.png", b"png")
     file_ = [
         {

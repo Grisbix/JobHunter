@@ -602,7 +602,7 @@ SORTIE = {
 FIT = {
     "{axe} {pct} (x{poids}) : {mots}": "{axe} {pct} (x{poids}): {mots}",
     "vocabulaire : {v}/10": "vocabulary: {v}/10",
-    "intitulé du métier visé en second (finance)": "title of the second target job (finance)",
+    "intitulé du métier visé en second": "title of the second target job",
     "intitulé du cœur de cible : plafond 10": "title at the core of the target: cap 10",
     "plafond {cap} (cœur {c}, complément {k})": "cap {cap} (core {c}, complement {k})",
     "intitulé HSE : plafond {cap}": "HSE title: cap {cap}",

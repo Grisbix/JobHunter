@@ -56,29 +56,9 @@ JOOBLE_API = "https://jooble.org/api/{cle}"
 
 # Few words, chosen: Adzuna's free quota is counted in calls per day,
 # and one keyword x one country = one call. 12 + 6 x 7 = 54 calls per pass.
-AGREG_MOTS_FR = [
-    "analyste ESG",
-    "finance durable",
-    "investissement responsable",
-    "ISR",
-    "analyste financier junior",
-    "analyste crédit",
-    "risque climatique",
-    "reporting extra-financier",
-    "CSRD",
-    "SFDR",
-    "analyste private equity",
-    "transition énergétique analyste",
-]
+AGREG_N_MOTS = 12  # words searched in the home country, one request each
 
-AGREG_MOTS_EN = [
-    "ESG analyst",
-    "sustainable finance",
-    "sustainability analyst",
-    "responsible investment",
-    "climate risk analyst",
-    "graduate finance",
-]
+AGREG_N_MOTS_AILLEURS = 6  # and in each other country
 
 # The other countries searched, for a profile in France (`adzuna_pays` in
 # sources_config.json sets them for any profile; [] = the home country alone).
@@ -94,9 +74,8 @@ def _adzuna_requetes() -> list[tuple[str, str]]:
     Abroad, the English words (`adzuna_en` in mots_sources, the profile's otherwise).
     """
     maison = _pays.maison()
-    local = AGREG_MOTS_FR if maison == "fr" else AGREG_MOTS_EN
     requetes = (
-        [(maison, m) for m in _mots.mots("adzuna", local, len(AGREG_MOTS_FR))]
+        [(maison, m) for m in _mots.mots("adzuna", AGREG_N_MOTS)]
         if maison in ADZUNA_COUVERTS
         else []
     )
@@ -112,7 +91,7 @@ def _adzuna_requetes() -> list[tuple[str, str]]:
         autres = list(ADZUNA_PAYS) if maison == "fr" else []
     autres = [str(p).lower() for p in autres if str(p).lower() in ADZUNA_COUVERTS - {maison}]
     if autres:
-        mots_en = _mots.mots("adzuna_en", AGREG_MOTS_EN, len(AGREG_MOTS_EN))
+        mots_en = _mots.mots("adzuna_en", AGREG_N_MOTS_AILLEURS)
         requetes += [(p, m) for p in autres for m in mots_en]
     return requetes
 
@@ -317,8 +296,7 @@ def scan_jooble() -> list[dict[str, Any]]:
     _EX = _commun.contrats_exclus()
     garde, out, vus = _Garde("jooble"), [], set()
     faites = 0
-    local = AGREG_MOTS_FR if _pays.en_france() else AGREG_MOTS_EN
-    for mot in _mots.mots("jooble", local, len(AGREG_MOTS_FR)):
+    for mot in _mots.mots("jooble", AGREG_N_MOTS):
         if garde.fini:
             break
         if _quota_atteint("jooble"):
@@ -377,7 +355,7 @@ USAJOBS_CFG = _racine.dossier_cles() / "usajobs.json"
 
 USAJOBS_API = "https://data.usajobs.gov/api/search"
 
-USAJOBS_MOTS = ["analyst", "program analyst", "management analyst", "specialist"]
+USAJOBS_N_MOTS = 8
 
 
 def _usajobs_offre(j: dict[str, Any], _EX: Any) -> dict[str, Any] | None:
@@ -411,7 +389,7 @@ def scan_usajobs() -> list[dict[str, Any]]:
     _EX = _commun.contrats_exclus()
     garde, out, vus = _Garde("usajobs"), [], set()
     faites = 0
-    for mot in _mots.mots("usajobs", USAJOBS_MOTS, 8):
+    for mot in _mots.mots("usajobs", USAJOBS_N_MOTS):
         if garde.fini or _quota_atteint("usajobs"):
             break
         if faites:

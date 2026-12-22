@@ -33,21 +33,7 @@ EN_TETES = {
 }
 PAR_PAGE = 100  # the API's maximum
 JOURS = 30
-# Used when the profile has no keyword (sources.keywords). German and English, the telling word first; the API matches titles and occupations.
-MOTS = (
-    "ESG",
-    "Nachhaltigkeit",
-    "Nachhaltigkeitsmanager",
-    "Sustainability",
-    "CSRD",
-    "Sustainable Finance",
-    "Klimarisiko",
-    "Impact Investing",
-    "Kreditanalyst",
-    "Finanzanalyst",
-    "Portfoliomanager",
-    "Investment Analyst",
-)
+N_MOTS = 12  # words searched, one request each; the API matches titles and occupations
 _PAYS = {"DEUTSCHLAND": "Deutschland", "OESTERREICH": "Österreich", "SCHWEIZ": "Schweiz"}
 
 
@@ -71,7 +57,7 @@ def scan_arbeitsagentur() -> list[dict[str, Any]]:
 
     _EX = _commun.contrats_exclus()
     garde, out, vus = _Garde("arbeitsagentur"), [], set()
-    for i, mot in enumerate(_mots.mots("arbeitsagentur", MOTS, len(MOTS))):
+    for i, mot in enumerate(_mots.mots("arbeitsagentur", N_MOTS)):
         if garde.fini or _quota_atteint("arbeitsagentur"):
             break
         if i:

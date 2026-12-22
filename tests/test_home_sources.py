@@ -82,7 +82,7 @@ def test_usajobs(tmp_path, monkeypatch):
     cle.write_text(json.dumps({"email": "jordan@example.com", "key": "K"}), encoding="utf-8")
     monkeypatch.setattr(A, "USAJOBS_CFG", cle)
     monkeypatch.setattr(A, "AGREG_PAUSE", 0)
-    monkeypatch.setattr(keywords, "mots", lambda s, d, n: ["nurse"])
+    monkeypatch.setattr(keywords, "mots", lambda s, n: ["nurse"])
     vus = []
     item = {
         "MatchedObjectDescriptor": {

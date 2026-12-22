@@ -731,7 +731,7 @@ _PROFILE_LEX = [
 ]
 
 # Fields never filled: identity numbers, bank and card details, passwords, and the
-# sensitive questions (disability, health, religion…). They stay for Gabriel, listed
+# sensitive questions (disability, health, religion…). They stay for the user, listed
 # in `unmatched` when required. The keys come accent-free and lower case from the scan.
 _SENSIBLE = (
     r"(securite sociale|social security|\bssn\b|\bnir\b|national insurance|passeport|passport"
@@ -741,7 +741,7 @@ _SENSIBLE = (
 )
 # The field is about SOMEONE ELSE (employer, manager, referee, school): the person's
 # own name, e-mail or phone has nothing to do there. « Nom de l'employeur » and « Nom
-# du manager » received « RISACHER » (audit 2026-11-03).
+# du manager » received the user's own name (audit 2026-11-03).
 _AUTRUI = (
     r"(employeur|employer|entreprise|company|societe|manager|superieur|responsable|referent"
     r"|referee|reference|contact d.?urgence|emergency|ecole|school|universit|parrain|recruteur)"

@@ -6,9 +6,7 @@ def test_wtj_suit_le_profil(monkeypatch):
     from jobhunter.sources import cli as sources_cli
     from jobhunter.sources import keywords
 
-    monkeypatch.setattr(
-        keywords, "mots", lambda _s, _d, n: ["animatrice", "animateur jeunesse"][:n]
-    )
+    monkeypatch.setattr(keywords, "mots", lambda _s, n: ["animatrice", "animateur jeunesse"][:n])
     urls = scrape_jobs.wtj_recherches()
     assert urls[0].endswith("q=animatrice&sort=mostRecent")
     assert not any("esg" in u for u in urls)
