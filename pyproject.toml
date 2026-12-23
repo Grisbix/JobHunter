@@ -16,7 +16,7 @@ dependencies = [
     # 2.x bundles onnxruntime, numpy, protobuf and networkx (its layout and LLM parts),
     # which JobHunter does not use and which weigh on the installer: capped at 1.x.
     "PyMuPDF>=1.27,<2",
-    "httpx>=0.28.1,<0.29",
+    "httpx>=0.28.1,<0.30",
     # The CA bundle httpx uses. 2026.10.19 removes emSign roots whose
     # intermediate keys were compromised (GHSA, critical): a floor, not a pin.
     "certifi>=2026.10.19",
