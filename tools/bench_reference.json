@@ -1,5 +1,5 @@
 {
- "empreinte": "8ca036c4200fceae",
+ "empreinte": "705101fd838117cd",
  "format": 1,
  "offres": {
   "000|Analyste ESG junior": {
@@ -4610,7 +4610,7 @@
     ""
    ],
    "title_ok": true,
-   "tri": null,
+   "tri": "contrat_exclu",
    "zone": "international"
   },
   "241|Stage - Analyste ESG": {
@@ -4629,7 +4629,7 @@
     ""
    ],
    "title_ok": true,
-   "tri": null,
+   "tri": "contrat_exclu",
    "zone": "international"
   },
   "242|Stage - Analyste ESG": {
@@ -4648,7 +4648,7 @@
     ""
    ],
    "title_ok": true,
-   "tri": null,
+   "tri": "contrat_exclu",
    "zone": "international"
   },
   "243|Stage - Analyste ESG": {
@@ -4667,7 +4667,7 @@
     "redigee en nl"
    ],
    "title_ok": true,
-   "tri": null,
+   "tri": "contrat_exclu",
    "zone": "ailleurs"
   },
   "244|Stage - Analyste ESG": {
@@ -4686,7 +4686,7 @@
     "exige dutch"
    ],
    "title_ok": true,
-   "tri": null,
+   "tri": "contrat_exclu",
    "zone": "secondaire"
   },
   "245|Stage - Analyste ESG": {
@@ -4705,7 +4705,7 @@
     ""
    ],
    "title_ok": true,
-   "tri": null,
+   "tri": "contrat_exclu",
    "zone": "international"
   },
   "246|Stage - Analyste ESG": {
@@ -4724,7 +4724,7 @@
     ""
    ],
    "title_ok": true,
-   "tri": null,
+   "tri": "contrat_exclu",
    "zone": "inconnu"
   },
   "247|Stage - Analyste ESG": {
@@ -4762,7 +4762,7 @@
     ""
    ],
    "title_ok": true,
-   "tri": "outils_techniques",
+   "tri": "contrat_exclu",
    "zone": "secondaire"
   },
   "249|Stage - Analyste ESG": {
@@ -4781,7 +4781,7 @@
     ""
    ],
    "title_ok": true,
-   "tri": null,
+   "tri": "contrat_exclu",
    "zone": "prioritaire"
   },
   "250|Stage - Analyste ESG": {
@@ -4800,7 +4800,7 @@
     ""
    ],
    "title_ok": true,
-   "tri": null,
+   "tri": "contrat_exclu",
    "zone": "international"
   },
   "251|Stage - Analyste ESG": {
@@ -4819,7 +4819,7 @@
     ""
    ],
    "title_ok": true,
-   "tri": null,
+   "tri": "contrat_exclu",
    "zone": "international"
   },
   "252|V.I.E - ESG Reporting Analyst": {

@@ -604,7 +604,7 @@ def motif(o: Offre, proteges: set[str]) -> str | None:
     # Sustainable Finance Analyst" wants a "final or penultimate year
     # student" (the user, 2026-10-07). The contract taken from the title (V.I.E)
     # came before the description, the offer stayed at fit 10.
-    from jobhunter.sources.common import demande_etudiant, offre_de_stage
+    from jobhunter.sources.common import contrat_du_titre, demande_etudiant, offre_de_stage
 
     if _ici._ETUDIANT and demande_etudiant(o.get("description")):
         return "etudiant"
@@ -615,6 +615,10 @@ def motif(o: Offre, proteges: set[str]) -> str | None:
     exclus = _ici._CONTRATS_EXCLUS
     if exclus:
         if (o.get("contrat") or "") in exclus:
+            return "contrat_exclu"
+        # The title is read again: an offer collected before a contract word was known
+        # keeps « non precise », and nothing else would ever set it aside.
+        if contrat_du_titre(titre, str(o.get("source") or "")) in exclus:
             return "contrat_exclu"
         if exclus & {"Stage", "Alternance"} and offre_de_stage(o.get("description")):
             return "contrat_exclu"

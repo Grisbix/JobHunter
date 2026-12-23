@@ -4,6 +4,14 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.106.0 — 2026-12-23
+
+Internships are recognised in every language.
+
+- **Excluding internships now excludes them all.** If you leave internships or work-study out, JobHunter only knew the French and English words and « Werkstudent ». « Praktikum », « Praktikant*in », « Pflichtpraktikum », « Masterarbeit », « Industrial Placement », « Co-op », « Student Worker », « Tirocinio », « Prácticas », « Estágio », « Studiejob » or « PFE » came through as ordinary jobs, sometimes at the top of the list: 174 in a real queue of 14,635 offers. German « Duales Studium » and « Ausbildung » count as work-study. A « Trainee » post, which is a first job for a graduate, stays.
+- **The ones already in your list go at the next sorting.** The title is read again each time, so an offer collected before a word was known no longer stays. An offer you applied to is never removed.
+- **« Early stage » is no longer taken for an internship** (« Early Stage Investment Analyst »).
+
 ## 3.105.0 — 2026-12-23
 
 Thirty-one large groups read at their own careers site.

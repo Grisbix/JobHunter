@@ -80,3 +80,13 @@ def test_le_contrat_se_lit_dans_une_description_arrivee_apres():
     o = {"contrat": "V.I.E", "description": "Poste en CDI basé à Paris. " * 5}
     C.completer_contrat(o)
     assert o["contrat"] == "V.I.E"  # an announced contract is never overwritten
+
+
+def test_le_titre_est_relu_au_tri(monkeypatch):
+    """An offer collected before « Praktikum » was known keeps « non precise »: 174 of
+    them stayed in a real queue (2026-12-23)."""
+    monkeypatch.setattr(sorting, "_CONTRATS_EXCLUS", {"Stage", "Alternance"})
+    offre = _offre(poste="Pflichtpraktikum im Konzerncontrolling", contrat="non precise")
+    assert sorting.motif(offre, set()) == "contrat_exclu"
+    monkeypatch.setattr(sorting, "_CONTRATS_EXCLUS", set())
+    assert sorting.motif(offre, set()) != "contrat_exclu"  # not excluded: kept

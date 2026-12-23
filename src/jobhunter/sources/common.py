@@ -236,11 +236,39 @@ _PARESSEUX["_AI_RX"] = lambda: _P.motif(_ici._FT.get("complement"))
 # LinkedIn labels work-study and internship offers "CDI": its metadata
 # is wrong. The title, on the other hand, does not lie — "Alternance - Data Analyst" IS
 # a work-study contract. So the title is authoritative when it is explicit.
-_RX_ALT = re.compile(r"\b(alternan[ct]|apprenti|apprentissage|contrat\s+pro)", re.I)
+#
+# Work-study: the German « Duales Studium » (a degree in alternation) and « Ausbildung »
+# (an apprenticeship) count too.
+_RX_ALT = re.compile(
+    r"\b(?:alternan[ct]|apprenti|apprentissage|contrat\s+pro)"
+    r"|\bdual(?:e[rsn]?)?\s+(?:studium|student)"
+    r"|\bausbildung\s+(?:zu[mr]|als|fach)|\bauszubildende",
+    re.I,
+)
 
+# INTERNSHIPS AND STUDENT JOBS, IN EVERY LANGUAGE THE SOURCES BRING. Only French, English
+# and « Werkstudent » were known: 174 internships sat in a real queue of 14 635 offers
+# for someone who had excluded them, 28 of them at fit 8 or more, and some had been given
+# a CV (2026-12-23). German compounds have no word boundary on their left
+# (« Pflichtpraktikum »); inclusive spellings add a sign (« Praktikant*in »).
 _RX_STAGE = re.compile(
-    r"\b(stage|stagiaire|internship|intern|working\s+student)\b"
-    r"|\bwerkstudent",
+    # French, English. An « early stage » fund is not an internship, nor the job kept
+    # for last year's interns (« applicable for 2026 summer interns only »).
+    r"(?<!\bearly[\s-])(?<!\blate[\s-])(?<!\bgrowth[\s-])\bstages?(?=\b|[FH]/[FH])"
+    r"|\bstagiaires?\b|\bPFE\b"
+    r"|\bintern(?:ship)?s?(?![^\W_])(?!\s+only)"
+    r"|\bworking\s+student|\bstudent\s+(?:assistant|worker|job|analyst)"
+    r"|\bplacement\s+student|\b(?:industrial|work)\s+placements?\b"
+    r"|\bco-op\b(?!\s+(?:bank|food|store))"
+    r"|\b(?:master|bachelor)(?:['\u2019]?s)?\s+thesis"
+    # German. Not the one who looks after the interns (« Praktikantenbetreuung »).
+    r"|praktikum(?!s(?:betreu|koordin|leit))|praktika\b"
+    r"|praktikant(?!en(?:betreu|koordin|manage))"
+    r"|\bwerkstud|\bstudentische|\bstudent\s*[*:_/]\s*-?in\b"
+    r"|(?:master|bachelor|abschluss|diplom)arbeit\b"
+    # Italian, Spanish, Portuguese, Danish, Finnish.
+    r"|\btirocin|\bbecari|\bpr[\u00e1a]cticas\b|\best[\u00e1a]gios?\b|\bestagi[\u00e1a]ri"
+    r"|\bstudentermedhj|\bstudiejob|\bharjoittelij",
     re.I,
 )
 
