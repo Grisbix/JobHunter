@@ -38,6 +38,12 @@ _RX_LBP = re.compile(
     re.S,
 )
 
+_RX_CDC_URL = re.compile(r"<loc>([^<]+/offre/([^<]+?)/?)</loc>\s*(?:<lastmod>(\d{4}-\d\d-\d\d))?")
+_RX_CDC_TITRE = re.compile(r"<h1[^>]*>(.*?)</h1>", re.S)
+_RX_CDC_DATE = re.compile(r'__meta-text">\s*(\d\d)/(\d\d)/(\d{4})')
+_RX_CDC_RESUME = re.compile(r"<li><strong>([^<:]+?)\s*:\s*</strong>(.*?)</li>", re.S)
+_RX_CDC_POSTE = re.compile(r">Description du poste</h2>(.*?)>Résumé de l.offre</h2>", re.S)
+
 
 def _texte(fragment: str) -> str:
     """« <span>Paris &amp; Lyon</span> » → « Paris & Lyon », on one line."""
@@ -252,6 +258,53 @@ def labanquepostale(httpx: Any, cle: str, nom: str) -> list[dict[str, Any]]:
     return out
 
 
+def caissedesdepots(httpx: Any, cle: str, nom: str) -> list[dict[str, Any]]:
+    """Caisse des Dépôts: the offers of its sitemap, then the page of each one worth it.
+
+    Its summary heads the description: a « Fonctionnaire » contract alone is a post kept
+    for civil servants, and nothing else in the page says so.
+    """
+    from jobhunter.sources import ats
+
+    r = _commun._get_borne(
+        httpx, f"https://{cle}/offre-sitemap.xml", timeout=25, headers=UA, follow_redirects=True
+    )
+    if _refus("caissedesdepots", cle, r):
+        return []
+    limite = (datetime.date.today() - datetime.timedelta(days=ats.SITEMAP_JOURS)).isoformat()
+    a_lire = []
+    for url, slug, date in _RX_CDC_URL.findall(r.text):
+        if (date and date < limite) or not title_ok(slug.replace("-", " ").capitalize()):
+            continue
+        if _commun._norm_url(url) not in ats._connues():
+            a_lire.append((date, url))
+    out = []
+    for date, url in sorted(a_lire, reverse=True)[: ats.SITEMAP_PAGES]:
+        p = _commun._get_borne(httpx, url, timeout=25, headers=UA, follow_redirects=True)
+        if p.status_code in (403, 429):
+            _refus("caissedesdepots", cle, p)
+            break
+        titre = _RX_CDC_TITRE.search(p.text) if p.status_code == 200 else None
+        if titre:
+            resume = {k.strip(): _texte(v) for k, v in _RX_CDC_RESUME.findall(p.text)}
+            poste = _RX_CDC_POSTE.search(p.text)
+            publiee = _RX_CDC_DATE.search(p.text)
+            entete = "\n".join(f"{k} : {v}" for k, v in resume.items() if v)
+            out.append(
+                _mk(
+                    _texte(titre.group(1)),
+                    url,
+                    nom,
+                    resume.get("Localisation du poste", ""),
+                    "-".join(reversed(publiee.groups())) if publiee else date,
+                    f"caissedesdepots:{cle}",
+                    entete + "\n\n" + _strip_html(html.unescape(poste.group(1)) if poste else ""),
+                )
+            )
+        time.sleep(ats.SITEMAP_PAUSE)
+    return out
+
+
 # The kind of a feed in AUTRES_FLUX → its reader.
 LECTEURS: dict[str, Callable[[Any, str, str], list[dict[str, Any]]]] = {
     "bpce": bpce,
@@ -259,4 +312,5 @@ LECTEURS: dict[str, Callable[[Any, str, str], list[dict[str, Any]]]] = {
     "danone": danone,
     "mcloud": mcloud,
     "labanquepostale": labanquepostale,
+    "caissedesdepots": caissedesdepots,
 }

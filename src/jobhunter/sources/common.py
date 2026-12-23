@@ -775,6 +775,7 @@ AUTRES_FLUX: list[tuple[str, ...]] = [
     ("bpce", "recrutement.bpce.fr", "Groupe BPCE"),  # Natixis, AEW, Mirova, Ecofi...
     ("bnpparibas", "group.bnpparibas", "BNP Paribas"),
     ("labanquepostale", "www.labanquepostale.com", "La Banque Postale"),
+    ("caissedesdepots", "caissedesdepots-recrute.fr", "Caisse des Dépôts"),
     ("talentsoft", "cnp-recrute.talent-soft.com", "CNP Assurances"),
     ("talentsoft", "groupama-recrute.talent-soft.com", "Groupama"),
     ("sitemap", "https://talents.bpifrance.fr/job-sitemap.xml|/opportunites/|jsonld", "Bpifrance"),

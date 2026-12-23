@@ -68,6 +68,7 @@ NOMS_OUTILS = {
     "bnpparibas": "site du groupe",
     "danone": "site du groupe",
     "labanquepostale": "site du groupe",
+    "caissedesdepots": "site du groupe",
     "site": "site (navigateur)",
 }
 

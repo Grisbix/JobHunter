@@ -30,6 +30,9 @@ SCANS_MAX = 4  # company-site scans per session
 PREMIER_SCAN_S = 120
 ECART_SCAN_S = 3 * 3600
 ECART_SYNC_S = 600
+# The scan stops by itself between two sites, before `_lancer` kills it.
+SCAN_BUDGET_S = 1400
+SCAN_DELAI_S = 1800
 
 
 _RX_AVANCE = re.compile(r"\[(\d+)/(\d+)\]")
@@ -198,7 +201,10 @@ class Fond:
             )
 
     def scan(self) -> None:
-        """New offers from the followed company sites, then their descriptions."""
+        """New offers from the followed company sites, then their descriptions.
+
+        Each run reads the sites due, the one read the longest ago first (site_rounds).
+        """
         from jobhunter.storage import queue
 
         self.scans += 1
@@ -206,7 +212,10 @@ class Fond:
             time.time() + ECART_SCAN_S if self.scans < SCANS_MAX else float("inf")
         )
         avant = len(queue.charger(descriptions=False))
-        r = _lancer(["jobhunter.programs.scrape_jobs", "--headless"], 1800)
+        r = _lancer(
+            ["jobhunter.programs.scrape_jobs", "--headless", "--budget", str(SCAN_BUDGET_S)],
+            SCAN_DELAI_S,
+        )
         neuf = len(queue.charger(descriptions=False)) - avant
         if neuf > 0:
             self.dire(f"Scan des sites d'entreprise : +{neuf} offre(s).", change=True)

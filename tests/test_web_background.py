@@ -81,6 +81,21 @@ def test_le_scan_au_plus_quatre_fois(monkeypatch, lances):
     assert f.prochain["scan"] == float("inf")
 
 
+def test_le_scan_s_arrete_avant_d_etre_tue(monkeypatch):
+    monkeypatch.setattr("jobhunter.storage.queue.charger", lambda descriptions=False: [])
+    vus = []
+
+    def lancer(args, delai, au_fil=None):
+        vus.append((args, delai))
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(bg, "_lancer", lancer)
+    bg.Fond(lambda: False).scan()
+    ((args, delai),) = vus
+    budget = int(args[args.index("--budget") + 1])
+    assert budget + 300 <= delai  # the last site and its merge fit in what is left
+
+
 def test_rien_quand_une_tache_tourne_ni_sans_fond(monkeypatch):
     class Api(bg.FondApi):
         pass

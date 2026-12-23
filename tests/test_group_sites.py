@@ -2,6 +2,8 @@
 the shared tools met the same day. Without network: responses cut from the real pages of
 2026-12-23."""
 
+import datetime
+
 import pytest
 from conftest import Reponse
 
@@ -140,6 +142,41 @@ def test_banque_postale_s_arrete_quand_une_page_se_repete(lire):
     assert [o["titre"] for o in r] == ["Analyste ESG 1 - F/H", "Analyste ESG 2 - F/H"]
     assert {o["location"] for o in r} == {"Toulouse"}
     assert len(appels) == 2 and appels[1][0].endswith(".p-2.html")
+
+
+FICHE_CDC = """<h1 class="t">CHEF DE PROJET FINANCE DURABLE &#8211; CDD</h1>
+<li><img alt="Date"><span class="single-offer__meta-text">18/12/2026</span></li>
+<h2 class="t">Description du poste</h2><div><p>Structurer l&#039;offre verte</p></div>
+<h2 class="t">Résumé de l'offre</h2><ul class="offre-summary">
+<li><strong>Localisation du poste :</strong> Paris (75001)</li>
+<li><strong>Type de contrat :</strong> <span class="contract-types">Fonctionnaire</span></li></ul>"""
+
+
+def test_caisse_des_depots_lit_son_plan_puis_les_fiches(lire):
+    base = "https://caissedesdepots-recrute.fr/offre/"
+    ici = datetime.date.today()
+    dates = {
+        "chef-de-projet-finance-durable-fh-paris": ici,
+        "analyste-esg-paris": ici - datetime.timedelta(days=200),  # too old
+        "plombier-chauffagiste-paris": ici,  # not this profile's trade
+    }
+    plan = "".join(
+        f"<url>\n<loc>{base}{s}/</loc>\n<lastmod>{d}T09:00:00+00:00</lastmod></url>"
+        for s, d in dates.items()
+    )
+    r, appels = lire(
+        "caissedesdepots",
+        "caissedesdepots-recrute.fr",
+        lambda u: plan if u.endswith(".xml") else FICHE_CDC,
+        nom="Caisse des Dépôts",
+    )
+    assert [u for u, _ in appels[1:]] == [f"{base}chef-de-projet-finance-durable-fh-paris/"]
+    (o,) = r
+    assert o["titre"] == "CHEF DE PROJET FINANCE DURABLE – CDD"
+    assert (o["location"], o["date"]) == ("Paris (75001)", "2026-12-18")
+    # A post kept for civil servants says so at the top.
+    assert "Type de contrat : Fonctionnaire" in o["description"].split("\n\n")[0]
+    assert "Structurer l'offre verte" in o["description"]
 
 
 @pytest.mark.parametrize("kind", sorted(group_sites.LECTEURS))

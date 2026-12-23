@@ -3,10 +3,13 @@
 scrape_jobs.py — Scrapes the FRESH offers of the followed companies' career sites.
 
 Uses Playwright to navigate each career site, detect the lists of offers and keep those
-the profile's title filter keeps.
+the profile's title filter keeps. The new ones enter the queue after each site: a run cut
+short loses nothing, and the next one takes up where it stopped (sources.site_rounds).
 
 Usage:
-    python JobHunter.pyw scrape_jobs                         # scrape all the sites
+    python JobHunter.pyw scrape_jobs                         # the sites due, oldest first
+    python JobHunter.pyw scrape_jobs --tous                  # all, even read today
+    python JobHunter.pyw scrape_jobs --budget 1400           # no new site after 1400 s
     python JobHunter.pyw scrape_jobs --sites 1-10            # sites 1 to 10 only
     python JobHunter.pyw scrape_jobs --domains wtj,smart     # by partial domain name
     python JobHunter.pyw scrape_jobs --output offres_fraiches.json
@@ -19,6 +22,7 @@ import json
 import random
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +49,7 @@ from jobhunter.scoring.domains import (  # noqa: E402, F401
     classify_domaine,
     matches_esg_finance,
 )
+from jobhunter.sources import site_rounds  # noqa: E402
 
 # ── JS: universal extraction of job offers ──
 EXTRACT_OFFERS_JS = r"""
@@ -206,6 +211,10 @@ _ROBOTS_CACHE: dict[str, Any] = {}
 # governs us. But if a site adds one some day, it will be respected, which
 # asking for a hard-coded "*" would not have allowed.
 ROBOTS_UA = "JobHunter"
+
+# Seconds spent looking for a corporate site's offers before moving on: fifteen guessed
+# addresses at 20 s each made one silent site last five minutes.
+PAR_SITE_S = 90
 
 
 def robots_lu(statut: int, texte: str) -> Any:
@@ -559,6 +568,52 @@ def offre_retenue(titre: str) -> bool:
     return title_ok(titre)
 
 
+def _porte_fermee(statut: int, entry: dict, entree: bool = True) -> bool:
+    """Does this answer ask us to leave the site? Noted in the entry: a 429 (« limite »)
+    is read again at the next round, a refusal (« refus ») after several days."""
+    if statut == 429:
+        entry["limite"] = True
+        print("  ⏸ le site demande de ralentir (429), au suivant")
+        return True
+    if entree and statut in (401, 403, 999):
+        entry["refus"] = f"HTTP {statut}"
+        print(f"  ⛔ accès refusé (HTTP {statut}), au suivant")
+        return True
+    return False
+
+
+def _par_lien_carrieres(page, entry: dict, site_name: str) -> list[dict]:
+    """The offers behind the « Careers » link of the home page, already open in `page`."""
+    from jobhunter.navigation.careers import goto_careers
+
+    careers = goto_careers(page)
+    if not careers.get("clicked"):
+        return []
+    print(f"  🧭 Carrières trouvées: {careers.get('label', '?')}")
+    time.sleep(2)
+    offers = []
+    for o in page.evaluate(EXTRACT_OFFERS_JS) or []:
+        title = o.get("title", "").strip()
+        lien = o.get("url", "").strip()
+        if title and lien and offre_retenue(title):
+            offers.append(
+                {
+                    "titre": title,
+                    "url": lien,
+                    "entreprise": site_name,
+                    "domaine": classify_domaine(title),
+                    "location": o.get("location", ""),
+                    "date": o.get("date", ""),
+                    "source": entry["url"],
+                    "scraped_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                }
+            )
+    if offers:
+        entry["trouve"] = page.url
+        print(f"  ✓ {len(offers)} offres retenues (via careers)")
+    return offers
+
+
 def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
     """Scrapes a site to extract its job offers."""
     import httpx
@@ -619,7 +674,10 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
             company_url = f"https://www.welcometothejungle.com/fr/companies/{slug}/jobs"
             total_before = len(offers)
             try:
-                page.goto(company_url, timeout=timeout_ms, wait_until="domcontentloaded")
+                reponse = page.goto(company_url, timeout=timeout_ms, wait_until="domcontentloaded")
+                # The error page used to be read as « 0 offers », company after company.
+                if _porte_fermee(reponse.status if reponse else 0, entry):
+                    return offers
                 time.sleep(2)
 
                 # Dismiss cookies
@@ -686,7 +744,11 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
     if "breezy.hr" in domain:
         for url in candidate_urls:
             try:
-                page.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
+                reponse = page.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
+                if _porte_fermee(
+                    reponse.status if reponse else 0, entry, entree=url == entry["url"]
+                ):
+                    return offers
                 time.sleep(2)
                 try:
                     from jobhunter.navigation.page import COOKIE_JS
@@ -726,7 +788,11 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
             # Use httpx to fetch JSON data from TalentSoft API
             for url in candidate_urls:
                 try:
-                    page.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
+                    reponse = page.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
+                    if _porte_fermee(
+                        reponse.status if reponse else 0, entry, entree=url == entry["url"]
+                    ):
+                        return offers
                     time.sleep(2)
                     try:
                         from jobhunter.navigation.page import COOKIE_JS
@@ -768,10 +834,16 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
 
     # ── Generic scraper for corporate sites ──
     visited = set()
-    for url in candidate_urls:
+    affichees = set()  # addresses reached: guesses often redirect to the same page
+    debut = time.monotonic()
+    # The page that had the offers last time comes first.
+    for url in [u for u in [entry.get("chemin")] if u] + candidate_urls:
         if url in visited:
             continue
         visited.add(url)
+        if time.monotonic() - debut > PAR_SITE_S:
+            print(f"  ⏱ {PAR_SITE_S} s passées sur ce site, au suivant")
+            return offers
         # GUESSED path: this is where robots.txt matters most. A site may
         # open its root and close /search or /job-search — we only learn it
         # by reading it. The cache makes this test free after the 1st call.
@@ -779,7 +851,17 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
             continue
         try:
             # Navigation
-            page.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
+            reponse = page.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
+            statut = reponse.status if reponse else 0
+            # A 403 on a guessed address is that address's; at the door, it is the site's.
+            if _porte_fermee(statut, entry, entree=url == entry["url"]):
+                return offers
+            if statut >= 400:
+                continue  # a guessed address that does not exist: nothing to wait for
+            atteinte = page.url.split("#")[0].rstrip("/")
+            if atteinte in affichees:
+                continue
+            affichees.add(atteinte)
             time.sleep(random.uniform(1.0, 2.5))
 
             # Cookie dismiss (through web_nav.COOKIE_JS if available)
@@ -816,53 +898,17 @@ def scrape_site(page, entry: dict, timeout_ms: int = 20000) -> list[dict]:
                         )
                 if offers:
                     print(f"  ✓ {len(offers)} offres retenues trouvées sur {url.split('/')[2]}")
+                    entry["trouve"] = url
                     break  # Found offers on this URL, stop trying others
-            else:
-                job_links = info.get("jobLinks", 0)
-                if job_links > 0:
-                    pass  # Some links found but not enough to qualify as job page
+            if url == entry["url"]:
+                # The site's own « Careers » link, before any guessed address: the last
+                # resort until 3.106, never reached on a slow site.
+                offers = _par_lien_carrieres(page, entry, site_name)
+                if offers:
+                    break
         except Exception:  # noqa: BLE001
             avalee()
             continue
-
-    # ── Fallback: try to find careers section from homepage ──
-    if not offers:
-        try:
-            from jobhunter.navigation.careers import goto_careers
-
-            page.goto(entry["url"], timeout=timeout_ms, wait_until="domcontentloaded")
-            time.sleep(1)
-            try:
-                from jobhunter.navigation.page import COOKIE_JS
-
-                page.evaluate(COOKIE_JS)
-            except Exception:  # noqa: BLE001
-                avalee()
-            careers = goto_careers(page)
-            if careers.get("clicked"):
-                print(f"  🧭 Carrières trouvées: {careers.get('label', '?')}")
-                time.sleep(2)
-                js_offers = page.evaluate(EXTRACT_OFFERS_JS)
-                for o in js_offers:
-                    title = o.get("title", "").strip()
-                    lien = o.get("url", "").strip()
-                    if title and lien and offre_retenue(title):
-                        offers.append(
-                            {
-                                "titre": title,
-                                "url": lien,
-                                "entreprise": site_name,
-                                "domaine": classify_domaine(title),
-                                "location": o.get("location", ""),
-                                "date": o.get("date", ""),
-                                "source": entry["url"],
-                                "scraped_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                            }
-                        )
-                if offers:
-                    print(f"  ✓ {len(offers)} offres retenues (via careers)")
-        except Exception:  # noqa: BLE001
-            avalee()
 
     return offers
 
@@ -875,8 +921,18 @@ def scrape_all_sites(
     site_range: tuple[Any, ...] | None = None,
     skip: int = 0,
     max_sites: int = 0,
+    tournee: bool = False,
+    budget_s: float = 0,
+    apres_site: Callable[[list[dict]], None] | None = None,
 ):
-    """Scrapes all the sites and saves the fresh offers."""
+    """Scrapes the sites and saves the fresh offers.
+
+    Args:
+        tournee: only the sites due, the one read the longest ago first.
+        budget_s: no new site is opened after this many seconds (0: no limit).
+        apres_site: called with the offers of each site as soon as it is read.
+    """
+    debut = time.monotonic()
     entries = load_domains(domains_file)
     print(f"📋 {len(entries)} sites chargés depuis {domains_file}")
 
@@ -890,6 +946,20 @@ def scrape_all_sites(
     if max_sites:
         entries = entries[:max_sites]
         print(f"🔢 Max {max_sites} sites")
+    memoire = _racine.scripts() / site_rounds.FICHIER
+    etat = site_rounds.lire(memoire)
+    if tournee:
+        entries, laisses = site_rounds.choisir(
+            entries, etat, extract_company_name, site_rounds.noms_par_flux()
+        )
+        print(
+            f"🔁 {len(entries)} sites à lire ; laissés : {laisses['flux']} déjà lus par leur "
+            f"flux direct, {laisses['recents']} lus récemment, {laisses['refus']} qui refusent"
+        )
+        if not entries:
+            return []
+    for e in entries:
+        e["chemin"] = (etat.get(e["url"]) or {}).get("chemin") or ""
 
     all_offers = []
 
@@ -929,13 +999,29 @@ def scrape_all_sites(
         total_offers = 0
         try:
             for i, entry in enumerate(entries):
+                if budget_s and time.monotonic() - debut > budget_s:
+                    print(f"\n⏱ Temps écoulé : {len(entries) - i} sites pour la prochaine fois")
+                    break
                 site_name = extract_company_name(entry)
                 print(f"\n[{entry['num']}/{i + 1}/{len(entries)}] {site_name} — {entry['url']}")
                 if not robots_autorise(entry["url"]):
                     print(f"  🚫 robots.txt interdit le scan de {entry['domain']} — ignoré")
+                    site_rounds.noter(memoire, entry["url"], 0)
                     continue
                 try:
-                    offers = scrape_site(page, entry)
+                    offers = []
+                    site_rounds.commencer(memoire, entry["url"])
+                    try:
+                        offers = scrape_site(page, entry)
+                    finally:  # read or broken, its turn is over: the next run goes on
+                        site_rounds.noter(
+                            memoire,
+                            entry["url"],
+                            len(offers),
+                            entry.get("trouve", ""),
+                            entry.get("refus", ""),
+                            bool(entry.get("limite")),
+                        )
                     if offers:
                         total_offers += len(offers)
                         all_offers.extend(offers)
@@ -945,6 +1031,8 @@ def scrape_all_sites(
                         # it is the RESUME file (--skip) that was lost.
                         jutil.jwrite(output_path, all_offers)
                         print(f"  ✅ {len(offers)} offres retenues — total: {total_offers}")
+                        if apres_site is not None:
+                            apres_site(offers)
                     else:
                         print("  ⚠️ Aucune offre retenue")
                 except Exception as e:  # noqa: BLE001
@@ -1020,6 +1108,55 @@ def merger(offres, dry=False):
     return r
 
 
+class Fusion:
+    """Brings each site's offers into the queue as soon as they are read.
+
+    The merge used to wait for the last site. The application stops the program after 30
+    minutes, long before: the harvest of every background run was lost (2026-12-23, 15
+    offers read, none in the queue).
+
+    A merge rewrites the queue: right away for offers it does not have, once at the end
+    for the others, which only learn that they were seen again.
+    """
+
+    def __init__(self, dry: bool = False) -> None:
+        """`dry`: says what the merge would do, without writing."""
+        from jobhunter.sources import ats
+
+        self.dry = dry
+        self.connues = set(ats._connues())
+        self.neuves: list[dict] = []
+        self.revues: list[dict] = []
+
+    def ajouter(self, offres: list[dict]) -> None:
+        """The offers of one site; a busy queue keeps them for the next one."""
+        from jobhunter.sources.common import _norm_url
+
+        for o in offres:
+            u = _norm_url(o.get("url"))
+            (self.revues if u in self.connues else self.neuves).append(o)
+            self.connues.add(u)
+        self._fusionner("neuves")
+
+    def finir(self) -> None:
+        """What is left: offers kept back by a busy queue, and those seen again."""
+        self._fusionner("neuves")
+        self._fusionner("revues")
+
+    def _fusionner(self, lesquelles: str) -> None:
+        from jobhunter.storage.queue import VerrouIndisponible
+
+        lot = getattr(self, lesquelles)
+        if not lot:
+            return
+        try:
+            merger(lot, dry=self.dry)
+        except VerrouIndisponible:
+            print("  ⏳ file occupée par un autre programme, offres gardées pour plus tard")
+            return
+        setattr(self, lesquelles, [])
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Scrapes the fresh offers of the followed companies' career sites"
@@ -1062,6 +1199,17 @@ def main(argv=None):
     )
     parser.add_argument(
         "--dry", action="store_true", help="Montre ce que le merge ferait, sans écrire la file"
+    )
+    parser.add_argument(
+        "--tous",
+        action="store_true",
+        help="Lire tous les sites, même lus aujourd'hui ou déjà couverts par leur flux direct",
+    )
+    parser.add_argument(
+        "--budget",
+        type=int,
+        default=0,
+        help="Secondes après lesquelles aucun nouveau site n'est ouvert (0 : sans limite)",
     )
     args = parser.parse_args(argv)
 
@@ -1120,7 +1268,8 @@ def main(argv=None):
 
     output_path = scripts_dir / args.output
 
-    offres = scrape_all_sites(
+    fusion = Fusion(dry=args.dry) if args.merge else None
+    scrape_all_sites(
         domains_file=str(domains_file),
         output_file=str(output_path),
         headless=args.headless,
@@ -1128,6 +1277,10 @@ def main(argv=None):
         site_range=site_range,
         skip=args.skip,
         max_sites=max_sites,
+        # Sites named by hand are read as asked; otherwise, those due.
+        tournee=not (args.tous or site_range or args.domains or args.skip),
+        budget_s=args.budget,
+        apres_site=fusion.ajouter if fusion else None,
     )
 
     # Clean the temporary file
@@ -1135,8 +1288,8 @@ def main(argv=None):
     if temp_file.exists():
         temp_file.unlink()
 
-    if args.merge:
-        merger(offres, dry=args.dry)
+    if fusion:
+        fusion.finir()
 
 
 if __name__ == "__main__":

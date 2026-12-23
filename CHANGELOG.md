@@ -4,6 +4,16 @@ The update (`mettre_a_jour.bat`, `./mettre_a_jour.sh` or the application's butto
 shows the sections newer than your version. Format: `## x.y.z — date`, the most
 recent at the top.
 
+## 3.107.0 — 2026-12-23
+
+The careers sites read in the browser bring their offers again.
+
+- **Nothing found is lost any more.** While it is open, JobHunter reads the careers sites you follow in the background. It added their offers only after the last site, and was stopped after 30 minutes, long before: on a list of 64 sites, 15 offers were read and none reached the list. Each site's offers now enter as soon as they are read.
+- **Every site has its turn.** Each run started again from the top, so the end of a long list was never read. The site read the longest ago now comes first, and a run cut short is taken up where it stopped.
+- **Less waiting.** A company whose own feed already brings its offers is not read a second time, a site is read once a day, and once a week when it has given nothing three times. The page where the offers were found is tried first the next time; then the site's own « Careers » link, before any guessed address.
+- **A refusal is seen as one.** Welcome to the Jungle now refuses the browser: its error page was read as « 0 offers » for each company in turn, and used up most of the run. A site that refuses access is left at once, and for several days.
+- **Caisse des Dépôts**, in the list « Finance et ESG », read at its own careers site. The type of contract heads the description: « Fonctionnaire » alone is a post kept for civil servants.
+
 ## 3.106.0 — 2026-12-23
 
 Internships are recognised in every language.
