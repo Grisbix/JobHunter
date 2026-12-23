@@ -5,7 +5,10 @@ import datetime
 from jobhunter import funnel
 from jobhunter.storage import applications as suivi_io
 
-JOUR = datetime.date.today().isoformat()
+
+def aujourd_hui():
+    """Read when compared, never at import: a run that crossed midnight failed here."""
+    return datetime.date.today().isoformat()
 
 
 def test_historique_ecrit_par_toute_transaction(tmp_path):
@@ -17,7 +20,7 @@ def test_historique_ecrit_par_toute_transaction(tmp_path):
         s["A|X"]["s"] = "refus"  # a writer that changes the status but not the date
 
     suivi_io.modifier(refus, p)
-    assert suivi_io.charger(p)["A|X"]["h"] == [["2026-10-01", "postulé"], [JOUR, "refus"]]
+    assert suivi_io.charger(p)["A|X"]["h"] == [["2026-10-01", "postulé"], [aujourd_hui(), "refus"]]
 
 
 def test_note_seule_n_ajoute_rien(tmp_path):

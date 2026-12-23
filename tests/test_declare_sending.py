@@ -18,7 +18,11 @@ PREUVE = {
     "capture": "x.png",
     "le": "2026-10-19T12:00:00",
 }
-AUJOURD_HUI = datetime.date.today().isoformat()
+
+
+def aujourd_hui():
+    """Read when compared, never at import: a run that crossed midnight failed here."""
+    return datetime.date.today().isoformat()
 
 
 @pytest.fixture
@@ -41,10 +45,10 @@ def test_nouvelle_candidature_confirmee(suivi):
     suivi_io.declarer_envoi(OID, "confirmé", PREUVE, chemin=c)
     assert lire(c)[OID] == {
         "s": "postulé",
-        "d": AUJOURD_HUI,
+        "d": aujourd_hui(),
         "envoi": "confirmé",
         "preuve": PREUVE,
-        "h": [[AUJOURD_HUI, "postulé"]],  # the day of sending (status history, 3.15)
+        "h": [[aujourd_hui(), "postulé"]],  # the day of sending (status history, 3.15)
     }
 
 
@@ -54,7 +58,7 @@ def test_note_gardee_et_date_du_jour(suivi):
     rec = lire(c)[OID]
     assert (rec["s"], rec["d"], rec["n"], rec["envoi"]) == (
         "postulé",
-        AUJOURD_HUI,
+        aujourd_hui(),
         "relire la lettre",
         "incertain",
     )
@@ -79,9 +83,9 @@ def test_declaration_manuelle_sans_preuve(suivi):
     suivi_io.declarer_envoi(OID, "déclaré", chemin=c)
     assert lire(c)[OID] == {
         "s": "postulé",
-        "d": AUJOURD_HUI,
+        "d": aujourd_hui(),
         "envoi": "déclaré",
-        "h": [[AUJOURD_HUI, "postulé"]],
+        "h": [[aujourd_hui(), "postulé"]],
     }
 
 
